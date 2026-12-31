@@ -34,7 +34,6 @@
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
 import { unreadNote, unreadIn } from "../container/coder-commitscan.mjs";
-import { bucketBlocked } from "./coder-account-scope.mjs";
 export { unreadNote };
 import { isBranch } from "../container/coder-branch.mjs";
 import { openToEmail } from "./coder-open.mjs";
@@ -1206,10 +1205,11 @@ const keyOf = (uid, ...rest) => ["coder", uid, ...rest].join("/");
  */
 const sharedKey = (id) => "coder-shared/" + id + ".json";
 export const SHARE_GONE = "This chat isn't shared: it is private, or it no longer exists.";
-async function sharedChat(bucket, id, viewer) {
+async function sharedChat(env, bucket, id, viewer) {
   if (!PROJECT_ID.test(String(id || ""))) return json({ error: SHARE_GONE }, 404);
   const rec = await getJson(bucket, sharedKey(id), null);
-  if (!rec || typeof rec.uid !== "string" || rec.id !== id || (await bucketBlocked(bucket, rec.uid))) return json({ error: SHARE_GONE }, 404);
+  // (Shared from a team: as a page or a Mate shared from there, while its person is in it, or as the team kept what they shared. 2026-12-31.)
+  if (!rec || typeof rec.uid !== "string" || rec.id !== id || (await placeShut(env, rec.uid, { shared: true }))) return json({ error: SHARE_GONE }, 404);
   const meta = await getJson(bucket, keyOf(rec.uid, id, "meta.json"), null);
   if (!meta || meta.visibility !== "public" || isGloopy(meta)) return json({ error: SHARE_GONE }, 404);
   const gh = await getJson(bucket, "coder/" + rec.uid + "/github.json", null);
@@ -1930,8 +1930,9 @@ export const SCRATCH_NAME = "From scratch";
 export const chatScope = (meta) => (meta && typeof meta.repo === "string" && meta.repo) || (isNoRepo(meta) && meta.scratch === true ? "scratch-" + meta.id : "");
 export const noRepoChatMeta = (id, { mode = "", now = Date.now() } = {}) => ({ id, name: "No repository", repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, ...(mode ? { mode } : {}) });
 
-/** A project id from a repository's name: lowercase words joined by dashes, with a short suffix. */
-export function projectIdFor(name, rand = Math.random) {
+/** A project id from a repository's name: lowercase words joined by dashes, with a short suffix (a shared chat's link is this id). */
+const evenly = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+export function projectIdFor(name, rand = evenly) {
   const base = String(name || "project").split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "project";
   // 8 random characters (the audit: 4 could repeat, and two chats would share a branch).
   return (base.length < 3 ? "project-" + base : base) + "-" + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0") + Math.floor(rand() * 36 ** 4).toString(36).padStart(4, "0");
@@ -2155,6 +2156,9 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "artifact-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, unescaped(parts[1]), parts[2], url, Date.now(), "artifacts");
   if (parts[0] === "artifact-db" && parts.length === 3) return serveArtifactDb(request, env, bucket, unescaped(parts[1]), parts[2], url);
   // (A page's files beside it, its assets, and a public link to a page with files: src/coder-artifact-files.mjs, 2026-11-30.)
+  // (A PAGE'S FILES ARE FOR THE PAGE, which runs apart from the app (its own sandbox, so a browser says "cross-site"): the app itself never
+  // takes one as a script or a style of its own, even though they come from its address. 2026-12-31.)
+  if (/^artifact-(files|asset)$/.test(parts[0]) && request.headers.get("sec-fetch-site") === "same-origin" && /^(script|style|xslt|manifest|\w*worker|\w*worklet)$/.test(request.headers.get("sec-fetch-dest") || "")) return new Response("Not for this page.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   if (parts[0] === "artifact-files" && parts.length >= 4 && request.method === "GET") return serveArtifactFile(env, bucket, unescaped(parts[1]), parts[2], parts[3], parts.slice(4).join("/") + (url.pathname.endsWith("/") && parts.length > 4 ? "/" : ""), (u) => artifactsOf(bucket, u));
   if (parts[0] === "artifact-asset" && parts.length === 4 && request.method === "GET") return serveArtifactAsset(bucket, unescaped(parts[1]), parts[2], parts[3]);
   if (parts[0] === "artifact" && parts.length === 3 && request.method === "GET") { const u = unescaped(parts[1]), one = PAGE_ID_RE.test(parts[2]) && /^[\w-]{1,80}$/.test(u) ? (await artifactsOf(bucket, u)).find((x) => x.id === parts[2]) : null; if (one && one.public === true && (await servedWithFiles(bucket, u, one))) { const to = await filesAddress(env, u, one.id, { pub: true }); if (to && url.searchParams.get("k") === to.split("/k.")[1].split("/")[0]) return Response.redirect(to, 302); } }
@@ -2865,7 +2869,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
   // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
   if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
-  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
+  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(env, bucket, parts[1], uid);
   // CLOUD ENVIRONMENTS (2026-12-24, coder-envroutes.mjs): only while this account has cloud chats.
   if (parts[0] === "environments") return coderPaused ? pausedAnswer(false) : environmentRoutes({ request, url, env, bucket, uid, parts, container: deps.container });
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);

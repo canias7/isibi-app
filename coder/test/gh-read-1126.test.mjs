@@ -83,3 +83,13 @@ test("GR7 GraphQL stays refused, with the REST read named for each gh command", 
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(src, /read with gh api REST instead: gh api repos\/OWNER\/REPO\/pulls\/N for gh pr view N/);
 });
+
+test("GR8 a look at GitHub with gh stays on github.com: another site's address is asked about like any address (2026-12-31)", () => {
+  const at = { cwd: "/w", workdirs: ["/w"] };
+  for (const c of ["gh api https://api.github.com/repos/a/b", "gh pr view https://github.com/a/b/pull/1", "gh pr view 1 -R a/b", "gh pr list --repo=github.com/a/b", "gh issue view 3 --repo https://github.com/a/b", "gh repo view a/b", "gh repo view", "gh pr view fix/a/b", "gh pr list --head fix/a/b", "gh pr view 1 --json url --jq .url"])
+    for (const mode of ["default", "acceptEdits"]) assert.equal(bashDecision(c, { ...at, mode }).verdict, "allow", c);
+  for (const c of ["gh api https://other.example/x", "gh api http://api.github.com/x", "gh api https://api.github.com.other.example/x", "gh api https://api.github.com@other.example/x", "gh pr view https://other.example/a/b/pull/1", "gh pr diff HTTPS://other.example/a/b/pull/1", "gh pr view 1 -R other.example/a/b", "gh pr view 1 --repo=other.example/a/b", "gh pr list --repo https://other.example/a/b", "gh issue view 1 -R git@other.example:a/b", "gh repo view other.example/a/b", "gh repo view https://other.example/a/b", "gh run view 1 -R a/b -R other.example/a/b"]) {
+    assert.equal(ghReadOnly(c.split(" ").slice(1)), false, c);
+    for (const mode of ["default", "acceptEdits"]) assert.equal(bashDecision(c, { ...at, mode }).verdict, "ask", c);
+  }
+});

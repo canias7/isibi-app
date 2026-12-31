@@ -42,9 +42,16 @@ function mainCheckout(folder) {
     if (!m) return folder;
     const gitdir = path.resolve(folder, m[1]);
     const common = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, "commondir"), "utf8").trim());
-    if (path.basename(common) !== ".git") return folder;
+    if (path.basename(common) !== ".git" || !ownWorktree(folder, gitdir, common)) return folder;
     return fs.realpathSync(path.dirname(common));
   } catch { return folder; }
+}
+/** Whether that repository knows this worktree as its own (coder-local.mjs's says how). 2026-12-31. */
+function ownWorktree(folder, gitdir, common) {
+  if (fs.realpathSync(path.dirname(gitdir)) !== path.join(fs.realpathSync(common), "worktrees")) return false;
+  let said = ""; try { said = fs.readFileSync(path.join(gitdir, "gitdir"), "utf8").trim(); } catch { said = ""; }
+  const at = said ? path.dirname(path.resolve(gitdir, said)) : "";
+  return !at || !fs.existsSync(at) || fs.realpathSync(at) === fs.realpathSync(folder);
 }
 /**
  * WHOSE MEMORY A FOLDER HAS (2026-12-22, FC14; the reference app: "all worktrees and subdirectories within the same repo share

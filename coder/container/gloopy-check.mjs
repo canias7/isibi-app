@@ -15,6 +15,7 @@
 // keys, other than a read, is checked the same way before the key is added.
 
 import { ownPart } from "./gloopy-coder.mjs";
+import { isSummary } from "./coder-compact.mjs";
 import { PERMISSIONS, PERMISSION_KEYS, cleanPermissions } from "./gloopy-permissions.mjs";
 import { cleanMoneyStep, gaveBoth } from "./gloopy-money.mjs";
 import { readBefore, pricesShown } from "./mate-origin.mjs";
@@ -133,7 +134,7 @@ export function ownerWords(convo, most = 3) {
   const out = []; let answers = 0;
   for (let i = (Array.isArray(convo) ? convo.length : 0) - 1; i >= 0 && out.length - answers < most; i--) {
     const m = convo[i];
-    if (!m || m.role !== "user" || m.appNote === true || m.summary === true || typeof m.content !== "string") continue;
+    if (!m || m.role !== "user" || m.appNote === true || isSummary(m) || typeof m.content !== "string") continue;
     // Only the owner's own words: a note the app added to their message (a download's name, a part of a page they
     // marked, the steps they taught) is the app's and the sites', never theirs (the second docs check, 2026-11-10).
     // (Nor what other Mates said in a group chat, or handed over: mate-core.mjs.)

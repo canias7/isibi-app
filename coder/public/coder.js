@@ -6420,7 +6420,7 @@
   function hoScreen() {
     const w = S.web;
     if (!S.webOK) return '';
-    if (w && w.shot && !w.paused) return '<div class="cd-ho-screen"><img id="cdHoImg" src="' + w.shot + '" alt="' + meH() + '’s browser, live"></div>';
+    if (w && w.shot && !w.paused) return '<div class="cd-ho-screen"><img id="cdHoImg" src="' + esc(w.shot) + '" alt="' + meH() + '’s browser, live"></div>';
     const why = !w ? 'Connecting…' : w.paused ? '' : w.asleep ? me() + '’s computer is asleep: take over to wake it.' : w.off ? me() + '’s browser isn’t open.' : w.error ? meSay(w.error) : 'Connecting…';
     return '<div class="cd-ho-screen is-empty">' + (w && w.paused ? '<button type="button" class="cd-card-no" data-ho-resume="1">Show the screen</button>' : '<span>' + esc(why) + '</span>') + '</div>';
   }

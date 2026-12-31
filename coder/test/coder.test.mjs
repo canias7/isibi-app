@@ -35,6 +35,11 @@ async function seedEnv(env, bucket, uid, id, patch) {
 }
 
 // ── THE CHECKS ───────────────────────────────────────────────────────────────
+test("a chat's id, which is its link once it is shared, never comes from the plain random numbers", () => {
+  const was = Math.random; Math.random = () => 0.5;
+  try { const ids = new Set(Array.from({ length: 50 }, () => projectIdFor("ana/shop"))); assert.equal(ids.size, 50); for (const x of ids) assert.match(x, /^shop-[a-z0-9]{8}$/); } finally { Math.random = was; }
+});
+
 test("CD1 dangerous commands are refused with the reason; ordinary ones run", async () => {
   for (const c of [":(){ :|:& };:", "dd if=x of=/dev/sda", "cat /proc/1/environ", "kill -9 1", "kill -TERM -1"]) assert.match(commandProblem(c), /refused/, c);
   // (`pkill node` runs since Bash docs pass 5: the commands' sandbox can't see Coder's service; Claude Code refuses only a

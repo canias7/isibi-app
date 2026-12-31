@@ -85,7 +85,7 @@ test("CL6 the name opens the settings screen, whose Profile has Sign out", () =>
   assert.doesNotMatch(HTML, /id="gfOut"/);
   assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', openSettings\)/);
   assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', openSettings\)/);
-  assert.match(APP, /window\.gfSignOut = async \((?:o)?\) => \{\s*(?:if \(window\.gfPhone\) await window\.gfPhone\.signingOut\(\);[^\n]*\s*)?const done = await window\.Auth\.signOut\(\);/);
+  assert.match(APP, /window\.gfSignOut = async \((?:o)?\) => \{\s*await \(window\.gfPhone \? window\.gfPhone\.signingOut\(\) : hush\(true\)\);[^\n]*\s*const done = await window\.Auth\.signOut\(\);/);
   // (The phone app stops its notifications first, 2026-12-24: a few seconds at most, and a failure there never keeps anyone signed in.)
   assert.match(readFileSync(new URL("../public/phone-app.js", import.meta.url), "utf8"), /const signingOut = \(\) => \(store\.get\(ON\) \? Promise\.race\(\[push\.off\(\)\.catch\(\(\) => \{\}\), new Promise\(\(ok\) => setTimeout\(ok, 3000\)\)\]\) : Promise\.resolve\(\)\);/);
 });

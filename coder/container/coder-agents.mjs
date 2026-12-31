@@ -2533,6 +2533,9 @@ export async function agentToolCall(c, k) {
     };
     let script = "", scriptPath = "", inline = false;
     if (typeof args.scriptPath === "string" && args.scriptPath.trim()) {
+      const net = typeof k.networkFirst === "function" ? await k.networkFirst(c, args.scriptPath.trim()) : null;
+      if (net && net.end === "stop") { say(-1, "Not run: stopped.", "", { ran: false }); return { usage, stop: true }; }
+      if (net) return no("error: " + net.told);
       const got = await k.readText(args.scriptPath.trim());
       if (got.error) return no("error: " + got.error);
       script = got.text; scriptPath = args.scriptPath.trim();
@@ -2688,7 +2691,7 @@ export async function agentToolCall(c, k) {
           if (Object.hasOwn(record.children, id)) continue;
           newKids++;
           if (id.startsWith("name:")) { const got = await byName(id.slice(5)); record.children[id] = got.error ? { error: "workflow(): " + got.error } : { script: got.script }; }
-          else { const got = await k.readText(id.slice(5)); record.children[id] = got.error ? { error: "workflow(): can't read scriptPath " + id.slice(5) + ": " + got.error } : { script: got.text }; }
+          else { const got = typeof k.networkPath === "function" && k.networkPath(id.slice(5)) ? { error: "it is on a network share; copy it to this chat's folder first" } : await k.readText(id.slice(5)); record.children[id] = got.error ? { error: "workflow(): can't read scriptPath " + id.slice(5) + ": " + got.error } : { script: got.text }; }
         }
         const fresh = [];
         for (const p of pass.pending || []) if (p && typeof p.key === "string" && !done.has(p.key) && !fresh.some((x) => x.key === p.key)) fresh.push(p);

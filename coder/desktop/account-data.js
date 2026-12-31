@@ -3,6 +3,7 @@
 // userData/accounts/<account>/ and the new account's own come back, so nobody sees, hears or runs what is someone else's: the
 // voice's talk, its past talks, picks and learned words, the scheduled tasks, the chats' timed prompts, the files chats sent and
 // the record of which chats' files to keep. Signing out moves nothing (the same person signing in again finds everything as it was).
+// (And what Coder did in their chats, the Activity page's list, which the chats write in ~/.coder: `also`, 2026-12-31.)
 // What is the computer's stays for everyone who uses it: the trusted folders, the environments, Keep computer awake, the window's place.
 //
 // THE RECORD ITSELF UNREADABLE (written whole since 2026-12-22, so this takes a damaged disk): who has data put aside is read from
@@ -21,11 +22,14 @@ const STATE = "account-data.json", DIR = "accounts";
 /** An account's folder name: made from its id, never the id or the email itself. */
 const nameOf = (uid) => crypto.createHash("sha256").update("go-farther-account:" + String(uid)).digest("hex").slice(0, 24);
 
-function makeAccountData({ dir, fsx = fs }) {
+/** `also`: files of theirs kept elsewhere on this computer, { name: its full path }. */
+function makeAccountData({ dir, also = {}, fsx = fs }) {
   const file = path.join(dir, STATE);
   const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
   const write = (v) => writeWhole(file, JSON.stringify(v), { fsx });
   const move = (from, to) => { if (!fsx.existsSync(from)) return; fsx.mkdirSync(path.dirname(to), { recursive: true }); fsx.renameSync(from, to); };
+  // (One on another disk is copied over. One that can't be moved now, such as while a chat writes in it, stays where it is and stops nothing.)
+  const moveSoft = (from, to) => { try { move(from, to); } catch (e) { if (!e || e.code !== "EXDEV") return; try { fsx.copyFileSync(from, to); fsx.unlinkSync(from); } catch { /* it stays */ } } };
   const isName = (x) => typeof x === "string" && /^[0-9a-f]{24}$/.test(x);
   const aside = () => { try { return fsx.readdirSync(path.join(dir, DIR)).filter(isName).slice(-200); } catch { return []; } };
   /** `uid` is the account signed in now. → true when another account's files were changed for its own. */
@@ -46,9 +50,11 @@ function makeAccountData({ dir, fsx = fs }) {
   function finish(s) {
     if (s.step !== "in") {
       for (const f of OWN_FILES) move(path.join(dir, f), path.join(dir, DIR, s.from, f));
+      for (const [n, f] of Object.entries(also)) moveSoft(f, path.join(dir, DIR, s.from, n));
       s = { ...s, step: "in" }; write(s);
     }
     for (const f of OWN_FILES) move(path.join(dir, DIR, s.to, f), path.join(dir, f));
+    for (const [n, f] of Object.entries(also)) if (!fsx.existsSync(f)) moveSoft(path.join(dir, DIR, s.to, n), f);
     write({ now: s.to, seen: s.seen });
   }
   /** Has more than one account been signed in here? (chat-retention.js: then a chat not on this account's list may be another's.) */

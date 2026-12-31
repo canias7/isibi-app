@@ -522,6 +522,22 @@ const GH_SUB = {
 };
 const GH_SEARCH = new Set(["code", "commits", "issues", "prs", "repos"]);
 const GH_API = { "-X": "string", "--method": "string", "--jq": "string", "-q": "string", "--template": "string", "-t": "string", "--paginate": "none", "--slurp": "none", "-i": "none", "--include": "none", "--silent": "none", "--verbose": "none", "-H": "string", "--header": "string", "--cache": "string", "-f": "string", "--raw-field": "string", "-F": "string", "--field": "string", "-p": "string", "--preview": "string" };
+// ON GITHUB.COM ONLY (2026-12-31): gh takes a whole address, or a site before the repository's name. One that is not GitHub's is a website like
+// any other, so it is no read of GitHub: it is asked about, or checked, as an address is.
+const GH_SITE = /^https?:\/\/(?:www\.)?github\.com\//i, GH_ADDRESS = /:\/\/|^https?:/i;
+const ghHere = (repo) => GH_SITE.test(repo) || /^(?:(?:www\.)?github\.com\/)?[\w.-]+\/[\w.-]+$/i.test(repo) || /^[\w.-]+$/.test(repo);
+/** Whether every address and repository a listed gh command names is on github.com. `spec`: its options. */
+function ghStays(name, rest, spec) {
+  for (let i = 0; i < rest.length; i++) {
+    const x = rest[i], eq = x.indexOf("="), opt = eq > 0 ? x.slice(0, eq) : x;
+    if (x.startsWith("-") && x !== "--") {
+      if (!spec[opt] || spec[opt] === "none") continue;
+      const v = eq > 0 ? x.slice(eq + 1) : rest[++i] || "";
+      if ((opt === "-R" || opt === "--repo") && !ghHere(v)) return false;
+    } else if (name === "repo view" && x !== "--" ? !ghHere(x) : GH_ADDRESS.test(x) && !GH_SITE.test(x)) return false;
+  }
+  return true;
+}
 /** Whether a gh command only reads GitHub: `gh api` GET calls and the listed view/list commands (never --web, a file or a change). */
 export function ghReadOnly(args) {
   const a = (args || []).map(String);
@@ -542,11 +558,12 @@ export function ghReadOnly(args) {
     }
     // (With fields and no method, gh sends a POST.)
     if (method ? !["GET", "HEAD"].includes(method) : fields) return false;
+    if (pos.length === 1 && GH_ADDRESS.test(pos[0]) && !pos[0].startsWith("https://api.github.com/")) return false;
     return pos.length === 1 && !/^\/?graphql\b/i.test(pos[0]) && !pos[0].startsWith("-");
   }
   if (a[0] === "search") return GH_SEARCH.has(a[1] || "") && optionsOk(a.slice(2), { flags: { ...GH_LIST, "--owner": "string", "--language": "string", "--sort": "string", "--order": "string", "--match": "string", "--visibility": "string", "--filename": "string", "--extension": "string" } }, "gh");
-  const spec = GH_SUB[(a[0] || "") + " " + (a[1] || "")];
-  return !!spec && optionsOk(a.slice(2), { flags: spec }, "gh");
+  const name = (a[0] || "") + " " + (a[1] || ""), spec = GH_SUB[name];
+  return !!spec && optionsOk(a.slice(2), { flags: spec }, "gh") && ghStays(name, a.slice(2), spec);
 }
 /** Whether one simple command (coder-shell.mjs's) only reads, as Claude Code's read-only check says. */
 export function commandReadOnly(cmd) {
@@ -2605,8 +2622,9 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // asks there whatever rule matches, as Claude Code's RZt; a tee's target is a part an allow rule may approve.)
   const cloudWrites = [];
   // (A write after a cd out of the working folders: where it lands is outside them, for the outside-folder check of the
-  // Permissions page's "Changing files outside this chat's folders", outsideWriteOf. 2026-12-15.)
-  const cdOutTo = (() => { if (!cdCompound) return ""; for (const c of cdCmds) { const cw = readWords(c.words) || []; if (!cw[0] || basename(cw[0].text) !== "cd") continue; const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome); if (to && !insideWork(to, workdirs) && !inScratch(to)) return to; } return ""; })();
+  // Permissions page's "Changing files outside this chat's folders", outsideWriteOf. 2026-12-15. By a link that leads out
+  // too, 2026-12-31.)
+  const cdOutTo = (() => { if (!cdCompound) return ""; for (const c of cdCmds) { const cw = readWords(c.words) || []; if (!cw[0] || basename(cw[0].text) !== "cd") continue; const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome); const at = to && insideWork(to, workdirs) ? leads(to) : to; if (at && !insideWork(at, workdirs) && !inScratch(to)) return at; } return ""; })();
   for (const x of read.writes) {
     if (!editsOk && !cloudDefault) { needFor(x.cmd, "This command writes " + x.raw + ", and Plan mode changes no files."); continue; }
     if (cdCompound) { needFor(x.cmd, x.via === "tee" ? CD_WRITE_WHY : CD_REDIRECT_WHY, false, cdOutTo && (!/^[/~]/.test(String(x.raw || "")) || !insideWork(x.path, workdirs)) ? cdOutTo : ""); continue; }
@@ -2628,6 +2646,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       else needFor(x.cmd, inWhy("Output redirection to", x.path, workdirs));
     }
   }
+  // (A protected file named in words another program runs asks as one named outright: alsoNamed. 2026-12-31.)
+  for (const p of alsoNamed(command, { cwd, home: cmdHome })) { const pw = pathWhy(p); if (pw.why === "protected") { needFor(read.cmds[0], sensitiveWhy(pw.to || p, pw.to ? p : ""), true); break; } }
   // An input redirection from outside the project (Claude Code 2.1.257: "A target outside the working directories needs
   // your approval unless an allow rule covers it"; "A target that contains a glob pattern, or a relative path that follows
   // a cd in the same command, needs your approval even when an allow rule covers it"), or through a link out of it.
@@ -3256,6 +3276,20 @@ const modeArgs = (e) => {
   if (e.some((h) => h.startsWith("--reference"))) return all;
   return e.some((h) => /^-[rwxXst]+$/.test(h)) ? all : all.slice(1);
 };
+/** The files perl -i and ruby -i write over: the words past the options and the program (-e's, or the first word). 2026-12-31. */
+const inPlaceArgs = (e) => {
+  const flag = (x) => /^-[a-zA-Z0-9.]+$/.test(x); let k = 0, code = false, inPlace = false;
+  for (; k < e.length && e[k].startsWith("-") && e[k] !== "-"; k++) { if (e[k] === "--") { k++; break; } if (/^-[a-zA-Z0-9]*i/.test(e[k])) inPlace = true; if (/^-[a-zA-Z0-9.]*[eE]/.test(e[k])) { code = true; if (flag(e[k]) && /[eE]$/.test(e[k])) k++; } }
+  return inPlace ? e.slice(code ? k : k + 1) : [];
+};
+/** The files git's own rm, mv, checkout and restore change by name (not a new branch's name, nor what only leaves git's list, --cached). 2026-12-31. */
+const gitArgs = (e) => {
+  let k = 0, base = "";
+  for (; k < e.length && e[k].startsWith("-"); k++) if (/^(-[cC]|--(git-dir|work-tree|namespace))$/.test(e[k]) && e[++k] !== undefined && e[k - 1] === "-C") base = base && !/^[/~]/.test(e[k]) ? base + "/" + e[k] : e[k];
+  const rest = e.slice(k + 1); if (!["rm", "mv", "checkout", "restore"].includes(e[k]) || rest.some((x) => /^(-[bB]|--orphan|--cached)$/.test(x))) return [];
+  const own = [], from = e[k] === "restore" ? ["-s", "--source"] : []; for (let j = 0; j < rest.length; j++) { if (from.includes(rest[j])) j++; else if (rest[j] && !rest[j].startsWith("-")) own.push(!base || /^[/~]/.test(rest[j]) ? rest[j] : base + "/" + rest[j]); }
+  return own;
+};
 const CHANGE_ARGS = {
   chmod: modeArgs, chown: modeArgs, chgrp: modeArgs, truncate: plainArgs, install: plainArgs, unlink: plainArgs, shred: plainArgs,
   mkfifo: plainArgs, mknod: plainArgs, link: plainArgs, ln: lnArgs,
@@ -3265,6 +3299,7 @@ const CHANGE_ARGS = {
   unzip: (e) => optionValues(e, "d", []),
   curl: (e) => optionValues(e, "oDc", ["--output", "--output-dir", "--dump-header", "--cookie-jar", "--trace", "--trace-ascii", "--stderr"]),
   wget: (e) => optionValues(e, "OPoa", ["--output-document", "--directory-prefix", "--output-file", "--append-output"]),
+  sort: (e) => optionValues(e, "o", ["--output"]), perl: inPlaceArgs, ruby: inPlaceArgs,
 };
 Object.setPrototypeOf(CHANGE_ARGS, null);
 /** Accept edits' own file commands, whose paths READ_PATHS names (posArgs, sed's own). */
@@ -3285,6 +3320,62 @@ export function changePaths(c, { cwd = "/", home = "" } = {}) {
   const listed = rule(args.map((x) => x.text));
   for (const x of args) if (x.glob && !x.text.startsWith("-") && FILE_PROGS.has(prog) && !listed.includes(x.text)) listed.push(x.text);
   return { prog, paths: placeArgs(listed, args, dir, home) };
+}
+/**
+ * WHAT ELSE A COMMAND CHANGES (2026-12-31), for the scripts the person's guard hooks run: `files`, what it names in eval, through a variable or by a
+ * wildcard (`expand`: the files one stands for), with sort -o, or with perl, ruby or git; `folders`, moved or removed with all that is in them; `into`,
+ * `{ from, to }`: a file or a folder copied or moved to a place inside another folder.
+ */
+const GIT_NAMES = new Set(["rm", "mv", "checkout", "restore", "clean"]), INTO = new Set(["cp", "mv", "install", "ln", "rsync"]);
+export function alsoChanges(command, { cwd = "/", home = "", expand = null } = {}) {
+  const read = readCommand(command, { cwd, home, vars: true }), files = [], folders = [], into = [];
+  if (!read.ok) return { files, folders, into };
+  const all = (x, dir) => { const p = fullPath(x, dir); if (!p || !x.glob) return p ? [p] : []; try { return (expand && expand(p)) || []; } catch { return []; } };
+  for (const x of read.writes) if (x.path && !x.expand && !x.glob) files.push(x.path);
+  for (const c of read.cmds || []) {
+    let dir = c.dir === undefined ? cwd : c.dir, w = unwrapped(c.words), prog = w[0] && !w[0].expand ? progName(w[0].text) : "";
+    if (!prog || dir === false) continue;
+    let git = false;
+    if (prog === "git") { let k = 1; for (; k < w.length && w[k].text.startsWith("-"); k++) if (/^(-[cC]|--(git-dir|work-tree|namespace))$/.test(w[k].text) && ++k < w.length && w[k - 1].text === "-C") dir = fullPath(w[k], dir) || dir; if (!w[k] || !GIT_NAMES.has(w[k].text) || w.slice(k).some((x) => /^(-[bB]|--orphan)$/.test(x.text))) continue; git = true; prog = w[k].text; w = w.slice(k); }
+    // (The words that are no option, and the folder -t names.)
+    const named = []; let target = null, out = null;
+    for (let k = 1; k < w.length; k++) {
+      const t = w[k].text, m = /^(?:--target-directory=|-t(?=.))(.+)$/.exec(t);
+      if (INTO.has(prog) && !git && (t === "-t" || t === "--target-directory")) target = w[++k] || null;
+      else if (INTO.has(prog) && !git && m) target = { ...w[k], text: m[1] };
+      else if (prog === "sort" && (t === "-o" || t === "--output")) out = w[++k] || null;
+      else if (prog === "sort" && /^(-o|--output=)./.test(t)) out = { ...w[k], text: t.replace(/^(-o|--output=)/, "") };
+      else if (!t.startsWith("-")) named.push(w[k]);
+    }
+    if (out) files.push(...all(out, dir));
+    if (INTO.has(prog)) {
+      const to = target || (named.length > 1 ? named.pop() : null), at = to ? all(to, dir)[0] : "";
+      for (const x of named) for (const from of all(x, dir)) {
+        if (prog === "mv") { files.push(from); folders.push(from); }
+        if (at) into.push(/(^|\/)\.?$/.test(x.text) ? { from, to: at } : { from, to: at + "/" + from.split("/").pop() }, { from, to: at });
+      }
+    } else if (prog === "rm" || prog === "rmdir" || git) for (const x of named) for (const p of all(x, dir)) { files.push(p); folders.push(p); }
+    else if (["sed", "perl", "ruby"].includes(prog) ? w.some((x) => /^-[a-zA-Z0-9]*i|^--in-place/.test(x.text)) : Object.hasOwn(CHANGE_ARGS, prog) || prog === "touch") for (const x of named) files.push(...all(x, dir));
+  }
+  return { files, folders, into };
+}
+/**
+ * MORE FILES A COMMAND NAMES TO BE CHANGED, for the protected ones only (2026-12-31): in words another program runs (eval's, a trap's, su -c's, a
+ * here-document's to a shell), after a cd in those words too, and those git's own rm, mv, checkout and restore name. Full paths.
+ */
+export function alsoNamed(command, { cwd = "/", home = "" } = {}) {
+  const read = readCommand(command, { cwd, home, vars: true }), out = [];
+  if (!read.ok) return out;
+  let moved = null;
+  for (const c of read.cmds) {
+    const inner = c.inScript && c.top === -1, at = (inner && moved) || (typeof c.dir === "string" ? c.dir : cwd), uw = unwrapped(c.words), prog = progName((uw[0] || {}).text || "");
+    if (prog === "git" && c.dir !== false) out.push(...placeArgs(gitArgs(uw.slice(1).map((x) => x.text)), uw.slice(1), at, home).map((x) => x.full));
+    if (!inner) continue;
+    if (prog === "cd") { moved = cdTarget(c.words, at, "", home) || null; continue; }
+    const ch = changePaths({ ...c, dir: at }, { cwd: at, home });
+    out.push(...((ch && ch.paths) || []).map((x) => x.full), ...(c.redirects || []).filter((x) => x.target && !x.heredoc && /^(>|&>)/.test(x.op)).map((x) => fullPath(x.target, at)), ...(prog === "tee" ? c.words.slice(1).filter((x) => !x.text.startsWith("-")).map((x) => fullPath(x, at)) : []));
+  }
+  return [...new Set(out.filter(Boolean))];
 }
 /** Whether a command sets HOME itself, so a ~ in it can't be placed (readCommand leaves such a ~ unplaced). */
 export const setsHome = (command) => SETS_HOME.test(String(command ?? ""));
@@ -3489,7 +3580,25 @@ function gitRevPath(x, plain) {
   if (m) return m[1];
   return plain ? x : "";
 }
+/**
+ * THE FOLDERS tree AND fd LIST (2026-12-31): counted as ls's and find's are. `flags`: the command's options, which take a value or don't; `skip`: how
+ * many words come before the folders (fd's pattern); `named`: options whose value is a folder or a file it reads.
+ */
+const listedDirs = (flags, { skip = 0, named = [] } = {}) => (e) => {
+  const out = []; let left = skip, dd = false;
+  for (let k = 0; k < e.length; k++) {
+    const w = e[k]; if (!w) continue;
+    if (!dd && w === "--") { dd = true; continue; }
+    if (dd || w === "-" || !w.startsWith("-")) { if (left > 0) left--; else out.push(w); continue; }
+    const q = w.indexOf("="), name = q > 0 ? w.slice(0, q) : w, last = !w.startsWith("--") && w.length > 2 && !flags[name] ? "-" + w.at(-1) : name;
+    const v = q > 0 ? w.slice(q + 1) : flags[last] && flags[last] !== "none" ? e[++k] : "";
+    if (v && named.includes(last)) out.push(v);
+  }
+  return out.length ? out : ["."];
+};
+const fdDirs = listedDirs(FD_FLAGS, { skip: 1, named: ["--search-path", "--base-directory", "--ignore-file"] });
 const READ_PATHS = {
+  tree: (e) => listedDirs(SAFE.tree.flags, { named: ["--gitfile", "--infofile"] })(e), fd: fdDirs, fdfind: fdDirs,
   cd: (e) => { const n = posArgs(e); if (!n.length) return e.at(-1) === "-" ? ["-"] : ["~"]; return [n[0]]; },
   ls: (e) => { const n = posArgs(e); return n.length ? n : ["."]; },
   find: (e) => {

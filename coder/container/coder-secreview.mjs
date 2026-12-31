@@ -438,7 +438,7 @@ export async function snapshotTree(dir, { run = gitRunner(), budgetMs = SEC_SNAP
  * call the file binary, and it was never reviewed; so did a piece of its text that read "Binary files …". A file whose diff is
  * very long sends its start, where before it was left out without a word.)
  */
-export async function turnDiff(base, now, { run = gitRunner() } = {}) {
+export async function turnDiff(base, now, { run = gitRunner(), denied = null } = {}) {
   if (!base || !now || base.top !== now.top || base.tree === now.tree) return [];
   // (Two snapshots made apart each have a folder of their own: both are read.)
   const both = base.env && now.objects && now.objects !== base.objects ? { ...base.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: base.env.GIT_ALTERNATE_OBJECT_DIRECTORIES + delimiter + now.objects } : base.env;
@@ -451,7 +451,7 @@ export async function turnDiff(base, now, { run = gitRunner() } = {}) {
     const moved = m[3] === "R" || m[3] === "C", from = f[i + 1], to = moved ? f[i + 2] : from;
     i += moved ? 3 : 2;
     // (Only ordinary files: not a link, nor another repository inside this one.)
-    if (m[3] !== "D" && m[2].startsWith("100") && !(moved && m[4] === "100") && isReviewableCode(to)) files.push([to, moved ? [from, to] : [to]]);
+    if (m[3] !== "D" && m[2].startsWith("100") && !(moved && m[4] === "100") && isReviewableCode(to) && !(denied && [from, to].some((x) => denied(join(base.top, x))))) files.push([to, moved ? [from, to] : [to]]);
   }
   const out = [];
   for (const [k, [to, paths]] of files.entries()) {
@@ -488,12 +488,13 @@ export async function guidanceText({ home = "", top = "" } = {}) {
  * ONE REVIEW, START TO END: the turn's diff (code files only), the one call (`ask(messages, signal)` → the model's reply,
  * as deps.send gives it), its answer read. `{ status, findings, files, usage? }`: "skipped" (nothing to review: not a
  * repository, no code changed), "clean", "issues" or "failed" (the call failed or gave no verdict; logged, never shown).
+ * `denied(path)`: a Read rule on Deny covers that file, so its changes aren't sent (2026-12-31).
  */
-export async function runReview({ base, dir, ask, run = gitRunner(), home = "", log = () => {}, callMs = SEC_CALL_MS } = {}) {
+export async function runReview({ base, dir, ask, run = gitRunner(), home = "", log = () => {}, callMs = SEC_CALL_MS, denied = null } = {}) {
   if (!base) return { status: "skipped", why: "not a git repository", findings: [], files: [] };
   const now = await snapshotTree(dir, { run, base });
   if (!now) { log("the work tree could not be read after the turn"); return { status: "skipped", why: "no snapshot", findings: [], files: [] }; }
-  const diff = await turnDiff(base, now, { run });
+  const diff = await turnDiff(base, now, { run, denied });
   if (!diff.length) return { status: "skipped", why: "no code changed", findings: [], files: [] };
   // (Past the size sent in all, a file's changes are left out: not one it read.)
   const read = capDiffs(diff).filter(([, c]) => c !== OMITTED).map(([f]) => f), files = read, left = (diff.left || 0) + diff.length - read.length;

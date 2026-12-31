@@ -1,5 +1,6 @@
 // A TEAM'S SECURITY, ATTACKED (2026-12-25; src/team-secure.mjs, team-sso.mjs, team-domains.mjs, team-secure-routes.mjs). Through the
 // real Worker, with a pretend Supabase, company and name service (secure-fakes.mjs). No network, no account, no AI call.
+import { readPush } from "../src/coder-push.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { world, metadata, SERVICE, APP } from "./secure-fakes.mjs";
@@ -240,6 +241,8 @@ run("a second step comes off slowly, and its owner can stop it", async (w, _t, l
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium"), leo = await w.twoStep(await w.join(t.owner, t.id, "leo@sunny-shop.com"));
   await inTeam(w, leo, t.id); await inTeam(w, t.owner, t.id);
   const uid = leo.uid, ask = (who, u = uid) => w.sec(who, t.id, "reset", { uid: u });
+  const told = async () => (await readPush(w.env, w.env.CODER_BUCKET, uid)).subs.length, b64 = (n, x) => Buffer.alloc(n, x).toString("base64url");
+  assert.equal((await w.call("/api/coder/push/subscribe", { who: leo, team: "", body: { endpoint: "https://fcm.googleapis.com/fcm/send/lost", keys: { p256dh: b64(65, 4), auth: b64(16, 5) } } })).status, 200);
   assert.equal((await ask(pro)).status, 403); assert.equal((await ask(leo, t.owner.uid)).status, 403); assert.equal((await ask(t.owner, t.owner.uid)).status, 403);
   assert.equal((await ask(t.owner)).status, 200);
   const needs = async () => { const p = await w.byCode("leo@sunny-shop.com"); return { p, d: (await w.call("/api/auth/mfa/status", { who: p, body: {} })).d }; };
@@ -251,7 +254,8 @@ run("a second step comes off slowly, and its owner can stop it", async (w, _t, l
   await ask(t.owner); const { p } = await needs(); await w.call("/api/auth/mfa/verify", { who: p, body: { code: "654321" } }); later(RESET_MS + HOUR); assert.equal((await needs()).d.needed, true);
   // Removed from the team meanwhile: nothing comes off.
   await ask(t.owner); later(RESET_MS - HOUR); assert.equal((await needs()).d.needed, true); later(2 * HOUR);
-  const now = await needs(); assert.equal(now.d.needed, false); assert.equal(now.d.on, false);
+  assert.equal(await told(), 1);
+  const now = await needs(); assert.equal(await told(), 0, "and no device of theirs is told anything until notifications are turned on there again"); assert.equal(now.d.needed, false); assert.equal(now.d.on, false);
   assert.equal(await why(inTeam(w, now.p, "")), "ok"); assert.equal((await inTeam(w, leo, "")).status, 401, "every other session is over");
   assert.ok((await events(w, t)).includes("reset_done"));
 });

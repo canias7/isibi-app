@@ -2981,6 +2981,12 @@ test("GL66 (2026-11-10) Mate's machine's proxy asks the check before a keyed req
     // A read: not asked about.
     assert.equal(await curl("https://api.mail.example/v1/inbox"), "sent by the worker");
     assert.equal(asked.length, 0);
+    // (A read whose address says it deletes, and one that names a change in a header, are asked about: 2026-12-27, "deleting always asks".)
+    answer = { go: false, text: "Not sent: asked first." };
+    for (const [u, extra, m] of [["https://api.mail.example/api/chat.delete?ts=1", [], "GET"], ["https://api.mail.example/v1/items/4", ["-H", "X-HTTP-Method-Override: delete"], "DELETE"], ["https://api.mail.example/v1/items/4", ["-H", "X-HTTP-Method-Override: GET", "-d", "a=1"], "POST"]]) {
+      assert.equal(await curl(u, extra), "Not sent: asked first.", u); assert.deepEqual([asked.at(-1).method, asked.at(-1).url], [m, u]);
+    }
+    assert.equal(got.length, 1); asked.length = 0;
     // Refused: never reaches the Worker.
     answer = { go: false, text: "Not sent: the owner's settings never allow this." };
     assert.equal(await curl("https://api.mail.example/v1/send", ["-H", "content-type: application/json", "-d", '{"to":"dana@example.com"}']), "Not sent: the owner's settings never allow this.");

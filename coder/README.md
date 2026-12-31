@@ -4883,9 +4883,12 @@ the difference, by the owner's word: that plugin's commit review is a model revi
 scan that holds the command and asks.
 
 - **What is scanned (added lines only).** `git commit`: the staged diff (`git diff --cached`); with `-a`/`--all` or a
-  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
+  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files; the files it names (`git commit a.js`);
+  and what the same command writes into a file before it commits it, unless git ignores the file. Every commit and push of the
+  command is looked at in its own folder, through an alias too (`gitActionsOf`).
   `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
-  named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
+  named branch is used as the ref, each of several, a branch switched to or merged just before too; `--all`, `--mirror` and
+  `--tags` cover what they send; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
   and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files;
   past any of them, or with the check cut off, the same card asks "This change is too large to check fully for keys" with what
   was not read (Continue / Don't commit). Where no one can answer, the command runs and its result says so. A cloud save reads
@@ -4893,7 +4896,8 @@ scan that holds the command and asks.
 - **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
   other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
   the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
-  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again) and
+  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again; where the command does more than stage, commit and push,
+  the rest is still asked about as it always is, since this card doesn't name it) and
   **Remove it** (not run; Coder is told the places and to take the secret out, out of the unpushed commits for a push,
   and run it again; the turn goes on). It asks in every mode, Auto and Bypass too (`strict`, `hooksMayAllow: false`, no
   hooks, no checker). Where no one can answer (a scheduled run, a job from GitHub, a machine that cannot wait) it is
@@ -5343,7 +5347,8 @@ subagent memory and everything in the projects, and lists what it could not dele
   `voice-past-coder.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `window.json`, what older versions left (`computer.json`, `screen-helper.json`,
   `voice-transcript-screen.json`, `coder-window.json`, `one-view.json`), the activity log
   (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
-  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
+  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/`, `scheduled-tasks/` and the
+  Activity page's `activity.jsonl` (which also changes over with the account: `desktop/account-data.js`).
 - Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
   files (Remote Control and the phone helper keep their own switches), `whats-new.json`; in `~/.coder` CODER.md, settings.json,
   rules, skills, commands, agents, workflows, output-styles, plugins, mcp-auth.json, agent-memory, hook-worktrees, and the
@@ -6046,6 +6051,9 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   Never refuses with `hookScriptDeniedWhy`). It replaced the switch `prefs.hookScriptCheck`.
   A command row's Ask yields to the person's own allow rule for the command (`softAsk`), as their rule set the old Bash
   row aside.
+- **A skill's own command lines** (`` !`…` ``, `verdictOf` in coder-agent.mjs `skillText0`), checked before one runs: a deny
+  rule, a row on Never or a protected file keeps the skill from loading. One that needs a yes doesn't run by itself: outside
+  Auto the skill doesn't load; in Auto it loads with the instruction to run that command first, as Coder's own call.
 
 Tests: `test/permissions-1215.test.mjs`.
 

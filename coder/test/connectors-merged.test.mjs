@@ -90,6 +90,9 @@ test("MC18 (2026-11-13, merged with main's rules) a deny rule naming a connector
   t = await go({ steps: create, rules: { ask: ["mcp__linear__create_issue"] } });
   assert.equal(t.cards.length, 1, "asked once");
   assert.equal(t.cards[0].why, "Permission rule mcp__linear__create_issue requires confirmation for this tool.");
+  // (And it says what would be sent, as that tool's own card does. 2026-12-31.)
+  const own = (await go({ steps: create })).cards[0], shown = (c) => [c.tool, c.hookTool, c.what, c.input];
+  assert.match(t.cards[0].input, /"title": "Bug"/); assert.deepEqual(shown(t.cards[0]), shown(own));
   assert.deepEqual(t.mcpCalls, [["mcp__linear__create_issue", { title: "Bug" }]]);
 });
 

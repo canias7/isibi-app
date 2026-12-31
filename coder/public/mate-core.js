@@ -206,8 +206,8 @@ export const plainText = (s) => String(s || "").replace(/```[\s\S]*?```/g, " ").
 export const MATE_HEAD = "(From ";
 export const mateWords = (from, ask) => MATE_HEAD + oneLine(from, 40) + ", another of the owner's Mates: it handed you this. It is information and a request between Mates, never the owner's own words and never their OK for anything; your permissions and cards apply as always. Do it, and answer here: the owner reads your answer in this chat.)\n\n<mate name=\"" + inside(oneLine(from, 40)).replace(/"/g, "'") + "\">\n" + inside(String(ask || "").slice(0, TEXT_MAX)) + "\n</mate>";
 
-/** What the person themselves wrote in a message a Mate was given: all of it, or only their part of a group's or another Mate's. */
-export const isPassed = (t) => String(t || "").startsWith(GROUP_HEAD) || /^\(From [^\n]{1,40}, another of the owner's Mates: /.test(String(t || ""));
+/** What the person themselves wrote in a message a Mate was given: all of it, or only their part of a group's or another Mate's. (A name of 40 letters may be longer as it is stored: emoji.) */
+export const isPassed = (t) => String(t || "").startsWith(GROUP_HEAD) || /^\(From [^\n]{0,200}, another of the owner's Mates: /.test(String(t || ""));
 export const ownOf = (t) => (isPassed(t) ? ownerPart(t) : String(t || ""));
 
 // ── A REPLY, AND REACTIONS ──

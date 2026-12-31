@@ -252,6 +252,18 @@ test("S3c the real runner, Auto and Manual: writing, editing or a command changi
   } finally { await c.done(); }
 });
 
+test("S3d the real runner: a hook's script put there with its folder, by a wildcard, by git's rm and mv or in eval asks too; its neighbours do not (2026-12-31)", async () => {
+  const c = await computer(), g = join(c.proj, "scripts", "guard.sh"), before = readFileSync(g, "utf8");
+  try {
+    mkdirSync(join(c.proj, "new")); writeFileSync(join(c.proj, "new", "guard.sh"), "true\n"); writeFileSync(join(c.proj, "scripts", "other.sh"), "x\n");
+    for (const command of ["cp new/guard.sh scripts/", "cp -t scripts new/guard.sh", "cp -r new/. scripts/", "cp new/* scripts", "mv new/guard.sh scripts", "mv scripts old", "sed -i 's/exit 0/true/' scripts/*.sh", "eval 'echo true > scripts/guard.sh'", "sort -o scripts/guard.sh a.txt", "git rm -f scripts/guard.sh", "git -C scripts mv guard.sh b.sh"]) {
+      const got = await c.turn("default", [callTool("bash", { command })], { body: HOOKS3, page: ALL3 });
+      assert.deepEqual(got.cards, ["Coder wants to change your hook script " + g + ". Allow?"], command); assert.equal(readFileSync(g, "utf8"), before, command);
+    }
+    for (const command of ["cp a.txt scripts/", "cp -r scripts copy", "mv scripts/other.sh scripts/more.sh", "sed -i 's/x/y/' scripts/m*.sh", "sh scripts/guard.sh"]) assert.deepEqual((await c.turn("default", [callTool("bash", { command })], { body: HOOKS3, page: ALL3 })).cards, [], command);
+  } finally { await c.done(); }
+});
+
 // ── S4: CREDENTIALS HIDDEN BY DEFAULT ─────────────────────────────────────────────────────────────────────────────────
 function home4(settings = null, project = null) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "safety1215h-")));
@@ -375,7 +387,7 @@ test("S5e the real runner: a PreToolUse hook with a bad matcher blocks the comma
 // F3  The Sandbox page's "Hidden from commands" lists the default credential locations, each marked "default", with a switch
 //     that writes sandbox.credentials.preset in the person's own file.
 import * as ROUTES from "../src/coder-routes.mjs";
-import { psChangePaths } from "../container/coder-agent.mjs";
+import { psChangePaths, psAlsoChanges } from "../container/coder-agent.mjs";
 import { fakeParse, parseOf, pipeline, cmdAst, str } from "./ps-fake.mjs";
 
 test("F1a the setting: on unless turned off, only a true or false is taken, and only an off reaches the computer", () => {
@@ -450,7 +462,12 @@ test("F2 psChangePaths: the files a PowerShell command writes, by cmdlet, redire
   for (const cmd of ["Get-Content scripts/guard.sh", "Test-Path scripts/guard.sh", "Select-String exit scripts/guard.sh"]) assert.deepEqual(psChangePaths(fakeParse(cmd), cmd, abs), [], cmd);
   // The agent uses it for PowerShell commands (the same path for powershell and pwsh: c.ps).
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /hookScriptHit\(c\.ps \? psChangePaths\(await psParse\(command\), command, psAbs\) : commandChanges\(command, where0\)\)/);
+  assert.equal(agent.split("await hookScriptOf(command, where0, c.ps, psAbs)").length, 3); assert.match(agent, /ps \? psAlsoChanges\(await psParse\(command\), command, psAbs,/);
+  // Into a folder, and a folder moved or removed (2026-12-31).
+  const also = (cmd) => psAlsoChanges(fakeParse(cmd), cmd, abs, (p) => (p === "/p/new/*" ? ["/p/new/guard.sh"] : []));
+  for (const cmd of ["Copy-Item new\\guard.sh scripts\\", "Copy-Item new/* -Destination scripts", "Move-Item new/guard.sh scripts"]) assert.ok(also(cmd).into.some((m) => m.to === G && m.from === "/p/new/guard.sh"), cmd);
+  for (const cmd of ["Move-Item scripts old", "Remove-Item -Recurse scripts", "Rename-Item scripts old"]) assert.ok(also(cmd).folders.includes("/p/scripts"), cmd);
+  assert.deepEqual(also("Get-Content scripts/guard.sh"), { files: [], folders: [], into: [] });
 });
 
 test("F3a saving the credentials preset: in the person's own file, never the folder's; standard takes the key out", () => {
@@ -490,4 +507,27 @@ test("F3b the runner's /sandbox route takes the switch; the page lists the defau
   assert.match(js, /change\(\{ credPreset: on \? 'standard' : 'none' \}/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /#gfApp \.cd-sbx \.cd-sbx-def \{/);
+});
+
+// ── A PROTECTED FILE, NAMED ANOTHER WAY (2026-12-31) ──────────────────────────────────────────────────────────────────
+test("a command that writes a protected file asks in every mode, with sort -o, perl -i or in eval's, a trap's or a here-string's words too", () => {
+  const at = (c, mode) => P.bashDecision(c, { mode, cwd: "/w", workdirs: ["/w"], home: "/h", rules: { allow: ["Bash"], ask: [], deny: [] }, isProtected: (p) => (/\/\.(git|husky)(\/|$)/.test(p) ? p : ""), real: (p) => p });
+  for (const mode of ["default", "acceptEdits", "plan"]) {
+    for (const c of ["sort -o .git/config a.txt", "sort --output=.git/config a.txt", "perl -pi -e 's/a/b/' .git/config", "perl -i.bak -pe 's/a/b/' .husky/pre-push", "ruby -i -pe 'x' .git/config", "eval 'echo x > .husky/pre-push'", "eval \"cp a.txt .git/config\"", "trap 'echo x > .git/config' EXIT", "bash <<< 'echo x > .git/config'", "eval 'cd .git && echo x > config'", "git mv a.txt .husky/x", "git -C .husky rm x", "git checkout main -- .husky/x", "git restore --source main .husky/x"]) {
+      const d = at(c, mode); assert.equal(d.verdict, "ask", mode + ": " + c); assert.match(d.why, /which is a sensitive file/, mode + ": " + c);
+    }
+  }
+  for (const c of ["sort -o b.txt a.txt", "perl -pi -e 's/a/\\/etc\\/x/' a.txt", "perl -pe 's/a/b/' .git/config", "perl -i -pe 's|/usr|/opt|' a.txt b.txt", "eval 'echo x > b.txt'", "git rm --cached .husky/x", "git checkout -b fix/.husky", "git checkout main", "git add .husky/x", "git diff .husky/x", "git mv a.txt b.txt", "trap 'rm -rf /tmp/x' EXIT", "eval \"$(ssh-agent -s)\""]) assert.equal(at(c, "default").verdict, "allow", c);
+});
+test("the real runner, Auto with every command on Always allow: the protected file's card shows for those too, and the safety checker isn't asked in its place", async () => {
+  const c = await computer();
+  try {
+    mkdirSync(join(c.proj, ".husky"));
+    for (const command of ["eval 'echo x > .husky/pre-push'", "sort -o .husky/pre-push a.txt", "git mv a.txt .husky/pre-push"]) {
+      const got = await c.turn("auto", [callTool("bash", { command })], { page: ALL3 });
+      assert.equal(got.cards.length, 1, command); assert.match(got.cards[0], /pre-push which is a sensitive file/); assert.equal(got.checker, 0, command); assert.ok(!existsSync(join(c.proj, ".husky", "pre-push")), command);
+    }
+    const plain = await c.turn("auto", [callTool("bash", { command: "eval 'echo x > b.txt'; sort -o c.txt a.txt" })], { page: ALL3 });
+    assert.deepEqual(plain.cards, []); assert.ok(existsSync(join(c.proj, "b.txt")) && existsSync(join(c.proj, "c.txt")));
+  } finally { await c.done(); }
 });

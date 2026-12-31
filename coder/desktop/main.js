@@ -632,7 +632,7 @@ ipcMain.handle("local:dropPrivate", allowed(() => loc().dropAllPrivate()));
 // after each list it reads; old chats' own files in ~/.coder/projects go, never one with a runner open. Swept again at each start.
 let retainCtl = null;
 let ownDataCtl = null;
-const ownData = () => ownDataCtl || (ownDataCtl = require("./account-data.js").makeAccountData({ dir: app.getPath("userData") }));
+const ownData = () => ownDataCtl || (ownDataCtl = require("./account-data.js").makeAccountData({ dir: app.getPath("userData"), also: { "activity.jsonl": path.join(os.homedir(), ".coder", "activity.jsonl") } }));
 /** THE ACCOUNT SIGNED IN NOW HAS ITS OWN THINGS (2026-12-22; account-data.js): another account's voice talk, tasks and lists are put
  *  aside and its own are here; what was read of the other's is let go, and the voice's engine starts afresh. */
 let ownSwapping = false;

@@ -334,7 +334,7 @@ test("BL8 the local sweep: old, clean, finished helper worktrees and their branc
     assert.equal(await WL.mainCheckoutOf(all.dirty.p), w, "from inside a worktree: the main checkout");
     // The runner gives it to a local chat's job, never to the cloud's service path.
     const server = src("container/server.mjs");
-    assert.match(server, /\.\.\.\(LOCAL && !gloopy \? \{ worktreeSweep: \(a\) => localWorktreeSweep\(\{ dir, days: a && a\.days, env: commandBase\(home, dir\), live: \{ runningJobs: /);
+    assert.match(server, /\.\.\.\(LOCAL && !gloopy && !readOnlyChat\(\) \? \{ worktreeSweep: \(a\) => localWorktreeSweep\(\{ dir, days: a && a\.days, env: commandBase\(home, dir\), live: \{ runningJobs: /);
     assert.match(server, /worktree: LOCAL \? undefined : async \(a\) =>/);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

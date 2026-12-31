@@ -262,6 +262,24 @@ test("Privacy and Terms speak of teams while teams are on, and only then", async
   for (const path of ["/privacy", "/terms"]) { assert.ok(!(await says(path, {})).includes('id="teams"')); assert.ok(!(await says(path, { plans: true })).includes('id="teams"')); for (const plans of [true, false]) assert.match(await says(path, { plans, teams: true }), /id="teams"/); }
   assert.match(await says("/privacy", { teams: true }), /admin can view your work and messages in this team/); assert.match(await says("/terms", { teams: true }), /starts at \$150 a month/); assert.match(await says("/privacy", { teams: true }), /What is not shown to them:<\/b> your personal account, your passwords/);
 });
+run("a chat shared by a link from the team: it ends when its person leaves or is removed, unless the owner keeps what they shared", async (w) => {
+  const { ana, leo, mia, t, url, leoAt, miaAt } = await three(w), bob = w.as("bob");
+  const chat = async (p, at, id) => {
+    await w.bucket.put("coder/" + at.place + "/" + id + "/meta.json", JSON.stringify({ id, name: id, title: "Orders", status: "idle", at: 1 }));
+    await w.bucket.put("coder/" + at.place + "/" + id + "/events.json", JSON.stringify([{ type: "user", text: "the words of " + id }]));
+    assert.equal((await p.post("/projects/" + id + "/share", { visibility: "public" }, { team: t.id })).status, 200);
+  };
+  const open = async (id) => bob.get("/shared/" + id);
+  for (const p of [leo, mia]) await p.post(url + "/agree", { ver: 1 });
+  await chat(leo, leoAt, "chat-leoleo11"); await chat(mia, miaAt, "chat-miamia11");
+  for (const id of ["chat-leoleo11", "chat-miamia11"]) assert.match(JSON.stringify((await open(id)).d), /the words of/);
+  await ana.post(url + "/remove", { uid: leo.id }); await ana.post(url + "/remove", { uid: mia.id, pages: true });
+  const gone = await open("chat-leoleo11"); assert.equal(gone.status, 404); assert.doesNotMatch(JSON.stringify(gone.d), /the words of/);
+  assert.equal((await open("chat-miamia11")).status, 200, "kept by the owner, with their pages");
+  // (Of a person outside any team it is as before.)
+  await w.bucket.put("coder/" + ana.id + "/chat-anaana11/meta.json", JSON.stringify({ id: "chat-anaana11", name: "x", status: "idle", at: 1, visibility: "public" }));
+  await w.bucket.put("coder-shared/chat-anaana11.json", JSON.stringify({ uid: ana.id, id: "chat-anaana11" })); assert.equal((await open("chat-anaana11")).status, 200);
+});
 run("a Mate shared by a link from the team: it ends when its maker is removed, unless the owner keeps what they shared", async (w) => {
   const { ana, leo, mia, url, leoAt, miaAt } = await three(w), rec = (uid, id) => w.bucket.put("coder-shared/" + id + ".json", JSON.stringify({ uid, id, chat: "x", mate: { name: "Rosa", job: "Orders", skills: [], schedules: [] }, at: 1, updated: 1 }));
   const L = "mate-" + "A".repeat(22), M = "mate-" + "B".repeat(22); await rec(leoAt.place, L); await rec(miaAt.place, M);

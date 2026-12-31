@@ -19,6 +19,7 @@ import { sendInvite, mailReady } from "./team-mail.mjs";
 import { admin, keepProvider, forgetProvider, ourSide, ssoReady, startFlow } from "./team-sso.mjs";
 import { TXT_PREFIX, METADATA_MAX, cleanDomain, isPublicMail, domainProved, takeDomain, dropDomain, readMetadata, looksLikeMetadata } from "./team-domains.mjs";
 import { takeCount } from "./coder-auth.mjs";
+import { forgetDevices } from "./coder-push-out.mjs";
 import { RESET_MS, JOIN_KIND } from "./team-secure.mjs";
 import { money, priceFor, seatBy } from "./plan-config.mjs";
 import { isPhoneApp } from "./plan-routes.mjs";
@@ -205,6 +206,8 @@ export async function secondStepOff(env, account, bearer, { used = false, fetchF
   if (!l.ok || !list) return false;
   for (const f of list) { const x = await admin(env, "DELETE", "users/" + encodeURIComponent(account) + "/factors/" + encodeURIComponent(f.id), null, { fetchFn }); if (!x.ok && x.status !== 404) return false; }
   await fetchFn(env.SUPABASE_URL + "/auth/v1/logout?scope=others", { method: "POST", headers: { apikey: env.SUPABASE_ANON_KEY, authorization: "Bearer " + bearer }, signal: AbortSignal.timeout(10000) }).catch(() => null);
+  // (No notifications on any device either, the lost one's among them, as after Sign out: 2026-12-31.)
+  await forgetDevices(env, account).catch((e) => console.log("coder: devices after a second step came off: " + String((e && e.name) || e)));
   await team(env, r.team, "sec.resetDone", { uid: account }, now);
   await env.CODER_BUCKET.delete(resetKey(account));
   return true;

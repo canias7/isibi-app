@@ -557,13 +557,8 @@ function slotOf(n, params) {
   const hits = [...new Set(Object.keys(params).filter((k) => k.startsWith(n)).map((k) => params[k]))];
   return hits.length === 1 ? hits[0] : undefined;
 }
-/**
- * THE PATHS A WRITING CMDLET CHANGES (fix 4 of the owner's "Yes all 7", 2026-11-13): as typed (a list split at its commas),
- * New-Item's -Name and Rename-Item's new name joined to their folder; [] for a command that writes nothing.
- */
-export function psWriteTargets(c) {
-  const spec = PS_WRITES.get(psCmdlet(c && c.name));
-  if (!spec) return [];
+/** What a cmdlet's words fill, by its table above: the slot's name -> its values as typed. */
+function psSlots(c, spec) {
   const args = c.args || [], kinds = c.elementTypes || [];
   const got = new Map(), loose = [];
   const put = (slot, v) => { if (!got.has(slot)) got.set(slot, []); got.get(slot).push(v); };
@@ -583,6 +578,22 @@ export function psWriteTargets(c) {
   }
   const free = spec.pos.filter((slot) => !got.has(slot));
   loose.forEach((w, k) => { const slot = k < free.length ? free[k] : spec.rest; if (slot) put(slot, w); });
+  return got;
+}
+/** What Copy-Item and Move-Item take and where to, and what Move-Item, Rename-Item and Remove-Item take away: { take, to, gone } as typed, or null (2026-12-31). */
+export function psPlaces(c) {
+  const name = psCmdlet(c && c.name); if (!["copy-item", "move-item", "rename-item", "remove-item"].includes(name)) return null;
+  const got = psSlots(c, PS_WRITES.get(name)), take = (got.get("path") || []).flatMap((x) => String(x).split(",")).map((x) => x.trim()).filter(Boolean);
+  return { take: name === "copy-item" || name === "move-item" ? take : [], to: (got.get("dest") || [])[0] || "", gone: name === "copy-item" ? [] : take };
+}
+/**
+ * THE PATHS A WRITING CMDLET CHANGES (fix 4 of the owner's "Yes all 7", 2026-11-13): as typed (a list split at its commas),
+ * New-Item's -Name and Rename-Item's new name joined to their folder; [] for a command that writes nothing.
+ */
+export function psWriteTargets(c) {
+  const spec = PS_WRITES.get(psCmdlet(c && c.name));
+  if (!spec) return [];
+  const got = psSlots(c, spec);
   const bare = (x) => String(x).replace(/^['"]|['"]$/g, "");
   const list = spec.writes.flatMap((slot) => got.get(slot) || []).flatMap((x) => String(x).split(",")).map((x) => x.trim()).filter(Boolean);
   if (spec.join && got.has(spec.join)) {

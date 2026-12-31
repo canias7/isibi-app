@@ -60,7 +60,7 @@ import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
-import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, schedTaskCall, schedTaskVerb, schedTaskMode, taskModeUnasked } from "./coder-schedtasks.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, taskSets, schedTaskCall, schedTaskVerb, schedTaskMode, taskModeUnasked } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, hookWorktreePath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
@@ -88,7 +88,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs";
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
-import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
+import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets, psPlaces } from "./coder-psparse.mjs";
 import { isAbsolute, join as joinPath, posix as pathPosix, win32 as pathWin } from "node:path";
 import { samePageOnce } from "./gloopy-check.mjs";
 import { statSync, readFileSync } from "node:fs";
@@ -108,7 +108,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { insideWork, SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, alsoChanges, alsoNamed, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -169,7 +169,7 @@ RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
 import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs";
-import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
+import { scanCommand, onlyCommits, secretCard, removeTold, noOneTold, heldShown, actionWord, tooLargeTold, unreadWords, unreadNote, unreadIn } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields, GLOOPY_CHATS_MAX, SHAPES } from "./gloopy-chats.mjs";
 import { checkSchedule, inTheirWords, notUsed, whenKept, shownSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
@@ -651,7 +651,7 @@ const ENV_NOTE_START = "(Note from Coder's app, not the owner: since the last me
 const ALLOW_LINE = /^I allowed Coder to (change .+|run command [0-9a-f]{8})\.$/;
 function ownerSaid(convo, want) {
   return convo.some((m) => {
-    if (!m || m.role !== "user" || m.appNote || m.files || m.reread || m.summary || typeof m.content !== "string") return false;
+    if (!m || m.role !== "user" || m.appNote || m.files || m.reread || isSummary(m) || typeof m.content !== "string") return false;
     let t = m.content;
     if (t.startsWith(ENV_NOTE_START) && t.includes(ENV_NOTE_END)) t = t.slice(t.indexOf(ENV_NOTE_END) + ENV_NOTE_END.length);
     const lines = t.trim().split("\n").map((x) => x.trim());
@@ -805,6 +805,8 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   // (Each write by its full path, after any cd, against the protected paths: Claude Code checks a redirect's or tee's file "as
   // if Claude wrote or read that file directly". Audit I33.)
   for (const x of read.writes) if (x.path) { const n = projectPath(deps, x.path); if (n && protectedFile(n) && !ownPlan(x.path)) { if (!seenRaw.has(x.raw)) add(n, sensitiveWhy(x.path)); } else through(x.path, n, null); }
+  // (And those named in eval's words, a trap's and the like, or by git's own rm, mv, checkout and restore: 2026-12-31.)
+  for (const p of alsoNamed(command, { cwd: from, home: setsHome(command) ? "" : home0 })) { const n = projectPath(deps, p); if (n && (protectedFile(n) || protectedFile(n + "/x")) && !ownPlan(p)) add(n, sensitiveWhy(p)); }
   for (const c of parts) {
     const known = c.dir !== false;
     const fc = fileCommandTargets(c, known ? (typeof c.dir === "string" ? c.dir : from) : "/");
@@ -937,6 +939,17 @@ export function psChangePaths(parsed, command, abs) {
   }
   for (const m of String(command || "").matchAll(PS_DOTNET_WRITE)) for (const q of m[2].matchAll(/(['"])([^'"]+)\1/g)) add(q[2]);
   return out;
+}
+/** The same for the scripts of guard hooks, with what alsoChanges tells of a Bash command: { files, folders, into }. `expand`: the files a wildcard stands for (2026-12-31). */
+export function psAlsoChanges(parsed, command, abs, expand = null) {
+  const each = (w) => { const t = String(w).replace(/^['"]|['"]$/g, ""), p = t && !/[$`]/.test(t) ? abs(t) : ""; if (!p || !/[*?[]/.test(p)) return p ? [p] : []; try { return (expand && expand(p)) || []; } catch { return []; } };
+  const files = psChangePaths(parsed, command, abs).flatMap(each), folders = [], into = [];
+  for (const c of parsed && parsed.valid ? psCommands(parsed) : []) {
+    const m = c.elementType === "CommandAst" ? psPlaces(c) : null; if (!m) continue;
+    for (const w of m.gone) { const p = each(w); files.push(...p); folders.push(...p); }
+    const to = m.to ? each(m.to)[0] : ""; if (to) for (const w of m.take) for (const from of each(w)) into.push({ from, to: to.replace(/\/+$/, "") + "/" + from.replace(/\/+$/, "").split("/").pop() }, { from, to });
+  }
+  return { files, folders, into };
 }
 /** A .NET call that writes, moves, copies or deletes a file: [IO.File]::WriteAllText('x', ...), [System.IO.File]::Delete("x"). */
 const PS_DOTNET_WRITE = /\[(?:System\.)?IO\.File\]::(Write\w*|Append\w*|Copy|Move|Delete|Replace|Create\w*|Open(?:Write)?|SetAttributes)\s*\(([^)]*)\)/gi;
@@ -2436,11 +2449,11 @@ export const RULE_ASK_WHAT = Object.freeze({
 });
 /**
  * THE WHOLE TEXT A YES SENDS OR KEEPS (2026-12-30): a card's line has only the start of a task's instructions or of a message (120 letters), and of a
- * changed task or a reply to a comment none of it. The card shows this instead, up to ASKED_TEXT_MAX letters, and says when there is more.
+ * changed task or a reply to a comment none of it. The card shows this instead (a task's with what else is set, taskSets), up to ASKED_TEXT_MAX letters, and says when there is more.
  */
 export const ASKED_TEXT_MAX = 6000;
 const TEXT_OF = { create_scheduled_task: "prompt", update_scheduled_task: "prompt", cron_create: "prompt", schedule_wakeup: "prompt", send_message: "message", [ARTIFACT_COMMENTS]: "text" };
-export const askedText = (c) => { const k = c && typeof c.name === "string" && Object.hasOwn(TEXT_OF, c.name) ? TEXT_OF[c.name] : "", t = k && c.args && typeof c.args === "object" ? c.args[k] : ""; return typeof t === "string" ? t.replace(/\r\n?/g, "\n").trim() : ""; };
+export const askedText = (c) => { const k = c && typeof c.name === "string" && Object.hasOwn(TEXT_OF, c.name) ? TEXT_OF[c.name] : "", t = k && c.args && typeof c.args === "object" ? c.args[k] : "", text = typeof t === "string" ? t.replace(/\r\n?/g, "\n").trim() : "", sets = /_scheduled_task$/.test(k && c.args ? c.name : "") ? taskSets(c.name, c.args) : []; return [sets.join("\n"), text].filter(Boolean).join("\n\n"); };
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
   workflow: (a) => "Run a workflow" + (a && typeof a.name === "string" && a.name ? " (" + String(a.name).slice(0, 80) + ")" : a && typeof a.scriptPath === "string" && a.scriptPath ? " (" + String(a.scriptPath).slice(0, 160) + ")" : a && a.resumeFromRunId ? " (resume " + String(a.resumeFromRunId).slice(0, 40) + ")" : ""),
@@ -4794,6 +4807,20 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
   const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment || helperNo ? "said" : "no") : "go");
+  /**
+   * A NETWORK PATH GIVEN TO ANOTHER TOOL THAT LOOKS A FILE UP (a file to send, a workflow's script, a worktree; 2026-12-31): asked first in every
+   * mode but Bypass, as read's is. null: it may be looked up; else { told }, or { end: "stop" | "no" }. (The chat's own folders and home, on a share, are theirs already.)
+   */
+  const networkFirst = async (c, path, hookTool, what) => {
+    if (!networkPath(path) || modeNow() === "bypassPermissions" || netReadsOk || (localGloopy && perms.t_outside === "allow") || [...workdirs, String(deps.home || "")].some((d) => networkPath(d) && relInside(d, path) !== null)) return null;
+    const where = scrub(visibleChars(path)).slice(0, 300), told = outsideTold("read", where);
+    if (github || gloopyRun || modeNow() === "dontAsk") return { told };
+    const card = { tool: "read", hookTool, id: c.id, path: where, what: what + " " + where, why: networkWhy("read", where), told };
+    const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+    if (!a) return { told };
+    const o = answerOutcome(a);
+    return o === "go" ? null : o === "stop" ? { end: "stop" } : o === "said" ? { told: saidReply(a) } : { end: "no", told: "the owner said no to looking up " + where };
+  };
   // The owner's note with a Yes, given to Coder after the step's result (Claude Code: "runs the action, then sends your comment").
   // (A note goes with Yes and No only: Claude Code's "don't ask again" and "switch to auto mode" take none. Bash docs pass 8.)
   // AS CLAUDE CODE SENDS IT (fix round 3, 2026-11-14): exactly as the owner typed it, as their own text after the call's result
@@ -4862,6 +4889,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const skE = skillEffort(sk);
     if (skE && !sk.fork && !(hasUltrathink(sk) && !sk.effort && EFFORT_ORDER_SK.indexOf(String(effort || "")) >= EFFORT_ORDER_SK.indexOf(skE))) { const spec = CODER_MODELS.find((x) => x.id === model); if (!spec || spec.efforts.includes(skE)) effort = skE; else { const want = EFFORT_ORDER_SK.indexOf(skE); effort = [...spec.efforts].sort((a, b) => Math.abs(EFFORT_ORDER_SK.indexOf(a) - want) - Math.abs(EFFORT_ORDER_SK.indexOf(b) - want))[0] || effort; } }
   }
+  /** Whether one of the person's Read rules on Deny covers this file: its text is put in nothing the AI is sent. */
+  const readRuleDenies = (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) });
   /**
    * A SKILL'S TEXT, ITS DYNAMIC CONTEXT RUN (Claude Code's "Inject dynamic context"): each command checked against the chat's
    * rules first ("Injected commands never prompt for permission"): a deny aborts; outside Auto anything but allow aborts; in
@@ -4880,7 +4909,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   async function skillText(sk0, args, by = "other") {
     const [sk, more] = await withOwnFiles(sk0), r = await skillText0(sk, args, by);
     if (!r || typeof r.text !== "string" || (sk && sk.mcp)) return r;
-    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) + more }; } catch { return { ...r, text: r.text + more }; }
+    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || ""), denied: readRuleDenies }) + more }; } catch { return { ...r, text: r.text + more }; }
   }
   async function skillText0(sk, args, by = "other") {
     // (A CONNECTOR'S SKILL, Skills over MCP: its SKILL.md read now, from its own server, and verified there against the
@@ -4901,14 +4930,66 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     // (The reference's changelog: "in auto mode ... a skill's or slash command's inline ! shell commands follow default-mode
     // permission rules instead of the classifier; a command no rule decides runs as a reviewed tool call". 2026-12-09.)
     const skMode = () => (modeNow() === "auto" ? "default" : modeNow());
+    // WHAT ONE OF ITS COMMAND LINES MAY DO (the reference's "Permission checks on injected commands"; the owner's rule: as the
+    // reference does it. 2026-12-31): → { verdict, why }.
+    // "deny": the skill doesn't load, in every mode: a deny rule, a row of the Permissions page on Never (the special ones too)
+    // or a protected file. "ask": it would need a yes: outside Auto the skill doesn't load; in Auto Coder runs it as a command
+    // of its own, with the usual checks. "allow": it runs as the skill loads.
+    // In Auto the page's own Always allow and the rules Auto drops (Bash(*) and the like) don't count here, since they stand
+    // for "with the safety checker". A rule the person wrote and the skill's allowed-tools do.
+    const lineRules = () => {
+      if (modeNow() !== "auto") return ownRules;
+      const allow = [...((withoutPageRules(ownRules) || {}).allow || [])], tc = ownRules.toolChoices || {};
+      for (const r of Array.isArray(tc.rowAllow) ? tc.rowAllow : []) { const at = allow.indexOf(r); if (at >= 0) allow.splice(at, 1); }
+      return { ...ownRules, allow: [...allow, ...(offered || github ? [] : skillGrant(sk, vars))].filter((r) => !droppedInAuto(r)) };
+    };
     const verdictOf = async (cmd) => {
+      const home = deps.home || "", hp = posixFull(home) || home, at = posixFull(root0) || root0, real = (p) => realPath(p), shell = psSkill ? "PowerShell" : "Bash";
+      const no = (why) => ({ verdict: "deny", why }), seen = [];
+      const parsed = psSkill ? await psParse(cmd) : null, P = psSkill ? psPaths({ base: root0, home, workdirs }) : null;
+      const psAbs = (x) => { const abs = P.full(x); return abs ? leadsTo(abs, workdirs, realPath) || abs : null; };
+      const judge = (rules) => (psSkill
+        ? psDecision(cmd, { mode: skMode(), rules, gitAlias, parsed, cwd: root0, home, dirs: [root0], pathAbs: psAbs, inside: (x) => { const a = psAbs(x); return !!a && relInside(root0, a) !== null; } })
+        : bashDecision(cmd, { mode: skMode(), rules, gitAlias, cwd: root0, workdirs: [root0], home, isProtected: isProt, real, expand: (p) => expandGlob(p) }));
       let d = null;
-      try {
-        d = psSkill
-          ? psDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
-      } catch { d = null; }
-      return d && d.verdict;
+      try { d = judge(lineRules()); } catch { d = null; }
+      if (d && d.verdict === "deny") return no(String(d.why || "") || "a rule doesn't allow it.");
+      // (Any other command on Never: only what a row names, or what only looks.)
+      const tc = ownRules.toolChoices;
+      if (tc && Array.isArray(tc.otherDeny) && tc.otherDeny.includes(shell)) { let o = null; try { o = judge({ allow: (tc.rowRules && tc.rowRules[shell]) || [], ask: [], deny: [] }); } catch { o = null; } if (!o || o.verdict !== "allow") return no(otherNeverWhy(shell)); }
+      const row = (key, told, asks) => { const v = specialOf(key); if (v === "deny") return told; if (v === "ask") seen.push(asks); return ""; };
+      // Deleting important folders.
+      let rm = "";
+      try { rm = psSkill ? (parsed && parsed.valid ? psRemovals(parsed, [], { pathAbs: (x) => P.full(x), cwd: root0, home }).ask || "" : "") : dangerousRm(cmd, { cwd: root0, home: home || undefined, workdirs, off: rmChecksOff || {} }); } catch { rm = RM_UNCHECKED; }
+      if (rm && rm !== RM_UNCHECKED_NO_RM) { if (specialOf("rm") === "deny") return no(rmDenied(rm)); seen.push(rm); }
+      // Password and key folders, and reading outside the chat's folders.
+      const reads = psSkill ? psReadPaths(parsed, cmd, { full: (p) => P.full(p), cwd: root0, home }) : commandReadPaths(cmd, { cwd: at, home: hp });
+      let kf = keyFolderInCommand(cmd, home);
+      for (const f of kf ? [] : reads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } kf = all.map((p) => keyFolderAt(posixFull(p) || p)).find(Boolean) || ""; if (kf) break; }
+      if (kf) { const m = row("keys", keysDeniedWhy(kf), keysAskWhy(kf)); if (m) return no(m); }
+      if (outsideReadOf() === "deny") { const out = reads.map((f) => (f.glob ? f.path : leadsTo(f.path, workdirs, realPath) || f.path)).find((p) => !insideWork(p, workdirs)); if (out) return no(outsideNeverWhy(true, winShown(out, workdirs))); }
+      // Safety hook scripts, files outside the chat's folders, protected files.
+      const hs = specialOf("hookScripts") ? await hookScriptOf(cmd, root0, psSkill, psAbs) : "";
+      if (hs) { const m = row("hookScripts", hookScriptDeniedWhy(hs), hookScriptAskWhy(hs)); if (m) return no(m); }
+      if (specialOf("outsideWrite")) {
+        const never = specialOf("outsideWrite") === "deny";
+        let ow = null;
+        if (psSkill) { const out = psChangePaths(parsed, cmd, psAbs).find((p) => !P.inside(p)); if (out) ow = { path: out, why: outsideWhy("write", winShown(out, workdirs)) }; }
+        else ow = outsideWriteOf(cmd, { rules: never ? { allow: [], ask: [], deny: [] } : ownRules, cwd: root0, workdirs, isProtected: isProt, real, home, ownDirs: ownDirsOf(deps), scratch: [SCRATCH] });
+        if (ow && never) return no(outsideNeverWhy(false, winShown(ow.path, workdirs)));
+        if (ow && modeNow() !== "bypassPermissions") seen.push(ow.why);
+      }
+      const own = (full) => !!fileRuleHit(ownRules.allow, "Edit", full, "allow", { root: root0, cwd: root0, home, real, pathOnly: true });
+      const prot = psSkill ? psProtectedAsk(parsed, deps, psAbs, undefined, { named: (p) => P.full(p), command: cmd, allowed: own }) : commandAsk(cmd, deps, root0, { real, allowed: own });
+      const lost = (w) => String(w || "").replace(/The target of this write \([^]*?\) could not be determined\./g, "").trim() === "";
+      if (prot && prot.kind === "protected" && !lost(prot.why)) return no("It changes " + prot.paths.join(", ") + ", " + (prot.paths.length === 1 ? "a protected file." : "protected files."));
+      if (prot) seen.push(String(prot.why || "")); // (a link that leads out, a target that can't be worked out)
+      // A push or a pull request asks first, but for a plain push with the git push row on Always allow.
+      if (onLocal && !localGloopy && !(plainGitPush(cmd) && pushRowOf(shell) === "allow")) { const pw = aiPushWhy(cmd, ""); if (pw) seen.push(pw); }
+      // (A key or a password in what a commit or a push would add always asks.)
+      if (onLocal && !localGloopy && !seen.length) { const sc = await secretScan(cmd, false, psSkill); if (sc && (sc.hits.length || (sc.left || []).length)) seen.push("what it would commit or push has a key or a password in it, or couldn't be looked through."); }
+      if (seen.length) return { verdict: "ask", why: seen[0] };
+      return { verdict: d && d.verdict === "allow" ? "allow" : "ask", why: d && d.verdict !== "allow" ? String(d.why || "") : "" };
     };
     // PRESKILLSHELLCOMMAND HOOKS (Claude Code's hooks reference, 2026-12-03): run for each command that passed its permission
     // check, all before the first command runs ("Claude Code collects your hooks' answers before it runs the first one"); a
@@ -4930,7 +5011,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       const source = sk.builtin ? "builtin" : sk.plugin ? "plugin" : sk.owner ? "userSettings" : "projectSettings";
       for (const cmd of cmds) {
         blockedBy.push("");
-        if ((await verdictOf(cmd)) !== "allow") continue;
+        if ((await verdictOf(cmd)).verdict !== "allow") continue;
         const call = { tool: hookTool, input: { command: cmd }, ctx: { cwd: hookCtx().cwd, root: root0, home: deps.home || "" } };
         const hs = hooksFor(preList, "PreSkillShellCommand", hookTool, call);
         if (!hs.length) continue;
@@ -4947,8 +5028,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // the PowerShell tool to be enabled." Judged by the PowerShell rules then. Tools audit, 2026-11-29.)
       if (psSkill && !powershell) return { error: "Shell command failed for pattern \"" + p.raw + "\": this skill sets shell: powershell, and the PowerShell tool is not enabled (CODER_USE_POWERSHELL_TOOL)" };
       const v = await verdictOf(cmd);
-      if (v === "deny") return { error: "Shell command permission check failed for pattern \"" + p.raw + "\"" };
-      if (v !== "allow") {
+      if (v.verdict === "deny") return { error: "Shell command permission check failed for pattern \"" + p.raw + "\": the skill " + sk.name + " runs this command as it loads, so it was not loaded. " + v.why };
+      if (v.verdict !== "allow") {
         if (modeNow() === "auto" && !(sk.fork && sk.agent)) return { output: "[Before you follow this skill, run this command with bash and use its output here: " + cmd + "]" };
         return { error: "Shell command permission check failed for pattern \"" + p.raw + "\": it needs the owner's OK, and a skill's commands never ask (allow it in the skill's allowed-tools or a permission rule)" };
       }
@@ -5711,6 +5792,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // A SPECIAL PERMISSION's value in the chat's list now: "ask" or "deny"; "" where the page sends none (Coder's own tests, a
   // job from GitHub): Coder's checks then work as before. coder-toolchoices.mjs SPECIAL_ROWS.
   const specialOf = (k) => { if (localGloopy || hereHelper) return { keys: "deny", rm: "deny", outsideWrite: perms.t_outside === "allow" ? "" : perms.t_outside }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
+  /** The password and key folder a full path is in, by its own spelling or by where its links lead: "" or the folder. 2026-12-31. */
+  const keyFolderAt = (at) => {
+    const posix = (x) => String(x || "").replace(/\\/g, "/"), to = (p) => { try { return posix(realPath(p)); } catch { return ""; } };
+    const h = posix(deps.home), lands = h ? to(at) : "";
+    return keyFolderOf(at, h) || (lands && (keyFolderOf(lands, to(h)) || keyFolderOf(lands, h))) || "";
+  };
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
   // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
@@ -5792,7 +5879,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    * (In a Windows chat both sides are read in one spelling, /d/x, whether the call wrote D:\x, D:/x or a link's name, and on
    * Windows and a Mac in any letter case, as their disks take one; the name shown is Windows' own. FC33, 2026-12-22.)
    */
-  const hookScriptHit = (paths) => {
+  const hookScriptHit = (paths, more = null) => {
     if (!hookList.length) return "";
     const scripts = hookScriptPaths(hookList, { root: deps.root || "/", home: deps.home || "" });
     if (!scripts.length) return "";
@@ -5801,8 +5888,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const both = (p) => { const r = (() => { try { return px(String(realPath(p) || "")); } catch { return ""; } })(); return [...new Set([fold(p), ...(r ? [fold(pathPosix.normalize(r))] : [])])]; };
     const known = new Set(scripts.flatMap(both));
     for (const p of Array.isArray(paths) ? paths : []) { const at = typeof p === "string" ? px(p) : ""; if (at && both(pathPosix.normalize(at)).some((x) => known.has(x))) return winShown(pathPosix.normalize(at), [deps.root]); }
+    // (A command's folders, moved or removed with all that is in them, and what it puts into a folder: alsoChanges. 2026-12-31.)
+    const within = (s, dir) => { for (const d of both(pathPosix.normalize(px(dir) || "/"))) for (const x of both(s)) if (d !== "/" && x.startsWith(d + "/")) return x.slice(d.length); return ""; };
+    for (const s of more ? scripts : []) if (more.folders.some((f) => within(s, f)) || more.into.some((m) => both(s).some((x) => both(pathPosix.normalize(px(m.to) || "/")).includes(x)) && !isFolder(m.to) || (within(s, m.to) && pathExists(m.from + within(s, m.to))))) return winShown(s, [deps.root]);
     return "";
   };
+  /** The guard script a command changes: by the files it names, or as alsoChanges reads it. */
+  const hookScriptOf = async (command, where0, ps, psAbs) => { const more = ps ? psAlsoChanges(await psParse(command), command, psAbs, (p) => expandGlob(p)) : alsoChanges(command, { cwd: where0 || deps.root || "/", home: deps.home || "", expand: (p) => expandGlob(p) }); return hookScriptHit(ps ? more.files : [...commandChanges(command, where0), ...more.files], more); };
   /** The full paths a command changes, as the permission check reads it (redirections and tee, and the file commands). */
   const commandChanges = (command, where0) => {
     try {
@@ -7066,12 +7158,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // always ask; no rule, hook or checker answers it): "It's fine, continue" runs this one command once, "Remove it" tells
   // Coder to take the secret out and try again. Where no one can answer (a scheduled run, a job from GitHub, a machine that
   // cannot wait), it is refused with a plain reason.
-  const secretScan = async (command, builtIn = false) => {
+  async function secretScan(command, builtIn = false, ps = false) {
     if (typeof deps.exec !== "function") return null;
     try {
-      return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn });
+      return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn, ps, alias: gitAlias && ((n, w, dir) => { const at = (typeof deps.here === "function" && String(deps.here() || "")) || deps.root || ""; return gitAlias(n, w, !dir ? at : /^(\/|~)/.test(dir) ? dir : at + "/" + dir); }) });
     } catch { return null; }
-  };
+  }
   /** → { go: true } or { go: false, why, shown, outcome? } (outcome "stop" or "time" when the turn ends there). */
   const secretGate = async (id, sc, what, word = "") => {
     const w = word || actionWord(sc.action);
@@ -7437,6 +7529,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       bundledOff: bundledOff === true,
       personalWorkflows: personalWorkflows && typeof personalWorkflows === "object" ? personalWorkflows : {}, wfRuns: Array.isArray(wfRuns) ? wfRuns : [],
       keepRun: (st) => { if (!github) emit(st); },
+      // (A workflow's script on a network path: asked first; one its own script names while it runs can't be asked about, so it isn't read.)
+      networkFirst: (c, p) => networkFirst(c, p, "Workflow", "Run the workflow in"), networkPath,
       readText: async (p) => { try { const r = await deps.exec({ command: "cat -- '" + String(p).replace(/'/g, "'\\''") + "'", timeoutS: 15, tool: true }); return r && r.code === 0 ? { text: String(r.output || "") } : { error: "could not read " + p }; } catch { return { error: "could not read " + p }; } },
     };
   };
@@ -8532,7 +8626,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // changes and makes this one call when there are any: the chat's own model, Low effort, no tools, only the review's
       // instructions and the diff. It counts as one of the person's AI calls, as every call through deps.send does.
       if (typeof deps.secReviewLater === "function" && who === "Coder" && !github && typeof deps.send === "function") {
-        try { deps.secReviewLater((messages, signal) => deps.send({ model, effort: "low", webSearch: false, messages, ...(signal ? { signal } : {}) })); } catch { /* the review is best effort */ }
+        try { deps.secReviewLater((messages, signal) => deps.send({ model, effort: "low", webSearch: false, messages, ...(signal ? { signal } : {}) }), readRuleDenies); } catch { /* the review is best effort */ }
       }
       return end("done", { summary: scrub(sg.text).slice(0, 4000), ...(commitTitle ? { commitTitle: scrub(commitTitle) } : {}) });
     }
@@ -9550,6 +9644,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             // on a command or a file did ask. A page's own Ask is a row's choice, not such a rule.)
             ...((wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc)) && !pageMadeRule(ownRules, askRule) ? { byRule: true } : {}),
             ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          // (A CONNECTOR'S TOOL THE PERSON'S OWN RULE ASKS ABOUT: its card says what is sent, as that tool's own card does; it said only "Use mcp__…". 2026-12-31.)
+          if (mcpByName.has(c.name)) { const t = mcpByName.get(c.name), input = connInput(sentArgs(t, c.args)); Object.assign(ruleCard, { tool: "connector", hookTool: c.name, what: scrub("Use " + t.label).slice(0, 300), ...(t.logo ? { logo: t.logo } : {}), ...(input ? { input } : {}) }); }
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -9836,12 +9932,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const px0 = (x) => posixFull(x) || x;
         const cmdReads = github || c.rerun ? [] : c.ps ? psReadPaths(await psParse(command), command, { full: psNamed, cwd: where0 || deps.root || "/", home: deps.home || "" }) : commandReadPaths(command, { cwd: px0(where0 || deps.root || "/"), home: px0(deps.home || "") });
         const keysHit = () => { const h = deps.home || "", hr = (() => { try { return realPath(h) || h; } catch { return h; } })(); for (const f of cmdReads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } for (const p of all) { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } const k = keyFolderOf(px0(p), px0(h)) || (to && (keyFolderOf(px0(to), px0(hr)) || keyFolderOf(px0(to), px0(h)))); if (k) return k; } } return ""; };
-        if (!ask && !github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask") ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
+        // (Never, here and in the three rows below, refuses also where the command has another question already. 2026-12-31.)
+        if (!github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask" && !ask) ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
         // READING FILES OUTSIDE THIS CHAT'S FOLDERS, BY A COMMAND (2026-12-22). The Folders row decided only for the read, grep and
         // glob tools: on Never, `cat ../notes.txt` still ran in Auto and showed a card in Manual, and Auto's Ask never asked. Now a
         // command that reads, searches or lists a file there by name follows it: Never refuses in every mode, Ask asks (Manual's
         // own check already did). The files Coder keeps for the chat, its scratch folder and its memory are its own.
-        if (!ask && !github && !c.rerun && (cmdReads.length || (localGloopy && hereOn && placesInText(command, gloopyHere).length)) && ["ask", "deny"].includes(outsideReadOf())) {
+        if (!github && !c.rerun && (cmdReads.length || (localGloopy && hereOn && placesInText(command, gloopyHere).length)) && (outsideReadOf() === "deny" || (!ask && outsideReadOf() === "ask"))) {
           const never = outsideReadOf() === "deny";
           if (never || (modeB !== "bypassPermissions" && (dec.verdict === "allow" || (modeB === "plan" && planChecks && dec.verdict === "ask" && !dec.byRule)) && !sbxAuto)) {
             const own = [...ownDirsOf(deps), SCRATCH, ...sbxWritable, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile)] : [])].filter(Boolean);
@@ -9859,15 +9956,15 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // chat's PreToolUse or PermissionRequest hooks runs is refused on Never and asked about on Ask, in every mode, even
         // where the page or a rule would let it run; never sent to the checker for it. (It took the place of the switch
         // "Check edits to safety hook scripts in Auto", hookScriptCheck, which still decides where the page sends no lists.)
-        if (!ask && !github && !c.rerun && specialOf("hookScripts")) {
-          const hs = hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0));
+        if (!github && !c.rerun && (specialOf("hookScripts") === "deny" || (!ask && specialOf("hookScripts")))) {
+          const hs = await hookScriptOf(command, where0, c.ps, psAbs);
           if (hs && specialOf("hookScripts") === "deny") { refuse(hookScriptDeniedWhy(hs)); continue; }
           if (hs) ask = { kind: "hookscript", paths: [hs], allow: [allowRunText(command)], why: hookScriptAskWhy(hs), note: "it changes your hook script " + hs, github: hookScriptAskWhy(hs) };
         }
         // CHANGING FILES OUTSIDE THIS CHAT'S FOLDERS (Special permissions, the owner 2026-12-15: "asks in Manual and in Auto to
         // start, as it always asked; Never refuses"). A command that writes, moves, copies onto or removes a file outside the
         // working folders (by its own path, after a cd out, or through a link that leads out) is refused on Never and asked
-        // about on Ask, in every mode but bypass, before any command row's Always allow, the mode or the safety checker can let
+        // about on Ask (Never in bypass permissions too), in every mode but bypass, before any command row's Always allow, the mode or the safety checker can let
         // it run. (Live test 2026-12-15: in Auto, `touch /tmp/x` ran with no card, as Auto's command check returned before the
         // path checks and the checker approved it.) The chat's scratch folder and plan file stay its own; an Edit rule the
         // owner wrote for the path still opens it. One the mode already asks about keeps its own card.
@@ -9886,11 +9983,12 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // chat's folders) asks here too. `planSoft`: an ordinary row's Ask that the page wrote as a rule (softAsk).
         const planSoft = !!dec.byRule && !!dec.rule && !!ownRules.toolChoices && Array.isArray(ownRules.toolChoices.softAsk) && ownRules.toolChoices.softAsk.includes(dec.rule);
         const planInstead = !github && modeB === "plan" && planChecks && dec.verdict === "ask" && (!dec.byRule || planSoft);
-        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
+        if (!github && !c.rerun && (specialOf("outsideWrite") === "deny" || (!ask && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")))) {
           let ow = null;
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
-          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
+          // (An Edit rule opens a path on Ask, never on Never: as for the file tools and PowerShell. 2026-12-31.)
+          else ow = outsideWriteOf(command, { rules: specialOf("outsideWrite") === "deny" ? { allow: [], ask: [], deny: [] } : ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
           // (Named on the card and in a refusal the Windows way in a Windows chat, D:\a\x, not /d/a/x: winShown, 2026-12-21.)
           const owShown = ow ? winShown(ow.path, workdirs) : "";
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, owShown)); continue; }
@@ -9909,7 +10007,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).
         // (Local chats: the cloud's paused chats are left as they were.)
         if (onLocal && !c.rerun && !c.monitor && !gloopyRun && !localGloopy) {
-          const sc = await secretScan(command);
+          const sc = await secretScan(command, false, !!c.ps);
           if (sc && (sc.hits.length || (sc.left || []).length)) {
             const g = await secretGate(c.id, sc, command);
             if (g.outcome === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
@@ -9919,7 +10017,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (g.note) c.keyNote = g.note;
             else {
               if (ask && ask.kind === "push") ask = null;
-              if (dec.verdict === "ask" && !dec.byRule) dec = { verdict: "allow", why: "", suggest: null };
+              // (The card names the commit or push alone: whatever else the command does is still asked about, 2026-12-31.)
+              if (dec.verdict === "ask" && !dec.byRule && onlyCommits(command)) dec = { verdict: "allow", why: "", suggest: null };
             }
           }
         }
@@ -9966,7 +10065,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (A COMMAND THAT CHANGES A SCRIPT A PERMISSION HOOK RUNS, in Auto: checked even where the owner's rules or a hook's allow
         // would have let it run unchecked; Claude Code 2.1.346, safety item 3 of 2026-12-15. Bash only: a PowerShell command's
         // writes are not read this way.)
-        const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
+        const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? await hookScriptOf(command, where0, c.ps, psAbs) : "";
         // (PLAN WITH ITS CHECKER ON, the owner 2026-12-16, "put a switch on the settings, but as default the safety check";
         // Claude Code's useAutoModeDuringPlan: "the classifier reviews shell commands other than some critical-path removals
         // instead of prompting you"): a command Plan would ask about, because the Manual list says Ask for it (an ordinary
@@ -12097,12 +12196,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           const kh = String(deps.home || "").replace(/\\/g, "/");
           const raw = String(fileTarget).replace(/\\/g, "/");
           const full = raw.startsWith("~/") && kh ? kh + raw.slice(1) : /^([A-Za-z]:)?\//.test(raw) ? raw : pathPosix.join(String(ruleCwd() || "/").replace(/\\/g, "/"), raw);
-          const kf = keyFolderOf(pathPosix.normalize(full), kh);
+          // (By a link that leads there too, as for a command. 2026-12-31.)
+          const kf = keyFolderAt(pathPosix.normalize(full));
           const ks = kf ? specialOf("keys") : "";
           if (ks === "deny") { const m = keysDeniedWhy(kf); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
           // (Outside the chat's folders, where the outside card asks anyway, that one card is the question: no second card.)
-          const fullN = pathPosix.normalize(full), inside = workdirs.some((d) => { const w = String(d).replace(/\\/g, "/").replace(/\/+$/, ""); return fullN === w || fullN.startsWith(w + "/"); });
-          const mk = modeNow(), orv = outsideReadOf(), outsideAsks = !inside && mk !== "bypassPermissions" && (OUTSIDE_EDITS.has(c.name) ? specialOf("outsideWrite") !== "deny" : orv ? orv === "ask" : outsideReadsAsk !== false && mk !== "auto");
+          const fullN = (leadsTo(pathPosix.normalize(full), workdirs, (x) => realPath(x)) || pathPosix.normalize(full)).replace(/\\/g, "/"), inside = workdirs.some((d) => { const w = String(d).replace(/\\/g, "/").replace(/\/+$/, ""); return fullN === w || fullN.startsWith(w + "/"); });
+          // (A read that a rule opens has no outside card, so this row's own question is asked. 2026-12-31.)
+          const mk = modeNow(), orv = outsideReadOf(), outsideAsks = !inside && mk !== "bypassPermissions" && (OUTSIDE_EDITS.has(c.name) ? specialOf("outsideWrite") !== "deny" : (orv ? orv === "ask" : outsideReadsAsk !== false && mk !== "auto") && !outsideReadAllowed(withoutPageRules(ownRules), c.name, fullN, { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
           if (ks === "ask" && !outsideAsks && !(fileDec && fileDec.verdict === "ask")) fileDec = { ...(fileDec || {}), verdict: "ask", why: keysAskWhy(kf), keys: kf };
         }
         // EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a write, an edit or a notebook edit of a
@@ -12892,6 +12993,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         if (enter) {
           const name = v.args.path ? "" : v.args.name || randomWorktreeName();
           emit({ type: "bash", id: c.id, tool: "worktree", verb: "Entered a worktree", command: plain(v.args.path || name).slice(0, 200) });
+          const net = v.args.path ? await networkFirst(c, v.args.path, "EnterWorktree", "Look at the worktree at") : null;
+          if (net && net.end === "stop") return stopNow(reply);
+          if (net) { no(net.told); continue; }
           let r, m;
           const inside = chatIso ? { wt: chatIso.wt, main: chatIso.mains[0] } : null;
           if (!v.args.path && hasHooksFor("WorktreeCreate")) {
@@ -13163,7 +13267,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           // (The owner's Read deny rules, as for read: before anything is looked at.)
           const dec = !github ? fileToolDecision("read", targetFor("read", { path }), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: { path }, mode: modeNow(), roots: workdirs.slice(1) }) : null;
           if (dec && dec.verdict === "deny") { failed.push(path + ": " + dec.why); continue; }
-          let f = await facts(path, false);
+          const net = await networkFirst(c, path, "SendUserFile", "Send you");
+          if (net && net.end === "stop") { ended = "stop"; break; }
+          if (net) { failed.push(path + ": " + net.told); continue; }
+          let f = await facts(path, networkPath(path));
+          let asked = false;
           const how = f.error ? (/^that path (is|leads) outside the project\b/.exec(f.error) || [])[1] || "" : "";
           if (how) {
             // READ'S CHECK FOR A PATH OUTSIDE (outsidePlan): Never refuses; bypass permissions, the row's Always allow, Auto (with
@@ -13176,6 +13284,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
             if (!ok) {
               if (m1 === "dontAsk") { failed.push(path + ": " + outsideTold("read", where)); continue; }
               const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: outsideWhy("read", where), told: outsideTold("read", where) };
+              asked = true;
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
               if (!a) { failed.push(path + ": " + card.told); continue; }
               const o = answerOutcome(a);
@@ -13187,6 +13296,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           } else if (dec && dec.verdict === "ask" && !f.error) {
             // (An ask rule on reading it asks, as for read.)
             const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: dec.why, told: dec.why, byRule: true };
+            asked = true;
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
             if (!a) { failed.push(path + ": " + dec.why); continue; }
             const o = answerOutcome(a);
@@ -13196,7 +13306,17 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           }
           if (f.error) { failed.push(path + ": " + f.error); continue; }
           // (A password and key folder: its special permission, Never refuses.)
-          { const at = pathPosix.normalize(String(f.path).replace(/\\/g, "/")), homes = [String(deps.home || "")]; try { homes.push(String(realPath(homes[0]) || "")); } catch { /* as written */ } const kf = homes.map((h) => keyFolderOf(at, h.replace(/\\/g, "/"))).find(Boolean) || ""; if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; } }
+          { const at = pathPosix.normalize(String(f.path).replace(/\\/g, "/")), homes = [String(deps.home || "")]; try { homes.push(String(realPath(homes[0]) || "")); } catch { /* as written */ } const kf = homes.map((h) => keyFolderOf(at, h.replace(/\\/g, "/"))).find(Boolean) || ""; if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; }
+            // (Its Ask asks, unless a card above was the question already. 2026-12-31.)
+            if (kf && !asked && specialOf("keys") === "ask") {
+              const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: keysAskWhy(kf), told: keysAskWhy(kf) };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { failed.push(path + ": " + card.told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") { ended = "stop"; break; }
+              if (o === "said") { failed.push(path + ": " + saidReply(a)); continue; }
+              if (o !== "go") { failed.push(path + ": the owner said no"); continue; }
+            } }
           if (sentNow.some((x) => x.path === f.path)) continue;
           filesSent++;
           sentNow.push(f);

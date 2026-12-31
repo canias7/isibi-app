@@ -181,4 +181,12 @@ test("what one of gh's requests is", () => {
   const p = "/repos/a/b", w = (m, x) => ghRequestTool(m, p + x);
   assert.deepEqual([w("GET", "/pulls/5"), w("GET", "/issues"), w("POST", "/pulls"), w("PATCH", "/pulls/5"), w("POST", "/pulls/5/comments"), w("POST", "/pulls/5/reviews"), w("PUT", "/pulls/5/merge"), w("PUT", "/contents/a.txt"), w("POST", "/git/refs"), w("POST", "/merges"), w("POST", "/issues")],
     ["pr_read", "", "pull_request", "pull_request", "pr_comments", "pr_comments", "push_branch", "push_branch", "push_branch", "push_branch", ""]);
+  // (Written another way, it is the same request.)
+  assert.deepEqual([w("PUT", "/%70ulls/5/merge"), w("PUT", "//pulls//5/merge"), w("PUT", "/pulls/5/merge/"), w("GET", "/%70ulls/5"), w("POST", "/%")], ["push_branch", "push_branch", "push_branch", "pr_read", ""]);
 });
+
+test("gh's requests go to GitHub as the method they are: one named in a header is left out", () => going(async (r) => {
+  const id = await open(r), sent = [], h = Buffer.from(JSON.stringify({ accept: "application/json", "X-HTTP-Method-Override": "PUT", "x-method-override": "PUT", "x-http-method": "PUT" })).toString("base64url");
+  await githubApi(new Request("https://x/", { method: "POST", headers: { "x-coder-method": "POST", "x-coder-headers": h }, body: "{}" }), r.env, r.bucket, "u1", r.meta(id), new URL("https://api.github.com/repos/" + REPO + "/issues"), { fetchFn: async (u, o) => { sent.push(o); return new Response("[]", { status: 200 }); } });
+  assert.equal(sent.length, 1); assert.deepEqual([sent[0].method, sent[0].headers.accept, Object.keys(sent[0].headers).filter((k) => /method/.test(k))], ["POST", "application/json", []]);
+}));

@@ -267,3 +267,14 @@ test("OR9 the real local runner: an account with the switch on (nothing sent) ge
   assert.match(desk.outputs.get("c2") || "", /desk notes/);
   assert.ok(desk.ended);
 });
+
+test("OR tree and fd list folders as ls and find do: outside the chat's folders they ask in Manual, are refused on Never, and run on Always allow (2026-12-31)", async () => {
+  const c = await computer(), outside = ["tree " + c.out, "tree -L 2 " + c.out, "fd . " + c.out, "fd -HI x " + c.out, "fd --search-path=" + c.out + " x", "fdfind x " + c.out], inside = ["tree", "tree -L 2 src", "fd x", "fd -t f x src", "fd -g '*.js' ."];
+  const run = async (command, opts) => { const ran = []; const t = await loop(c.proj, [say("", [call("bash", { command, description: "Look" }, "b1")]), say("Done.")], { home: c.home, ...opts, deps: { exec: async (x) => { ran.push(String(x.command)); return { code: 0, output: "" }; } } }); return { ran: ran.some((x) => x.includes(command)), cards: t.events.filter((e) => e.type === "permission").length }; };
+  for (const x of outside) {
+    assert.deepEqual(await run(x, { ask: async () => ({ choice: "no" }) }), { ran: false, cards: 1 }, x);
+    assert.deepEqual(await run(x, { rules: pageRules({ "folder:outsideRead": "deny" }) }), { ran: false, cards: 0 }, "Never: " + x);
+    assert.deepEqual(await run(x, { rules: pageRules({ "folder:outsideRead": "allow" }) }), { ran: true, cards: 0 }, "Always allow: " + x);
+  }
+  for (const x of inside) assert.deepEqual(await run(x, {}), { ran: true, cards: 0 }, x);
+});

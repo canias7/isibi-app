@@ -51,10 +51,10 @@ async function computer() {
   S.setLocalSandbox(null);
   let n = 0;
   const project = "local-sec1219";
-  const turn = async (steps, { on = true, text = "go" } = {}) => {
+  const turn = async (steps, { on = true, text = "go", deny = [] } = {}) => {
     box.queue = [...steps, say("Done, I changed the files.")]; box.reviews = [];
     const since0 = n++ === 0 ? 0 : (await r.call("GET", "/state?project=" + project + "&since=0")).body.next || 0;
-    const t = await r.call("POST", "/turn", { project, text, messages: [], mode: "auto", rules: { allow: [], toolsPage: { ...startingChoices() } }, ...(on ? { account: { prefs: { secReview: true } } } : {}) });
+    const t = await r.call("POST", "/turn", { project, text, messages: [], mode: "auto", rules: { allow: [], ...(deny.length ? { deny } : {}), toolsPage: { ...startingChoices() } }, ...(on ? { account: { prefs: { secReview: true } } } : {}) });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     for (let k = 0; k < 1500 && !(st && st.result); k++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; await sleep(15); }
@@ -162,6 +162,19 @@ test("SR6 the diff is the turn's own: earlier uncommitted work is not sent again
   } finally { await c.done(); }
   const top = realpathSync(mkdtempSync(join(tmpdir(), "sec1219n-")));
   try { assert.equal(await SR.snapshotTree(top), null, "not a repository: no baseline, so no review"); } finally { rmSync(top, { recursive: true, force: true }); }
+});
+
+test("SR6b a file a Read rule on Deny covers is left out of what the review is sent, by its old name too (2026-12-31)", async () => {
+  const c = await computer();
+  try {
+    // (A script of the project's own makes the changes, as a code maker or a pull does.)
+    mkdirSync(join(c.proj, "own")); writeFileSync(join(c.proj, "own/b.js"), "const kept = 'left out one';\n" + "const x = 1;\n".repeat(8)); writeFileSync(join(c.proj, "own/d.js"), "const x = 1;\n");
+    writeFileSync(join(c.proj, "make.sh"), "echo 'const a = 1;' > open.js\nmv own/b.js c.js\necho 'const y = 2;' >> c.js\necho \"const z = 'left out two';\" >> own/d.js\n");
+    const t = await c.turn([callTool("bash", { command: "sh make.sh", description: "Make the files" })], { deny: ["Read(own/**)"] });
+    assert.equal(t.reviews.length, 1);
+    assert.match(t.reviews[0].messages[1].content, /=== DIFF: open\.js ===/);
+    assert.doesNotMatch(JSON.stringify(t.reviews), /left out/);
+  } finally { await c.done(); }
 });
 
 test("SR7 the pieces: which files are code, the caps, the answer read, the notes", () => {
