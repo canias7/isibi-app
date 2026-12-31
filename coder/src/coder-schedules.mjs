@@ -79,6 +79,8 @@ export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a schedu
 const READ = new WeakMap();
 const asRead = (d) => { READ.set(d, JSON.stringify(d)); return d; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** One and the same run, written down by two looks at the clock at once: a run opens a chat of its own (unless the task has one), so it is in the history once. 2026-12-31. */
+const oneRun = (it, a, b) => !it.chat && a.via === "schedule" && b.via === "schedule" && !!a.chat && a.chat === b.chat && a.result === b.result;
 /** Items by id: what `mine` added, changed or removed since `base`, on `now`. */
 function onto(base, mine, now) {
   const by = (l) => new Map((l || []).map((x) => [x.id, x])), b = by(base), m = by(mine), n = by(now);
@@ -87,7 +89,7 @@ function onto(base, mine, now) {
     const out = { ...x };
     for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
       if (same(was[k], is[k])) continue;
-      if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r)))].slice(-50);
+      if (k === "runs") out.runs = [...(x.runs || []), ...is.runs.filter((r) => ![...(was.runs || []), ...(x.runs || [])].some((y) => same(y, r) || oneRun(x, y, r)))].slice(-50);
       else if (k === "hooks") out.hooks = onto(was.hooks, is.hooks, x.hooks);
       else if ((k === "next" || k === "fire") && !same(x[k], was[k])) continue; // (given another time meanwhile, or turned off)
       else if ((k === "enabled" || k === "ended") && Number.isFinite(x.next) && !same(x.next, was.next)) continue; // (its one run began, and the person gave it a new time meanwhile: it is on for that)

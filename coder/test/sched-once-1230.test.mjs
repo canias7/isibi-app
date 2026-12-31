@@ -30,3 +30,10 @@ test("SO2 the next day's run is a new chat, and Run now pressed again is one eac
   for (let i = 0; i < 2; i++) assert.equal((await r.json("schedules", { method: "POST", body: { trigger: t.items[0].id, run: true } })).status, 200);
   await settle(r); await settle(r); assert.equal(chats(r).length, 4); assert.equal(r.seen.length, 4);
 }));
+
+test("SO5 two looks at the clock at once (one answered too late, and the next came): one chat, one turn, and the run is in the history once (2026-12-31)", () => going(async (r) => {
+  await make(r); await due(r); const { runCoderCrons } = await import("../src/coder-schedules.mjs"), { handleCoder } = await import("../src/coder-routes.mjs");
+  const coder = (q, user) => handleCoder(q, r.env, {}, { ...r.deps, resolveUser: async () => user }), look = (now) => runCoderCrons(r.env, { cloud: true, only: () => true, coder }, now);
+  await Promise.all([look(Date.now()), look(Date.now() + 1000)]); await settle(r);
+  assert.equal(chats(r).length, 1); assert.equal(r.seen.length, 1); assert.deepEqual(r.bucket.read(KEY).items[0].runs.map((x) => x.result), ["started"]);
+}));
