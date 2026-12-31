@@ -114,7 +114,8 @@ export async function voiceLine(request, env, ctx, { fetchFn = fetch, pair = () 
   ai = r && r.webSocket;
   const limit = setTimeout(() => close(1000, "a new line, please"), VOICE_LINE_MAX_MS);
   if (!ai) { shut = true; clearTimeout(limit); await meter.end(); return no("Voice couldn't connect. Try again.", 502); }
-  ai.accept(); here.accept();
+  // (Bytes, not Blobs: since the runtime of 2026-03-17 a binary message comes as a Blob, which could not be read here nor handed on.)
+  for (const w of [ai, here]) { w.binaryType = "arraybuffer"; w.accept(); }
   here.addEventListener("message", (e) => {
     if (shut) return;
     // (Text put into the talk is billed by the piece; sound by the minute.)
