@@ -63,12 +63,12 @@ run("read, then another chat at once: it stays read", shop, async (s) => {
 });
 run("Enter twice on an edit, with a slow connection: edited once, and the box is ready for the next message", shop, async (s) => {
   const m = (await s.m.ana.say(s.g, "at nine")).d.m, x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("at nine", ".ms-log");
-  await p.hover('[data-m="' + m.id + '"]'); await p.click('.ms-bar [data-b="more"]'); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await p.press("#msIn", "Enter"); await p.waitForTimeout(500); await go(p, "/edit"); await x.see("at ten", ".ms-log"); await p.waitForTimeout(400);
+  await p.hover('[data-m="' + m.id + '"]'); await p.click(".ms-bar"); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await p.press("#msIn", "Enter"); await p.waitForTimeout(500); await go(p, "/edit"); await x.see("at ten", ".ms-log"); await p.waitForTimeout(400);
   assert.equal(await p.inputValue("#msIn"), ""); assert.equal(await p.locator(".ms-rep").count(), 0); assert.equal(await p.locator(".ms-toast").count(), 0);
 });
 run("an edit that is slow, and another chat opened meanwhile: what is written there stays", shop, async (s) => {
   const m = (await s.m.ana.say(s.g, "at nine")).d.m, x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("at nine", ".ms-log");
-  await p.hover('[data-m="' + m.id + '"]'); await p.click('.ms-bar [data-b="more"]'); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); await p.fill("#msIn", "Half a"); await p.evaluate(() => { document.querySelector("#msIn").value = "Half a sentence"; }); await go(p, "/edit"); await p.waitForTimeout(400);
+  await p.hover('[data-m="' + m.id + '"]'); await p.click(".ms-bar"); await p.click('[data-do="edit"]'); await p.fill("#msIn", "at ten"); await hold(p, "/edit"); await p.press("#msIn", "Enter"); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); await p.fill("#msIn", "Half a"); await p.evaluate(() => { document.querySelector("#msIn").value = "Half a sentence"; }); await go(p, "/edit"); await p.waitForTimeout(400);
   assert.equal(await p.inputValue("#msIn"), "Half a sentence");
 });
 run("a picture that did not come the first time comes by itself later", shop, async (s) => {
@@ -79,12 +79,13 @@ run("a picture that did not come the first time comes by itself later", shop, as
 run("sharing a chat, the answer lost, pressed again: it is there once", shop, async (s) => {
   await s.w.bucket.put("coder/" + s.t.place + "/chat-9/meta.json", JSON.stringify({ id: "chat-9", title: "Prices", status: "idle", at: 1 })); await s.w.bucket.put("coder/" + s.t.place + "/chat-9/events.json", JSON.stringify([{ type: "user", text: "hi" }]));
   const x = await s.page(s.ana, { at: link(s, s.g), before: net }), { p } = x; await x.see("First one", ".ms-log"); await p.click('.ms-box [data-a="plus"]'); await p.click('[data-k="share"]'); await p.waitForSelector('[data-s="chat-9"]'); await p.evaluate(() => { window.__lose["/share"] = 1; });
-  await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-err"); await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-pop", { state: "detached" }); assert.equal((await s.m.leo.msgs(s.g)).filter((m) => m.share).length, 1);
+  await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-win .gls-err"); await p.click('[data-s="chat-9"]'); await p.waitForSelector(".ms-win", { state: "detached" }); assert.equal((await s.m.leo.msgs(s.g)).filter((m) => m.share).length, 1);
 });
 run("a menu opened while the page still settles stays: the chat it is in was asked for once more and closed it", shop, async (s) => {
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await p.click('.ms-box [data-a="plus"]'); await p.waitForSelector('[data-k="share"]');
   await p.evaluate(() => window.gfMessages.show()); await p.waitForTimeout(150); assert.equal(await p.locator('[data-k="share"]').count(), 1);
-  await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); assert.equal(await p.locator(".ms-menu").count(), 0);
+  await p.keyboard.press("Escape"); assert.equal(await p.locator('[data-k="share"]').count(), 0);
+  await p.locator(".ms-log [data-m]").last().focus(); await p.keyboard.press("Enter"); await p.waitForSelector(".ms-menu"); await p.evaluate(() => window.gfMessages.show()); await p.waitForTimeout(150); assert.equal(await p.locator(".ms-menu").count(), 1); await row(p, "Leo").click(); await x.see("Hello Ana", ".ms-log"); assert.equal(await p.locator(".ms-menu").count(), 0);
 });
 run("opened without a connection: what was not sent before goes when it is back, and the chat asked for opens", shop, async (s) => {
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); x.ctl.map = (u) => (u.endsWith("/send") ? { status: 503, body: { error: "later" } } : null); await say(p, "Written on the train"); await x.see("Not sent yet", ".ms-log");
@@ -104,7 +105,7 @@ run("a reply to a Mate that stopped is not called a file; who leaves a group is 
   await s.m.ana.say(s.g, "@Rosa look"); await s.w.pass(s.t, 1000); await s.w.ai.turn(s.t.place, ROSA, "error", "It broke"); await s.w.pass(s.t, 6000); const b = (await s.m.ana.msgs(s.g)).find((m) => m.ai);
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x; await x.see("First one", ".ms-log"); await s.m.leo.say(s.g, "Try again?", { reply: b.id }); await x.see("Try again?", ".ms-log");
   const q = await p.locator(".ms-m", { hasText: "Try again?" }).locator(".ms-q").innerText(); assert.match(q, /Rosa/); assert.ok(!/File/.test(q), q);
-  await p.click(".ms-who"); await p.click("[data-leave]"); await p.click("[data-leave]"); await until(async () => !(await s.m.ana.start()).chats.some((c) => c.id === s.g), "left"); await p.waitForSelector(".ms-pop", { state: "detached" }); assert.ok(!(await p.innerText("body")).includes("You are not in that chat any more")); assert.equal(await row(p, "Orders").count(), 0);
+  await p.click(".ms-who"); await p.click("[data-leave]"); await p.click("[data-leave]"); await until(async () => !(await s.m.ana.start()).chats.some((c) => c.id === s.g), "left"); await p.waitForSelector(".ms-win", { state: "detached" }); assert.ok(!(await p.innerText("body")).includes("You are not in that chat any more")); assert.equal(await row(p, "Orders").count(), 0);
 });
 run("the limits on the page: 8,000 characters, ten files, 25 MB, an empty file, three Mates; each says so and what was written stays", shop, async (s) => {
   const x = await s.page(s.ana, { at: link(s, s.g) }), { p } = x, F = (name, n) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(n, "x") }), toast = (t) => x.see(t, ".ms-toast"); await x.see("First one", ".ms-log");
@@ -113,5 +114,5 @@ run("the limits on the page: 8,000 characters, ten files, 25 MB, an empty file, 
   await p.setInputFiles("#msFile", Array.from({ length: 11 }, (_, i) => F("f" + i + ".txt", 3))); await toast("At most 10 files with one message."); await p.waitForSelector(".ms-att .is-busy", { state: "detached" }); assert.equal(await p.locator(".ms-att span").count(), 10); await p.click(".ms-send"); await until(async () => (await s.m.leo.msgs(s.g)).some((m) => (m.files || []).length === 10), "ten went");
   for (const [i, n] of ["Pip", "Zed", "Max"].entries()) await s.w.ai.mate(s.t.place, "gloopy-chat-aaaaaaaaaab" + i, n); await say(p, "@Rosa @Pip @Zed @Max look"); await x.see("was not asked: one message goes to three Mates at most.", ".ms-quiet");
   const big = "coder/" + s.at.leo.place + "/chat-9/"; await s.w.bucket.put(big + "meta.json", JSON.stringify({ id: "chat-9", title: "Long", status: "idle" })); await s.w.bucket.put(big + "events.json", JSON.stringify(Array.from({ length: 300 }, (_, i) => ({ type: "user", text: i + " " + "x".repeat(15000) }))));
-  await s.m.leo.p.post("/messages/" + s.t.id + "/share", { chat: s.g, what: "chat-9", nonce: "share-0002" }); await p.click("[data-shared]"); await x.see("It is long: only its last part is here.", ".ms-pop");
+  await s.m.leo.p.post("/messages/" + s.t.id + "/share", { chat: s.g, what: "chat-9", nonce: "share-0002" }); await p.click("[data-shared]"); await x.see("It is long: only its last part is here.", ".ms-win");
 });

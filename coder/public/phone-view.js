@@ -160,7 +160,7 @@
   const NAME = { gloopy: 'Mates', coder: 'Coder', messages: 'Messages' };
   function place(a) {
     last = a; if (!$('phTitle')) return; quiet();
-    $('phTitle').textContent = NAME[a] || 'Coder'; $('phAdd').setAttribute('aria-label', a === 'gloopy' ? 'New Mate or group' : 'New chat'); two(); who();
+    $('phTitle').textContent = NAME[a] || 'Coder'; $('phAdd').setAttribute('aria-label', a === 'gloopy' ? 'New Mate or group' : a === 'messages' ? 'New chat or group' : 'New chat'); two(); who();
   }
   /** The button of two lines: closes the left side of a narrow computer, opens the pages' menu here. (Messages has no pages of its own.) */
   function two() { const b = $('gfSideBtn'), f = on(); if (!b) return; b.setAttribute('aria-label', f ? 'Pages' : 'Close the menu'); if (f) b.setAttribute('aria-haspopup', 'menu'); else b.removeAttribute('aria-haspopup'); b.classList.toggle('is-none', f && !(MENU[last] || MENU.coder).length); }
@@ -172,7 +172,7 @@
   const fig = (h, k) => (typeof window.gloopyHTML === 'function' ? window.gloopyHTML(h, k) : '');
   const pair = (h, a, b) => '<span class="ph-stk" style="--h:' + h + 'px">' + '<span>' + fig(Math.round(h * 0.64), a) + '</span><span>' + fig(Math.round(h * 0.64), b) + '</span></span>';
   function add() {
-    if (agent() === 'messages') { const b = D.querySelector('#gfMsgSide .ms-find [data-a="new"]'); if (b) b.click(); return; }
+    if (agent() === 'messages') return window.gfMessages.plus($('phAdd'));
     if (agent() !== 'gloopy') return press('cdSideNew');
     const G = groups(); if (G && G.plus) G.plus($('phAdd')); else press('glsNew'); // (New Mate or New group: mate-groups.js, on a computer the same one)
   }

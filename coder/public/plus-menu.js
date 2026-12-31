@@ -41,15 +41,15 @@
       undo = () => { clearTimeout(t); undo = null; delete i.dataset.plus; i.removeAttribute('capture'); if (was === null) i.removeAttribute('accept'); else i.setAttribute('accept', was); i.multiple = many; };
     }
   }
-  /** Opens it over `button`, or closes it; `input()` is the box's file input as it stands when a row is pressed. */
-  function open(button, input) {
+  /** Opens it over `button`, or closes it; `input()` is the box's file input as it stands when a row is pressed. `more`: rows of the place's own under these, [key, words, icon, what it does]. */
+  function open(button, input, more = []) {
     if (close(true)) return;
     from = button; button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'true');
     menu = D.createElement('div'); menu.className = 'plus-veil';
-    menu.innerHTML = '<div class="plus-menu" role="menu" aria-label="Attach">' + ROWS.map((r) => '<button type="button" role="menuitem" data-k="' + r[0] + '">' + svg(r[2]) + r[1] + '</button>').join('') + '</div>';
+    menu.innerHTML = '<div class="plus-menu" role="menu" aria-label="Attach">' + [...ROWS, ...more].map((r) => '<button type="button" role="menuitem" data-k="' + r[0] + '">' + svg(r[2]) + r[1] + '</button>').join('') + '</div>';
     // (The box keeps the typing cursor, so a phone's keyboard stays where it is.)
     menu.addEventListener('mousedown', (e) => e.preventDefault());
-    menu.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-k]'); if (b) { const k = b.dataset.k; close(); pick(k, input); } else if (e.target === menu) close(true); });
+    menu.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-k]'); if (b) { const k = b.dataset.k, own = more.find((r) => r[0] === k); close(!!own); if (own) own[3](); else pick(k, input); } else if (e.target === menu) close(true); });
     menu.addEventListener('keydown', (e) => {
       const l = [...menu.querySelectorAll('button')], n = l.indexOf(D.activeElement), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step) { e.preventDefault(); l[(n + step + l.length) % l.length].focus(); } else if (e.key === 'Tab') close(true);

@@ -33,9 +33,9 @@ html.ph .gf-search input::placeholder { color: var(--ph-dm); opacity: 1; }
 /* Mates' list: its main Mate and the search, then the list. */
 html.ph:not(.gf-msg) body.gls-side .gf-col { display: flex; flex-direction: column; overflow: hidden; margin: 0; padding: 0; }
 html.ph:not(.gf-msg) body.gls-side .gf-col > .gf-recents { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px var(--ph-foot); scrollbar-width: none; }
-html.ph #glsFind { align-items: center; gap: 13px; margin: 0 16px 16px 22px; }
-html.ph #glsFind label { min-height: 52px; padding: 0 17px; gap: 11px; border: 1px solid var(--ph-rl); border-radius: 32px; background: var(--ph-top); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); } html.ph #glsFind label:focus-within { border-color: var(--ph-tx); box-shadow: 0 0 0 1px var(--ph-tx); }
-html.ph #glsFind input { min-height: 48px; font-size: 17.5px; } html.ph #glsFind label svg { flex: none; }
+html.ph #glsFind { align-items: center; gap: 13px; margin: 0 16px 16px 22px; } html.ph #gfMsgSide .ms-find { margin: 0 16px 16px; padding: 0; } /* (Messages': one look) */
+html.ph #glsFind label, html.ph #gfMsgSide .ms-find label { flex: 1; box-sizing: border-box; height: auto; min-height: 52px; padding: 0 17px; gap: 11px; border: 1px solid var(--ph-rl); border-radius: 32px; background: var(--ph-top); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .14); } html.ph #glsFind label:focus-within, html.ph #gfMsgSide .ms-find label:focus-within { border-color: var(--ph-tx); box-shadow: 0 0 0 1px var(--ph-tx); }
+html.ph #glsFind input, html.ph #gfMsgSide .ms-find input { min-height: 48px; font-size: 17.5px; } html.ph #glsFind label svg { flex: none; }
 .ph-main { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 48px; margin: 0 -3px; padding: 0; border: 0; border-radius: 16px; background: none; cursor: pointer; -webkit-touch-callout: none; } .ph-main[hidden] { display: none; }
 .ph-main .ph-new { position: absolute; top: 3px; right: 0; box-shadow: 0 0 0 2px var(--ph-top); } .ph-main:focus-visible { outline: 2px solid var(--ph-tx); outline-offset: 1px; }
 html.ph .gf-recents { display: block; flex: none; overflow: visible; padding: 0 0 16px; }
@@ -267,4 +267,4 @@ html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode) svg { width: 18px; height: 18px; }
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > textarea { font-size: 16px !important; }
 html.ph .gls-bot.ph-row { padding: 7px 10px; } html.ph .gls-bot .ph-l b { font-size: 16px; } html.ph .gls-bot .ph-m { font-size: 14px; } html.ph .gls-bot .ph-av { width: 28px; }
-html.ph #glsFind input { min-height: 42px; font-size: 16px; } html.ph .gls-top .ph-logo, html.ph:not(.gf-msg) body.gls-side .ph-logo { font-size: 24px; } html.ph .ph-logo svg { width: 22px; height: 22px; }
+html.ph #glsFind input, html.ph #gfMsgSide .ms-find input { min-height: 42px; font-size: 16px; } html.ph .gls-top .ph-logo, html.ph:not(.gf-msg) body.gls-side .ph-logo { font-size: 24px; } html.ph .ph-logo svg { width: 22px; height: 22px; }
