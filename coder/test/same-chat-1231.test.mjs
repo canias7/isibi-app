@@ -185,6 +185,6 @@ test("SC18 the guide names the two buttons the cards have, Decline and Allow, an
 });
 
 test("SC19 a file with a long name stays on the screen of a very small phone, with both", skip, async () => {
-  const r = await both(() => [u("See this", { files: [{ id: "f1", name: "a very long name of a file that nobody would read to its end.docx", size: 1200000 }] }), end("Thanks")], { width: 320, height: 568 }, (A) => { const f = document.querySelector(A + ".cd-user-att .cd-file-chip").getBoundingClientRect(), b = document.querySelector(A + ".cd-user .cd-bubble").getBoundingClientRect(); return { left: f.left, over: Math.round(f.right - b.right) }; });
-  for (const w of WHO) { assert.ok(r[w].left >= 16, w + " starts at " + r[w].left); assert.equal(r[w].over, 0, w + ": it ends where the words' bubble ends"); }
+  const r = await both(() => [u("See this", { files: [{ id: "f1", name: "a very long name of a file that nobody would read to its end.docx", size: 1200000 }] }), end("Thanks")], { site: { width: 320, height: 568 } }, (A) => { const f = document.querySelector(A + ".cd-user-att .cd-file-chip").getBoundingClientRect(), b = document.querySelector(A + ".cd-user .cd-bubble").getBoundingClientRect(); return { wide: innerWidth, left: f.left, over: Math.round(f.right - b.right) }; });
+  for (const w of WHO) { assert.equal(r[w].wide, 320); assert.ok(r[w].left >= 16, w + " starts at " + r[w].left); assert.equal(r[w].over, 0, w + ": it ends where the words' bubble ends"); }
 });
