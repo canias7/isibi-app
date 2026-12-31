@@ -149,7 +149,7 @@
       // (Pages, Schedule, Permissions and Activity; the others answer their own Esc, which first goes back from a skill or a connector to the list. Words being typed are not thrown away.)
       const P = window.CoderPage, a = D.activeElement;
       if (e.defaultPrevented || !P || !P.cur || P.cur !== pg || !/^(pages|schedule|permissions|activity)$/.test(P.cur.hash) || top() !== was || D.querySelector('.cd-sure:not(.cd-in-page)') || (typing(a) && a.value)) return;
-      if (P.cur.set) P.back(); else P.close();
+      if (P.cur.set) P.back(); else P.close(false, true);
       return;
     }
     // (Changes and Files beside the chat, with the keyboard in them: closed, as their ✕ does. Not while words are typed there.)

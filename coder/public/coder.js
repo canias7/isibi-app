@@ -197,7 +197,9 @@
     P.under = (where, on) => { for (const x of where ? where.children : []) { if (on && !x.inert && !x.matches('.cd-page, .cd-sure, [role="dialog"], [role="menu"]')) { x.inert = true; x.dataset.under = ''; } else if (!on && x.dataset.under === '') { x.inert = false; delete x.dataset.under; } } };
     // (`turns`: another page of Settings comes in its place at once: the chat under both stays as it is, or a long one is gone through twice. 2026-12-29.)
     let turns = false;
-    P.close = (keepHash) => {
+    // (`home`: closed by its own way back, so to the settings page it was opened from. Closed by anything else, a chat pressed in the sidebar say,
+    // it is that which shows. 2026-12-31.)
+    P.close = (keepHash, home) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect(); if (!(turns && c.where === host())) P.under(c.where, false);
       try { c.close(); } catch (e) {}
@@ -205,7 +207,7 @@
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove();
       if (c.set) setOpen(false);
-      if (!keepHash) { if (c.set) P.back(); else gone(); } else if (!opening) ret = '';
+      if (!keepHash) { if (c.set) P.back(); else { if (!home && ret) { ret = ''; P.from = P.agent = ''; } gone(); } } else if (!opening) ret = '';
     };
     // (A page opened from Settings, the plans say, closes to the settings page it was opened from.)
     let ret = '', opening = false;
@@ -272,7 +274,7 @@
       cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); gone(); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur; P.under(where, true);
-      page.querySelector('.cd-page-back').onclick = () => P.close();
+      page.querySelector('.cd-page-back').onclick = () => P.close(false, true);
       setHash(hash);
     };
     // (The sidebar gives way while the settings screen is open.)

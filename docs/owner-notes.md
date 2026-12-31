@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: Plans opened from Billing, and a line about a backup card (on the test site first)
+
+- When you opened Plans from Billing and then pressed a chat in the sidebar, you landed back on Billing. Now the chat opens. The same for a Mate, and for the tabs on a phone. Plans' own "Back" still leads to Billing.
+- Billing could say "your backup card was used" under a plan bought the same day, when that was about the plan before it. It is only said under the plan it was for now.
+
 ## 2026-12-31: a test of the Mates' Connectors page reads the page in one go
 
 One test looked at the On/Off switch while the page was being drawn again after the save, found the old switch, and stopped a deploy. It now reads everything in one step. Only the test changed.

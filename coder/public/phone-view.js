@@ -124,7 +124,7 @@
   /** A tab pressed: the profile, the way back from it or from a page, or the list of the place one is in already. */
   function tapped(e) {
     const b = on() && e.target.closest && e.target.closest('.gf-tab'); if (!b || switching) return;
-    if (b.id === 'gfTabYou') { const P = window.CoderPage; if (fromYou && P && P.cur) return P.cur.set ? P.back() : P.close(); if (!mine) you(); return; }
+    if (b.id === 'gfTabYou') { const P = window.CoderPage; if (fromYou && P && P.cur) return P.cur.set ? P.back() : P.close(false, true); if (!mine) you(); return; }
     const a = b.dataset.agent, P = window.CoderPage, same = a === agent(), page = !!(P && P.cur), was = fromYou; if (!a) return;
     armed = 0; fromYou = false;
     if (page) { if (!same || was) fromList = false; if (same || a === 'messages') { if (P.cur.set) P.back(); else P.close(); } }

@@ -5468,6 +5468,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   **It does not work while Stripe is the seller** (`STRIPE_MANAGED` on): Stripe then lets nobody pay an invoice with another card, so the row is hidden and nothing is tried.
 - **A new card after a declined renewal** (`payOwed`, 2026-12-31): the renewal is asked for at once with it, when the person comes back from Stripe's page and on Stripe's news `customer.updated`, once for each card and
   invoice (the request's own mark); never with a card from before that renewal, nor for a plan that ends. The same for a team (`teamCard`), whose plan also goes on with the new card (`cardOf`).
+- **Plans opened from Billing** closes to Billing by its own way back only (`CoderPage.close(false, true)`: Back, Escape); anything else that closes it, a chat pressed in the sidebar say, is what shows (`test/page-back-1231.test.mjs`).
 - **A renewal the bank only wants to check** (`bankAsks`: the invoice's payment is `requires_action`): Billing's top line says so with "Check and pay" (Stripe's page of that invoice) in place of "Update your card", which wouldn't help (`gfBilling.asks`, `planWords`).
 - **Trying a renewal without waiting a month**: `stripe-test-renew.mjs`, by the workflow "test stripe" (`look`, `renew`, `refund`); `look` also says what Stripe will ask for at the next renewal; a test key only, and only customers whose address has "+gfpay" in it.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
