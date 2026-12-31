@@ -121,3 +121,10 @@ test("waiting its turn reads as the AI's own 'busy', which every app already tri
   assert.ok(Number(wait[0].headers.get("retry-after")) > 0 && Number(wait[0].headers.get("retry-after")) <= 60); assert.notEqual(wait[0].headers.get("x-should-retry"), "false");
   assert.equal((await go(AI_URL, post())).status, 200);
 });
+test("a seat left while its person's work still runs: what that work may cost doesn't go to the next one in the seat too", () => {
+  const seat = L.fresh(); L.seat(seat, { sub: { id: "t", status: "active", every: "month", start: T, end: T + MONTH }, full: monthOf("pro"), part: { start: T, list: [{ id: 1, how: "whole", ticks: monthOf("pro") }] } }, T);
+  assert.equal(L.leave(structuredClone(seat), {}, T).left, monthOf("pro"), "nothing running: all of it");
+  const n = rush(seat, T); assert.ok(n > 10); assert.equal(L.leave(seat, {}, T).left, 0);
+  for (let i = 0; i < n; i++) L.close(seat, { id: "r" + i, ticks: dollars(0.78) }, T);
+  assert.ok(seat.month.used <= monthOf("pro") + PLAN.sideOver);
+});

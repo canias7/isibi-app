@@ -108,10 +108,11 @@ const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.
  * Together they may come to what is left and PLAN.sideOver more; one alone always goes.
  */
 function crowded(s, r, most, now) {
-  if (!most) return false;
-  const others = Object.values(s.open).filter((o) => !o.quiet && now - o.at < (o.for || PLAN.answerMs)), all = others.reduce((a, o) => a + Math.max(o.est, o.most || 0), 0);
-  return others.length > 0 && all + most > r.left - r.over + PLAN.sideOver;
+  const others = most ? mayCost(s, now) : 0;
+  return others > 0 && others + most > r.left - r.over + PLAN.sideOver;
 }
+/** What everything going on now may come to, at its longest. */
+const mayCost = (s, now) => Object.values(s.open).reduce((a, o) => a + (!o.quiet && now - o.at < (o.for || PLAN.answerMs) ? Math.max(o.est, o.most || 0) : 0), 0);
 
 /** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
 export function room(s, now) {
@@ -345,8 +346,8 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   }
   return { ok: true };
 }
-/** The seat given up: what was left of this month's use, which goes to whoever sits there next. */
-export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
+/** The seat given up: what was left of this month's use, which goes to whoever sits there next (without what their work still going on may cost). */
+export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used - mayCost(s, now)) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
 
 /**
  * ONE TRY WITH THE BACKUP CARD FOR EACH INVOICE (plan-billing.mjs), written down before it is made: { invoice, pm } takes it, and answers with the
