@@ -34,3 +34,17 @@ test("CS1 number 3, editing a file: a Mate's card is Coder's: its name, whose fi
   assert.deepEqual(await say("mate", { own: undefined, at: "/data/list.md", change: { kind: "update", add: 0, del: 2, lines: ["-a", "-b"] } }), [["Edit list.md?", "/data/list.md", "2 lines taken out"], "- a\n- b"]);
   assert.deepEqual(await say("mate", { change: undefined, own: undefined }), [["Edit Miami packing list.md?"], "Adds “Sunscreen”"], "a machine with older code sends no lines: as before");
 });
+
+test("CS2 number 8, uploading a file: Coder's card is a Mate's: “Upload this file?”, the site, the file's name and its size", { skip, timeout: 240e3 }, async () => {
+  const says = "The page asks for the picture.", C = of(CODER, "browser-step")[2], M = of(MATE, "upload")[2]; Object.assign(M, { site: "shop.example.com" }); Object.assign(M.card, { at: "To shop.example.com", lines: ["mug.png, 240 KB"] });
+  for (const [at, site] of WHERE) {
+    const got = []; for (const [who, e] of [["coder", C], ["mate", M]]) { const c = await show(who, says, structuredClone(e), site); got.push(await rows(c)); await c.end(); }
+    const [a, m] = got; assert.ok([...a, ...m].every((r) => r.in), at + ": nothing cut off");
+    assert.deepEqual(a.map((r) => r.says).filter(Boolean), ["Upload this file?", "To shop.example.com", "mug.png, 240 KB", "mug.png, 240 KB", "Decline", "Allow", "Add a note instead"], at); // (the box, and its row)
+    assert.deepEqual(line(a, ["x"])[0], line(m, ["x"])[0], at); assert.deepEqual(a.slice(1), m.slice(1), at + ": every row in its place, in its size and its colours");
+  }
+  const say = async (o) => { const c = await show("coder", says, { ...structuredClone(C), ...o }, SITE()), r = await rows(c); await c.end(); return [r.filter((y) => /gf-askc-[ql]/.test(y.cls)).map((y) => y.says), r.find((y) => /gf-askc-in/.test(y.cls)).says]; };
+  assert.deepEqual(await say({ files: ["a (1).png (1.2 MB)", "b.txt (1 byte)", "c.gif"], why: "Coder wants to put 3 files from this chat on the page." }), [["Upload these files?", "To shop.example.com"], "a (1).png, 1.2 MB\nb.txt, 1 byte\nc.gif"]);
+  assert.deepEqual(await say({ site: "", files: ["a.png (3 KB)"] }), [["Upload this file?", "To the page in Coder’s browser"], "a.png, 3 KB"]);
+  assert.deepEqual(await say({ files: undefined, what: "Upload a.png to shop.example.com" }), [["Upload this file?", "To shop.example.com"], "Upload a.png to shop.example.com"], "one of an older version, without its list");
+});

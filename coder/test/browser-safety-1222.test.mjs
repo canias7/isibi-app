@@ -310,7 +310,7 @@ test("SF16 page: the upload's card names the site and each file, with Allow and 
     await p.fill("#cdIn", "Send my report to example.com"); await p.press("#cdIn", "Enter");
     await p.waitForSelector('[data-perm-choice="yes"]', { timeout: 15000 });
     const words = (await p.locator("body").innerText()).replace(/\s+/g, " ");
-    assert.match(words, /Upload to example\.com\?/); assert.match(words, /report\.pdf \(48 KB\)/); assert.match(words, /photo\.png \(1\.2 MB\)/); assert.match(words, /Decline Allow Add a note instead/); assert.doesNotMatch(words, /this site in this chat/);
+    assert.match(words, /Upload these files\? To example\.com/); assert.match(words, /report\.pdf, 48 KB/); assert.match(words, /photo\.png, 1\.2 MB/); assert.match(words, /Decline Allow Add a note instead/); assert.doesNotMatch(words, /this site in this chat/);
     if (process.env.BR_SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: join(process.env.BR_SHOT, "browser-1222-upload-card.png") }); }
     await p.locator('[data-perm-choice="yes"]').click();
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
