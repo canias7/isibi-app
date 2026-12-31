@@ -13,8 +13,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **On gofarther.dev:** all the fixes from the six parts below, the "Get Pro" card for people without a plan, team seats, the left side in the same places with Coder and with the Mates, and the right team price on the first page. Messages for teams went along, switched off.
 - The first try stopped by itself because three tests failed on GitHub's machines. The app was fine; the tests depended on the machine they ran on. They are put right.
-- **The Mac and Windows app** gets its part with version 0.1.104, and the cloud computer with its next `sudo gloopy-host update`.
-- The Windows app 0.1.104 is out. The Mac one had to wait for a free Mac at GitHub; then a test of the browser's Back button after a crashed page was too quick for that Mac. The test now waits until the page is there. The app's Back button was right.
+- **The Mac and Windows app** got its part with version 0.1.104, and the cloud computer with `sudo gloopy-host update`.
+- Version 0.1.104 is out for Windows and Mac, and the cloud computer is up to date. Checked on the real site after that: a Pro plan bought with the test card is on right away, Coder ran a command in the cloud and answered, and so did a Mate.
+- The Mac app had to wait for a free Mac at GitHub; then a test of the browser's Back button after a crashed page was too quick for that Mac. The test now waits until the page is there. The app's Back button was right.
 
 ## 2026-12-31: security, gone through for a night
 
