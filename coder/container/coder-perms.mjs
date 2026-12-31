@@ -522,6 +522,22 @@ const GH_SUB = {
 };
 const GH_SEARCH = new Set(["code", "commits", "issues", "prs", "repos"]);
 const GH_API = { "-X": "string", "--method": "string", "--jq": "string", "-q": "string", "--template": "string", "-t": "string", "--paginate": "none", "--slurp": "none", "-i": "none", "--include": "none", "--silent": "none", "--verbose": "none", "-H": "string", "--header": "string", "--cache": "string", "-f": "string", "--raw-field": "string", "-F": "string", "--field": "string", "-p": "string", "--preview": "string" };
+// ON GITHUB.COM ONLY (2026-12-31): gh takes a whole address, or a site before the repository's name. One that is not GitHub's is a website like
+// any other, so it is no read of GitHub: it is asked about, or checked, as an address is.
+const GH_SITE = /^https?:\/\/(?:www\.)?github\.com\//i, GH_ADDRESS = /:\/\/|^https?:/i;
+const ghHere = (repo) => GH_SITE.test(repo) || /^(?:(?:www\.)?github\.com\/)?[\w.-]+\/[\w.-]+$/i.test(repo) || /^[\w.-]+$/.test(repo);
+/** Whether every address and repository a listed gh command names is on github.com. `spec`: its options. */
+function ghStays(name, rest, spec) {
+  for (let i = 0; i < rest.length; i++) {
+    const x = rest[i], eq = x.indexOf("="), opt = eq > 0 ? x.slice(0, eq) : x;
+    if (x.startsWith("-") && x !== "--") {
+      if (!spec[opt] || spec[opt] === "none") continue;
+      const v = eq > 0 ? x.slice(eq + 1) : rest[++i] || "";
+      if ((opt === "-R" || opt === "--repo") && !ghHere(v)) return false;
+    } else if (name === "repo view" && x !== "--" ? !ghHere(x) : GH_ADDRESS.test(x) && !GH_SITE.test(x)) return false;
+  }
+  return true;
+}
 /** Whether a gh command only reads GitHub: `gh api` GET calls and the listed view/list commands (never --web, a file or a change). */
 export function ghReadOnly(args) {
   const a = (args || []).map(String);
@@ -542,11 +558,12 @@ export function ghReadOnly(args) {
     }
     // (With fields and no method, gh sends a POST.)
     if (method ? !["GET", "HEAD"].includes(method) : fields) return false;
+    if (pos.length === 1 && GH_ADDRESS.test(pos[0]) && !pos[0].startsWith("https://api.github.com/")) return false;
     return pos.length === 1 && !/^\/?graphql\b/i.test(pos[0]) && !pos[0].startsWith("-");
   }
   if (a[0] === "search") return GH_SEARCH.has(a[1] || "") && optionsOk(a.slice(2), { flags: { ...GH_LIST, "--owner": "string", "--language": "string", "--sort": "string", "--order": "string", "--match": "string", "--visibility": "string", "--filename": "string", "--extension": "string" } }, "gh");
-  const spec = GH_SUB[(a[0] || "") + " " + (a[1] || "")];
-  return !!spec && optionsOk(a.slice(2), { flags: spec }, "gh");
+  const name = (a[0] || "") + " " + (a[1] || ""), spec = GH_SUB[name];
+  return !!spec && optionsOk(a.slice(2), { flags: spec }, "gh") && ghStays(name, a.slice(2), spec);
 }
 /** Whether one simple command (coder-shell.mjs's) only reads, as Claude Code's read-only check says. */
 export function commandReadOnly(cmd) {
