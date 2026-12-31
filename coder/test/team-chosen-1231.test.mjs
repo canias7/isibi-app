@@ -7,6 +7,8 @@ import { account } from "../src/plan-ledger.mjs";
 import { team } from "../src/team-ledger.mjs";
 import { paySeats } from "../src/team-stripe.mjs";
 import { seatMonthOf } from "../src/plan-config.mjs";
+import { handleLegal } from "../src/coder-legal.mjs";
+import { readFileSync } from "node:fs";
 
 const DAY = 86400000, app = { headers: { "user-agent": "Mozilla/5.0 GoFartherApp/1.0" } };
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
@@ -149,3 +151,9 @@ run("an empty seat gives nobody anything: who takes it has what is left of it, a
 run("free teams have no seats to count", async (w) => {
   const ana = w.as("ana", "free@x.test"), t = await w.team(ana), url = "/team/" + t.id; assert.equal((await ana.post(url + "/invite", { emails: ["a@x.test", "b@x.test", "c@x.test"], kind: "premium" })).status, 200); const v = (await ana.get(url)).d; assert.equal(v.seats, undefined); assert.ok(v.invites.every((i) => !i.seatless)); assert.equal((await ana.post(url + "/seats", { seats: N(3, 1) })).status, 409); assert.equal((await team(w.env, t.id, "who")).sub, null);
 }, { free: "free@x.test" });
+test("the terms, the guide and making a team say it as it is", async () => {
+  const terms = (await handleLegal(new Request("https://gofarther.test/terms"), "/terms", { plans: true, teams: true }).text()).replace(/\s+/g, " "), read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  assert.match(terms, /The admin decides how many seats the team has, and each bill is for that number, whether somebody has the seat or it is empty: \$25 a month for a Standard seat or \$125 a month for a Premium seat\./); assert.match(terms, /Fewer count from the next bill; only empty seats can be taken off, and nothing is paid back\./);
+  for (const s of [terms, read("public/team.js"), read("public/docs.html"), read("container/coder-docs.txt")]) assert.doesNotMatch(s, /added to the bill when they join|Each person who joins is added to the bill/);
+  assert.match(read("container/coder-docs.txt"), /## A team's seats\n[\s\S]*an empty seat stays until the admin takes it off\./); assert.doesNotMatch(/<section id="team-seats">[\s\S]*?<\/section>/.exec(read("public/docs.html"))[0], /\$/, "the guide shows in the phone apps too: no price");
+});

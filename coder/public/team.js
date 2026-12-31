@@ -248,7 +248,7 @@
       const one = P.seats.find((x) => !x.premium), big = P.seats.find((x) => x.premium), way = (e, h, s, c) => '<button type="button" class="tm-pick" aria-pressed="' + (m === e) + '" data-every="' + e + '"><span><b>' + h + '</b><small>' + s + '</small></span><b>' + c + '</b></button>';
       return '<h1>Create a team</h1><p class="tm-sub">One place for your company. Your Personal chats stay yours.</p><form id="tmNew">' +
         (L().free ? '<p class="tm-dim">Your team is free.</p>' : way('month', 'Monthly', 'Your Premium seat and one Standard seat', esc(P.start.month)) + way('year', 'Yearly', 'Save ' + P.save + '%', esc(P.start.year)) +
-        '<p class="tm-dim">More people: ' + esc(one.price[m]) + ' for a Standard seat, ' + esc(big.price[m]) + ' for a Premium seat, added to the bill when they join. Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>') +
+        '<p class="tm-dim">More seats: ' + esc(one.price[m]) + ' for a Standard seat, ' + esc(big.price[m]) + ' for a Premium seat. You choose how many the team has. Plus tax where it applies. Renews every ' + m + ' until you cancel.</p>') +
         (D && !Au().canTeam ? '<p class="tm-err" role="alert">Update Go Farther to use teams on this computer.</p>' : '') + (st.err ? '<p class="tm-err" role="alert">' + esc(st.err) + '</p>' : '') + '<div class="tm-btns"><button type="submit" class="tm-btn is-main"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'One moment…' : L().free ? 'Create the team' : 'Continue to payment') + '</button></div></form>';
     }, (box) => {
       const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };

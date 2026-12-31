@@ -1519,6 +1519,22 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 
 - Coder follows your computer's settings for contrast themes (Windows) and for less motion.
 
+## A team's seats
+
+The team's admin decides how many Standard and Premium seats the team has. Each person needs one, and an empty seat stays until the admin takes it off.
+
+- How many there are: People and Billing, in the team's Settings, say it at the top, such as “5 seats, 2 empty”. The bill is for all of them.
+
+- More or fewer: press Change seats. More seats are paid for now, for the days that are left. Fewer count from the next bill, and until then you can keep them. Only empty seats can go: to have fewer than that, remove somebody or cancel an invite first. The smallest team has one Premium seat, the admin's, and one Standard seat.
+
+- Inviting: an invite holds a seat from the moment it is sent. If none is empty, the window says what one more costs, and buys it before the invite goes out. When an invite is cancelled or runs out, its seat is empty again.
+
+- When somebody leaves, or is removed, their seat stays, empty, for the next person. That person gets what is left of it this month.
+
+- Another seat for somebody: choose it beside their name. If one of that kind is empty they get it at once, and the seat they had stays, empty.
+
+- Seats are changed on the website and in the desktop app. In the phone app you can invite people into empty seats.
+
 ## A team's security
 
 Only the team's admin can see and change it, in the team's Settings, under Security.
@@ -1547,7 +1563,7 @@ Only the team's admin can see and change it, in the team's Settings, under Secur
 
 - Everyone uses it: the team opens only after the company's sign-in, every 12 hours. The admin can always get back in with an email code and a second step, so a set-up that goes wrong never locks the team.
 
-- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins on a Standard seat, and each new person can add a seat to your bill.
+- New people join by themselves: off at first, so only people you invite come in. On, anybody your company lets in joins on a Standard seat: an empty one first, and when there is none, each new person adds a seat to your bill.
 
 - Disconnect signs out everybody who is in through the company. They sign in with an email code instead, and their work in the team is as they left it.
 

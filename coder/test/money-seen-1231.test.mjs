@@ -45,7 +45,7 @@ test("the invoices: one given back says so, whole or in part, as a pack does", a
 test("the first page of the website says the prices that are charged", () => {
   const part = /<template data-part="plans">([\s\S]*?)<\/template>/.exec(readFileSync(new URL("../public/index.html", import.meta.url), "utf8"))[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   for (const p of PLANS.filter((x) => part.includes(" " + x.name + " "))) { assert.ok(part.includes(p.name + " " + money(p.cents) + " a month"), p.name); if (p.times > 1) assert.ok(part.includes(p.times + "x the usage of Pro")); else assert.ok(part.includes(p.head)); }
-  assert.ok(part.includes("Team from " + money(teamStart("month")) + " a month " + TEAM.seats.map((x) => money(x.cents)).join(" or ") + " for each person, up to " + TEAM.maxPeople), part);
+  assert.ok(part.includes("Team from " + money(teamStart("month")) + " a month " + TEAM.seats.map((x) => money(x.cents)).join(" or ") + " a seat, up to " + TEAM.maxPeople), part);
 });
 
 // ── THE WORDS, IN EVERY PLACE ──
