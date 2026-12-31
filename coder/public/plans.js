@@ -5,7 +5,7 @@
 // use only, with no button or word that points to buying one (the app stores' rules: README.md, "Memberships").
 //
 //   gfPlan.use(call, mount)   the page's own request function and the page's PAGE.mount
-//   gfPlan.on()               plans are switched on (until the server has answered: as the last time)
+//   gfPlan.on()               plans are switched on (known once asked)
 //   gfPlan.sells()            ... and this app may show prices: there is a Billing page
 //   gfPlan.show('plans'|'plan'|'billing', x)   opens that page; for Billing, `x` is the row to open
 //   gfPlan.refused(data)      a request answered 402: an account with no plan goes to Plans, another sees the notice
@@ -47,7 +47,7 @@
   /** Asked again now and then, while the page is used: every minute, or every ten while plans are off. */
   function stale() { if (ask && Date.now() - at > (v && v.on === false ? 600000 : 60000) && !loading) { at = Date.now(); load(); } }
   let looked = 0;
-  const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) stale(); if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
+  const seen = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 200) return; looked = Date.now(); if (st.until > Date.now()) check(); else if (v && v.on) { stale(); if (Date.now() - billsAt > 600000) bills(); } if (st.away) { st.away = false; if (!st.until) load(true); bills(true); } };
   // (A phone tells of the tab or the app coming back by the second only.)
   window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
 
@@ -75,10 +75,12 @@
     clearTimeout(st.timer); if (!/^(wait|back)-/.test(st.paid)) return;
     await load(true);
     const pack = /pack$/.test(st.paid), there = v && v.on && (pack ? st.paid === 'back-pack' ? packs() > 0 : packs() > st.had : (v.state === 'active' || v.state === 'ending') && !!v.plan && (!st.want || v.plan.id + '-' + v.plan.every === st.want));
-    if (there) { st.paid = pack ? 'in-pack' : 'in-plan'; st.until = 0; draw(); tell(); return; }
+    if (there) { st.paid = pack ? 'in-pack' : 'in-plan'; st.until = 0; draw(); tell(); heard(); return; }
     if (Date.now() < st.until) st.timer = setTimeout(check, /^wait/.test(st.paid) && Date.now() > st.until - 28 * 60000 ? 15000 : 4000); else st.paid = st.paid.replace(/^\w+-/, 'late-');
-    draw();
+    draw(); if (/^late/.test(st.paid)) heard();
   }
+  /** How the payment went, read out by a screen reader. */
+  function heard() { const x = page && page.kind === 'plans' && page.box.querySelector('.pl-say'), f = document.activeElement; if (x && (!f || f === document.body || page.box.contains(f))) { x.tabIndex = -1; x.focus({ preventScroll: true }); } }
 
   // ── WHAT IS DRAWN ──
   // (The one that was pressed keeps the keyboard while it waits, so it is only said to be out of use; `act` takes no second press.)
@@ -112,7 +114,7 @@
     const head = '<section class="pl-box pl-head"><div><h2>' + (v.state === 'free' ? 'Free' : own ? 'Team' : esc(t.seat) + ' seat') + '</h2>' + (info ? '<p>' + esc(info) + '</p>' : '') + (words ? '<p>' + esc(words) + '</p>' : '') + '</div>' + (own && buy && v.state !== 'free' ? '<div class="pl-hr">' + (B ? '<span><b>' + esc(B.nextPrice) + '</b> ' + per(B.every) + '</span>' : '') + btn('team-billing', 'Manage plan', { main: 1 }) + '</div>' : '') + '</section>';
     if (bill) return head + (own && v.state !== 'free' ? rows([['team-billing', 'card', 'Payment method', '', PL], ['team-billing', 'doc', 'Invoices', '', PL]]) : '');
     // (Whose bill it is stands on Billing for the admin; what seat somebody has, beside its use.)
-    return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(stopSaid(v.stopped))) + '</p>' : '') + useHTML('Your usage this month', ((v.stopped && !v.stopped.due) || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
+    return (own && buy && v.state !== 'free' ? '' : head) + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(stopSaid(v.stopped))) + '</p>' : '') + useHTML('Your usage this month', (v.state !== 'past_due' && (v.stopped || near()) ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '')) +
       (own ? rows([['team-usage', 'team', 'Usage by person', '', PL], buy && v.state !== 'free' && v.month ? ['askmore', 'plus', 'Buy more usage', '', PL] : null]) : '');
   };
   const PL = { attr: 'data-pl' };
@@ -241,9 +243,10 @@
   document.addEventListener('change', (e) => { const k = e.target && e.target.dataset && e.target.dataset.plsw; if (k && st.busy) draw(); else if (k) act('more', '/more', k === 'on' ? { on: e.target.checked } : { cap: Number(e.target.value) }); });
 
   /** The card and the invoices, for an account that has any. (Just back with another card, a declined payment may be paid by now.) */
-  const bills = (fresh) => { if (page && page.kind === 'billing' && v && v.on && v.bills && !seat()) window.gfBilling.load(fresh, KIT).then(() => { if (fresh && ['past_due', 'unpaid'].includes(v.state)) load(true); }); };
-  /** The rest of Billing, once for each opening, as soon as the account is known (also when that took a second try). */
-  function ready() { const p = page; if (!p || p.kind !== 'billing' || p.ready || !v || !v.on || seat()) return; p.ready = true; if (!st.row && !running()) { st.row = 'plan'; draw(); } bills(p.came); }
+  let billsAt = 0;
+  const bills = (fresh) => { if (page && page.kind === 'billing' && v && v.on && v.bills && !seat() && (billsAt = Date.now())) window.gfBilling.load(fresh, KIT).then(() => { if (fresh && ['past_due', 'unpaid'].includes(v.state)) load(true); }); };
+  /** The rest of Billing, once for each opening, as soon as there is any (also when the account came at the second try, or bought its first plan since). */
+  function ready() { const p = page; if (!p || p.kind !== 'billing' || !v || !v.on || seat()) return; if (!p.ready) { p.ready = true; if (!st.row && !running()) { st.row = 'plan'; draw(); } } if (v.bills && !p.asked) { p.asked = true; bills(p.came); } }
   /** `side`: "business" opens the plans on Business (so does the address /plans?for=business). */
   function show(kind, side) {
     if (!mount) return;

@@ -112,6 +112,24 @@ run("refused because of what another tab did: said, and the page is as things ar
   await has(x, "Go to Pro"); await k.post("/cancel"); await x.p.click('[data-pl="down:pro"]'); await x.p.click('[data-pl="move"]'); await has(x, "Your plan is cancelled. Keep it first"); await x.p.click('[data-pl="nomove"]'); await has(x, "Your Max plan is cancelled and runs until");
 });
 
+for (const [at, first, then] of [["/plans", "Get Max", "Your plan"], ["/settings/billing?open=bills", "No plan", "Pro plan"]]) run("a page left open for days, looked at again: as things are now, " + at.split("?")[0], "none", { before: (ctx) => ctx.clock.install() }, async (x, k) => {
+  await go(x, at); await x.ctx.clock.runFor(1000); await has(x, first); k.S.pay((await k.post("/checkout", { kind: "plan", plan: "pro", every: "month" })).url); await k.ask("?fresh=1");
+  await x.ctx.clock.fastForward("50:00:00"); await back(x); await wait(300); await x.ctx.clock.runFor(1000); await has(x, then);
+  if (/bills/.test(at)) { k.S.renew(); await k.ask("?fresh=1"); await x.ctx.clock.fastForward("50:00:00"); await back(x); await wait(300); await x.ctx.clock.runFor(1000); await x.p.waitForFunction(() => document.querySelectorAll(".bl-i").length === 2); }
+});
+run("a team's seat, its team's payment declined: whose payment it is, and nothing to ask for that wouldn't help", "none", {}, async (x, k) => {
+  const at = Date.now() + 9 * DAY, seat = (o) => { k.ask = async () => Response.json({ ok: true, on: true, notice: 80, parts: {}, state: "past_due", graceUntil: at, split: { mates: 0, coder: 85 }, stopped: null, team: { id: "t1", name: "Acme", role: "member", owner: "Ana", kind: "standard", seat: "Standard" }, ...o }); };
+  seat({ month: { used: 85, resetsAt: at + 20 * DAY } }); await go(x, "/settings/plan"); await has(x, "Runs until"); assert.doesNotMatch(await x.text(), /Ask for more|Resets/);
+  seat({ month: { used: 100, resetsAt: at + 20 * DAY }, stopped: { which: "month", due: true, resetsAt: 0, words: stopWords({ which: "month", due: true }) } }); await go(x, "/settings/plan"); await has(x, "Your team’s last payment didn't go through. You've used all your seat has until it's paid."); assert.doesNotMatch(await x.text(), /Ask for more|Resets/);
+  await x.chatOpen(); await has(x, "Your team’s last payment didn't go through.", ".pl-strip"); assert.doesNotMatch(await x.text(".pl-strip"), /Ask for more/);
+});
+run("from 320 to 1600 wide: no sideways scroll, nothing cut", "active+used+packs", {}, async (x, k) => {
+  k.S.pay((await k.post("/backup")).url); k.S.pms[k.S.subs[0].default_payment_method].card.brand = "amex";
+  for (const at of ["/plans", "/plans?for=business", "/settings/plan", "/settings/billing"]) { await go(x, at); if (/billing/.test(at)) await has(x, "4242"); for (const row of /billing/.test(at) ? ["plan", "card", "extra", "bills", "cancel"] : [""]) { if (row) await x.p.click("#bl_" + row); for (const width of [320, 360, 430, 600, 768, 1024, 1280, 1600]) {
+    await x.p.setViewportSize({ width, height: 900 }); assert.deepEqual(await x.wide(), [], at + " " + row + " " + width); assert.deepEqual(await x.p.evaluate(() => [...document.querySelectorAll(".pl-page :is(.bl-v, .bl-n, .pl-btn, .pl-name, .pl-price, .bl-r > div)")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className + ": " + e.innerText)), [], at + " " + row + " " + width);
+  } } }
+});
+
 // ── BY KEYS ──
 run("the focus is never lost: on a button that waits, a switch, and one that goes away", "active+used", {}, async (x) => {
   const press = async (q, key = "Enter") => { await x.p.focus(q); await x.p.keyboard.press(key); };

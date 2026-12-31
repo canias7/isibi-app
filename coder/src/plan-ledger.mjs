@@ -94,27 +94,23 @@ export function give(s, { key, ticks, who = "", month } = {}, now) {
 /** What was given for this month: to the whole record, or to one of its people. */
 export const extraOf = (s, who = "") => Object.values(s.extras).reduce((a, x) => a + (s.month && x.month === s.month.start && x.who === who ? x.ticks : 0), 0);
 
-/** Its renewal is not paid yet, and it still runs. */
-const unpaidYet = (s, now) => running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
 /** The most this month holds. (A renewal not paid yet holds little, whatever the plan.) */
 function maxOf(s, now) {
-  const m = s.month;
-  return unpaidYet(s, now) ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
+  const m = s.month, grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
+  return grace ? Math.min(m.max, PLAN.graceMost) : m.max + extraOf(s);
 }
 
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
 const held = (s) => Object.values(s.open).reduce((a, o) => a + (o.quiet ? 0 : o.est), 0);
 
-/**
- * What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt, due }. `resetsAt`: 0 when the
- * month doesn't start again by itself: the last one of a cancelled plan, or one not paid for yet (`due`: it starts again when it is paid).
- */
+/** What is left, and what it is that ends: { left, over, which: "month" | "none" | "ended" | "past_due" | "stopped", resetsAt }. */
 export function room(s, now) {
   roll(s, now);
   const packs = packsLeft(s), on = running(s, now), stopped = s.sub && s.sub.status === "disputed";
   if (stopped) return { left: 0, over: 0, which: "stopped", resetsAt: 0, packs };
   if (on) {
-    const m = maxOf(s, now) - s.month.used, due = unpaidYet(s, now);
+    // (`resetsAt` is 0 when the month doesn't start again by itself: a cancelled plan's last one, or one not paid for yet, which holds less until it is: `due`.)
+    const most = maxOf(s, now), m = most - s.month.used, due = on === "past_due" && most < s.month.max + extraOf(s);
     return { left: Math.max(0, m) + packs, over: Math.max(0, -m), which: "month", resetsAt: due || (on === "ending" && s.month.end >= s.sub.end) ? 0 : s.month.end, ...(due ? { due } : {}), packs };
   }
   // (No plan: only packs already paid for are left. `loose` is what work under way when a plan ended has used since.)
