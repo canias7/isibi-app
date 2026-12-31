@@ -5573,7 +5573,8 @@ refused until it is listed in `seatPassOk`. Then the team is asked, every time, 
 computer and asks no AI. The first look of a sitting (ten minutes) is written in the team's activity. Vaults, connectors and settings have no address there.
 
 **Joining and setting up.** An invite's link opens one screen: who can view the work, and Join, which is the yes to it (`agree` with the join; when more people
-can look by then than the screen said, they are asked again). A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
+can look by then than the screen said, they are asked again). The page keeps the invite in its tab over the sign-in, until Join, "not now", or the
+server's word that it was used, is gone or has run out. A team is paid for without a name; its admin is then asked once for name and logo (`setup`,
 `src/team-logo.mjs`: a PNG, JPEG or WebP of at most 200 KB, for the people in the team).
 
 **Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
