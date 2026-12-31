@@ -243,9 +243,9 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     a = await openApp(browser, [...base, { type: "bash", id: "x1", tool: "worktree", verb: "Removed the worktree", command: "remove" }, card], { parked: { kind: "permission", pid: "p1" } });
     await a.page.waitForSelector(".cd-pl-wt", { timeout: 10000 });
     const txt = await a.page.locator(".cd-pl-wt").innerText();
-    for (const w of ["Keep or remove the worktree", WT, "Branch worktree-fix", "Uncommitted files", "src/cart.js", "notes.txt", "Commits not on another branch", "3f2a1bc Fix the cart total", "Keep", "Remove"]) assert.ok(txt.includes(w), w + " in " + txt);
+    for (const w of ["Remove this copy of the folder?", "2 files and 1 commit would be lost.", WT + ", branch worktree-fix", "Files not committed", "src/cart.js", "notes.txt", "Commits not on another branch", "3f2a1bc Fix the cart total", "Keep", "Remove"]) assert.ok(txt.includes(w), w + " in " + txt);
     const labels = await a.page.locator(".cd-pl-wt [data-perm-choice]").evaluateAll((bs) => bs.map((b) => b.dataset.permChoice + ":" + b.textContent.trim()));
-    assert.deepEqual(labels, ["no:Keep↵", "yes:Remove"]);
+    assert.deepEqual(labels, ["no:Keep", "yes:Remove"]);
     await shot(a.page, "card");
     assert.deepEqual(a.errors, []);
     await a.ctx.close();

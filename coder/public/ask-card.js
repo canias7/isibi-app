@@ -1,7 +1,8 @@
 // THE ASK CARD (2026-12-30; ask-card.css): one card for everything set to Ask, Coder's and the Mates', on the site and on phones. A grey bubble in
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
-// Payments, sign-ins, codes, keys, questions and plans have cards of their own and never come here.
+// Payments, sign-ins, codes, a Mate's keys, questions and plans have cards of their own and never come here. A possible key in what Coder would save,
+// a password it would type and a copy of the folder it is done with are this card too, with no note (`own`, 2026-12-31).
 //   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
 //   .is(e)                        whether one of Coder's asks is drawn as this card
@@ -14,7 +15,7 @@
   'use strict';
   const D = document, svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + (n || 20) + '" height="' + (n || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   /** THE ICONS, here and nowhere else: a command, and every other tool. (A connector has its own logo.) */
-  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
+  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
   const MIC = svg('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 18), STOP = svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>', 18);
   const NOTE_MAX = 2000, TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   const flat = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim(), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), strs = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
@@ -154,8 +155,32 @@
 
   // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.
   const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
+  /**
+   * AN ASK WHOSE BUTTONS SAY THEIR OWN WORDS (2026-12-31): the same card, and `picks`, its choices as coder.js has them (permOptions): [choice, label].
+   * Each button sends what it always sent. No note is offered: these never took one.
+   */
+  function own(e, X) {
+    if (!e || !X.picks) return null;
+    const w = (ic, q, l, box) => ({ ic, q, l: [e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '', ...l], box: box || null, picks: X.picks(e) });
+    // (The value itself never reaches the page: `masked` is its first four characters and dots, container/coder-commitscan.mjs.)
+    if (e.tool === 'secret_scan') {
+      const hits = (Array.isArray(e.hits) ? e.hits : []).filter((h) => h && typeof h.file === 'string'), more = Number(e.more) > 0 ? Number(e.more) : 0, act = cap(flat(e.action) || 'commit'), left = strs(e.left), not = left.length ? 'Not checked: ' + left.join('; ') + '.' : '';
+      if (!hits.length && not) return w(LOCK, act + ' this without a full check?', ['It is too large to check all of it for keys.', not]);
+      const row = (h) => '<div>' + X.see(h.file + ':' + (Number(h.line) || 0)) + '<span class="gf-askc-k"> · ' + X.see(h.kind || 'Secret') + ' · </span>' + X.see(h.masked || '') + (h.commit ? '<span class="gf-askc-k"> · commit ' + X.see(String(h.commit).slice(0, 7)) + '</span>' : '') + '</div>';
+      return w(LOCK, act + ' this with a possible secret in it?', ['Found in ' + plural(hits.length + more, 'place') + '. It would leave this computer.'], { cls: '', html: hits.map(row).join(''), hid: hits.some((h) => X.hidden(h.file + h.kind + h.masked)), after: (more ? '<p class="gf-askc-left">And ' + more + ' more</p>' : '') + (not ? '<p class="gf-askc-left">It is also too large to check all of it. ' + X.see(not) + '</p>' : '') });
+    }
+    // (Asked every time, and never with the password itself: the site whose box it is, the page's own when that is another, and whether it can be read on the way.)
+    if (e.tool === 'browser_password') return { ...w(LOCK, 'Type a password on ' + (e.site || 'this site') + '?', ['In Coder’s own browser', e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '']), warn: e.insecure ? 'This page isn’t secure: others on the network could read the password.' : '' };
+    // (What removing would lose, by name. `cd-pl-wt`: Enter keeps it, coder.js.)
+    if (e.tool === 'exit_worktree') {
+      const files = strs(e.files), commits = strs(e.commits), t = flat(e.why), m = /^(New work appeared in it since you were asked\. )?It has (.+), which would be lost\.$/.exec(t), part = (h, l, more) => (l.length ? '<b>' + h + '</b>' + l.map((x) => '<div>' + X.see(x) + '</div>').join('') + (Number(more) > 0 ? '<div class="gf-askc-k">and ' + Number(more) + ' more</div>' : '') : '');
+      const lost = m ? cap(m[2].replace(/\buncommitted (?=files?\b|changes\b)/, '').replace(' not pushed or not on the original branch', '')) + ' would be lost.' : t, html = part('Files not committed', files, e.moreFiles) + part('Commits not on another branch', commits, e.moreCommits);
+      return { ...w(TOOL, 'Remove this copy of the folder?', [m && m[1] ? m[1] : '', X.home(e.path || '') + (e.branch ? ', branch ' + e.branch : '')], html ? { cls: '', html, hid: X.hidden([...files, ...commits].join('')) } : null), warn: lost, cls: ' cd-pl-wt' };
+    }
+    return null;
+  }
   function coder(e, X) {
-    if (!is(e)) return null;
+    if (!is(e)) return own(e, X);
     const why = reason(e.agent ? flat(X.rel(e.why)).replace(/^Its agent “[^”]*”: /, '') : X.rel(e.why)), lines = strs(e.lines), shell = e.tool === 'bash' || e.tool === 'powershell', hosts = strs(e.hosts), helper = e.agent && !X.mate ? 'Asked by the helper “' + e.agent + '”' : '';
     const w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [helper, ...l], box: box || null });
     if (e.sure && e.sure.kind === 'delete' && e.tool === 'connector' && !lines.length) { const c = goneIn(X, e, e.what || '', e.input || e.detail || '', flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn)); return { ic: c.ic, q: c.q, l: [helper, ...c.l], box: c.box, warn: c.warn }; }
@@ -241,7 +266,7 @@
   function here(e, X) {
     if (!e || (e.sure && typeof e.sure === 'object' && (!SURE.includes(e.sure.kind) || e.sure.clean))) return null;
     if (e.tool === 'gloopy') return e.kind === 'step' && !e.order ? mate({ ...e, kind: '', step: e.what }, X) : null;
-    const w = coder(e, { ...X, mate: true }); if (!w) return null;
+    const w = is(e) ? coder(e, { ...X, mate: true }) : null; if (!w) return null;
     const dir = typeof e.allowFolder === 'string' && e.allowFolder ? X.home(e.allowFolder) : '', mine = (t) => String(t || '').replace(/\bCoder\b/g, X.who()).replace(/\bthis chat[’']s folders?\b/g, 'its own folder');
     const l = w.l.map((t) => (/outside the working director|Allowing runs the command/.test(t) || (dir && /outside/i.test(t)) ? '' : mine(t))), out = w.l.some((t) => /outside the working director|Allowing runs the command/.test(t));
     return { ...w, q: mine(w.q), l: [...l, dir ? 'In ' + dir + ', outside its own folder' : out ? 'This uses files outside its own folder.' : ''] };
@@ -252,14 +277,17 @@
   function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm' } = {}) {
     const { S, esc } = X, n = noteOf(S, id), open = live && !sent && !!(n && n.open), at = esc(id), who = X.who(), off = sent ? ' disabled' : '', b = w.box, key = 'ask:' + id, all = !!(b && (b.hid || (S.cardAll && S.cardAll[key])));
     const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
+    // (Its own choices: the no on the left, as Decline is. `data-perm-n`, its place in the list: the number keys, coder.js.)
+    const picks = w.picks ? w.picks.map(([c, label], k) => [c, label, k + 1]).sort((a, z) => (z[0] === 'no') - (a[0] === 'no')) : null;
     const l = w.l.map(flat).filter((t, i, a) => t && a.indexOf(t) === i);
-    return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
+    return '<div class="gf-askc' + (by === 'perm' && !X.mate ? ' cd-perm cd-pl' + (w.cls || '') : '') + (live ? ' is-live' : '') + (open ? ' is-note' : '') + '" id="gfAskCard-' + at + '" data-ask="' + at + '"' + (by === 'perm' ? ' data-perm="' + at + '"' : '') + ' data-who="' + esc(who) + '" role="group" tabindex="-1" aria-label="' + esc(w.q) + '">' +
       '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + w.ic + '</span><b class="gf-askc-q">' + X.see(w.q) + '</b></div>' +
       (w.warn ? '<p class="gf-askc-l gf-askc-w">' + X.see(w.warn) + '</p>' : '') + l.map((t) => '<p class="gf-askc-l">' + X.see(t) + '</p>').join('') +
       (b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (b.after || '') : '') + foot +
       (live && err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
       (!live ? '' : open ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-askc-l gf-askc-mic" role="status">' + esc(rec.say) + '</p>' : '') +
           '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-askc-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
+        : picks ? '<div class="gf-askc-b">' + picks.map(([c, label, n]) => '<button type="button" class="gf-askc-' + (c === 'no' ? 'no' : 'yes') + '"' + answer(c !== 'no' && c) + ' data-perm-n="' + n + '"' + off + '>' + esc(label) + '</button>').join('') + '</div>'
         : '<div class="gf-askc-b"><button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
   }
   /** One quiet line where a card was: how it ended, and what it was about. */

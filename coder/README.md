@@ -3762,7 +3762,7 @@ answer can start with, if it is a line of words, needs its place there. Tests: `
 
 **The ask card** (2026-12-30): `public/ask-card.js` and `ask-card.css` (class `gf-askc`). One card for everything set to Ask: `gfAskCard.coder(e, X)` puts one of
 Coder's `permission` events into words (icon, question, gray lines, what is in the box), `.mate` a Mate's `approval`, `.here` a Mate's on this computer; null means
-that it has a card of its own (`is`, `KEEP`: payments, sign-ins, codes, keys, plans). `.card` draws it, with `by` saying where its answer goes: `perm`
+that it has a card of its own (`is`, `own`, `KEEP`: payments, sign-ins, codes, keys, plans). `.card` draws it, with `by` saying where its answer goes: `perm`
 (`answerPerm`), `approve` (the Worker's route), `gca` (Coder's card in a Mate's chat), `rcv` (Remote Control). A new kind that asks needs a line in `coder` or `mate`
 only if the words made from `what` don't read well. A file a Mate writes or edits carries its lines as
 Coder's does (`card.change`, `fresh`, `own`: `writeCard` and `editCard` in `container/mate-cards.mjs`, 2026-12-31), so both show the same card. The note goes with the no: as `comment` to `/answer` (`REJECTED_SAID`), as `note` to `/approve`, which puts it
@@ -3771,6 +3771,9 @@ under "Denied: <step>" in the person's own next message, never in the app's note
 every kind of event is in `test/fixtures/ask-cards.mjs`. A step of Coder's
 own browser (`browser_risk`) is said as a Mate's is (2026-12-31): the button by its name in the question, then the site (`site` on the event) and what it means;
 a file it uploads is "Upload this file?", the site, and the file's name and size.
+An ask whose buttons say their own words is this card too (`own`, 2026-12-31): a possible secret in a commit, a password Coder's
+browser would type, and a copy of the folder (a worktree) with work in it: Enter keeps that one (`cd-pl-wt`). Its choices are `permOptions`' in `coder.js`
+(`picks`, the no first), without the note, which it never took; `is` stays false for it. Tests: `test/ask-own-1231.test.mjs`.
 
 **Coder's chat box on a phone** (2026-12-30): `public/chat-box.js` and `chat-box.css`. One line as a Mate's; two rows (`.is-wide` on the form) while it
 is written in, holds something or its sheet is open. It closes only when no finger is down, so a tap never lands on something that moved. The row
@@ -4902,11 +4905,11 @@ scan that holds the command and asks.
   named branch is used as the ref, each of several, a branch switched to or merged just before too; `--all`, `--mirror` and
   `--tags` cover what they send; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
   and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files;
-  past any of them, or with the check cut off, the same card asks "This change is too large to check fully for keys" with what
-  was not read (Continue / Don't commit). Where no one can answer, the command runs and its result says so. A cloud save reads
+  past any of them, or with the check cut off, the same card asks "Commit this without a full check?" with what
+  was not read (Don't commit / Continue). Where no one can answer, the command runs and its result says so. A cloud save reads
   each file up to 2 MB and names the larger text files in the chat ("Not checked for keys").
-- **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
-  other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
+- **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, the ask card with its own two buttons, `own` in
+  `public/ask-card.js`) asks "Commit / Push this with a possible secret in it?" and shows each place as file:line · kind ·
   the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
   and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again; where the command does more than stage, commit and push,
   the rest is still asked about as it always is, since this card doesn't name it) and

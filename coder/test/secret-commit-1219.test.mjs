@@ -332,7 +332,7 @@ async function site(browser, card = CARD) {
   return { p, errors };
 }
 
-test("SC6 browser: the secret card floats in the chat with its places, the value masked, and its two choices", skip, async () => {
+test("SC6 browser: the secret card is the ask card (2026-12-31), with its places, the value masked, and its two choices", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -340,15 +340,13 @@ test("SC6 browser: the secret card floats in the chat with its places, the value
     const card = p.locator(".cd-pl.is-live");
     await card.waitFor({ timeout: 15000 });
     const opts = await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim()));
-    assert.deepEqual(opts, ["yes=It\u2019s fine, continue↵", "no=Remove itesc"]);
+    assert.deepEqual(opts, ["no=Remove it", "yes=It\u2019s fine, continue"]);
     const text = await card.textContent();
-    assert.match(text, /Possible secret in this commit/);
-    assert.match(text, /2 places/);
-    assert.match(text, /src\/config\/payments\.js:14·Stripe Access Token·sk_l••••/);
-    assert.match(text, /\.env:3·GitHub PAT·ghp_••••/);
-    // (No white card: the card floats, as every ask in the chat.)
-    const bg = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
-    assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(bg), bg);
+    assert.match(text, /Commit this with a possible secret in it\?/);
+    assert.match(text, /Found in 2 places/);
+    assert.match(text, /src\/config\/payments\.js:14 · Stripe Access Token · sk_l••••/);
+    assert.match(text, /\.env:3 · GitHub PAT · ghp_••••/);
+    assert.ok(await card.evaluate((el) => el.matches(".gf-askc") && !!el.closest("#cdLog")), "in the chat, as every ask");
     if (process.env.SECRET_CARD_SHOT) { mkdirSync(path.dirname(process.env.SECRET_CARD_SHOT), { recursive: true }); await p.screenshot({ path: process.env.SECRET_CARD_SHOT }); }
     await p.click('.cd-pl.is-live [data-perm-choice="no"]');
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"), null, { timeout: 10000 });
@@ -364,8 +362,8 @@ test("SC8 browser: a change too large to check whole asks on the same card, with
     const { p, errors } = await site(browser, { ...CARD, hits: [], left: ["3 more new files"], why: "This change is too large to check fully for keys. Not checked: 3 more new files." });
     await p.fill("#cdIn", "commit it"); await p.press("#cdIn", "Enter");
     const card = p.locator(".cd-pl.is-live"); await card.waitFor({ timeout: 15000 });
-    assert.deepEqual(await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim())), ["yes=Continue\u21b5", "no=Don\u2019t commitesc"]);
-    const text = await card.textContent(); assert.match(text, /This change is too large to check fully for keys/); assert.match(text, /Not checked: 3 more new files\. Commit it anyway\?/); assert.doesNotMatch(text, /Possible secret|0 places/);
+    assert.deepEqual(await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim())), ["no=Don\u2019t commit", "yes=Continue"]);
+    const text = await card.textContent(); assert.match(text, /Commit this without a full check\?/); assert.match(text, /too large to check all of it for keys\.\s*Not checked: 3 more new files\./); assert.doesNotMatch(text, /possible secret|0 places/i);
     if (process.env.SECRET_CARD_SHOT) await p.screenshot({ path: process.env.SECRET_CARD_SHOT });
     await p.click('.cd-pl.is-live [data-perm-choice="no"]');
     await p.waitForFunction(() => document.querySelector("#cdLog").textContent.includes("Answered no."), null, { timeout: 10000 });
