@@ -179,8 +179,13 @@ export async function alertAsk(env, { uid, email }, b, { fetchFn = fetch, now = 
   let over = false;
   const r = await change(env, uid, email, (l) => {
     over = false; const i = l.findIndex((y) => y.id === x.id); if (was && i < 0) return false; if (!was && l.length + tasks >= most) { over = true; return false; }
-    // (Only what the person changed, onto how it is now: a run that ended meanwhile stays as it ended.)
-    if (was) { x.runs = [...(l[i].runs || []), ...x.runs.filter((q) => !(l[i].runs || []).some((o) => o.id === q.id))].slice(-RUNS_KEPT); if (!afresh) for (const k of ["seen", "ids", "looked", "met", "metNotify", "checked", "trouble", "rest", "resting", "tool", "args", "off"]) if (l[i][k] === undefined) delete x[k]; else x[k] = l[i][k]; l[i] = x; } else l.push(x);
+    // (Only what the person changed, onto how it is now: a run that ended meanwhile stays as it ended, and what another device set while new words
+    // were being read, its name or Off, stays set. 2026-12-31.)
+    if (was) {
+      const o = l[i], y = { ...x, runs: [...(o.runs || []), ...x.runs.filter((q) => !(o.runs || []).some((e) => e.id === q.id))].slice(-RUNS_KEPT) };
+      for (const k of afresh ? ["name", "minutes", "mode", "model", "effort", "off"] : new Set([...Object.keys(was), ...Object.keys(o)])) if (k !== "runs" && JSON.stringify(x[k]) === JSON.stringify(was[k])) { if (o[k] === undefined) delete y[k]; else y[k] = o[k]; }
+      l[i] = y;
+    } else l.push(x);
     return { change: true, out: true, news: alerted ? [alerted] : [] };
   }, { now });
   if (r.out !== true) return over ? full() : { status: 404, error: "There is no such alert." };

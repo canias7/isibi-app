@@ -530,10 +530,12 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     Object.assign(w, r.set || {}, { checked: now }); if (r.page) pages[w.id] = r.page;
   }
   // (In the person's own words, and so already: they are told at once.)
-  const told = !!news && !!w.when && !w.paused;
+  const told = () => !!news && !!w.when && !w.paused;
+  // (Turned off, or on, while the new words were being read: that stays. 2026-12-31.)
+  const offNow = (x, o) => { if (b.action !== "edit" || (o.paused === true) === (was.paused === true)) return; if (o.paused) x.paused = true; else delete x.paused; if (news && x.when && x.paused) x.untold = true; else delete x.untold; };
   // (The limits once more in the write itself: two set at the same moment can't both be the last one.)
   let bad = "", ev = null;
-  await change(env, uid, email, (l) => { ev = null; const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (goesOn) { const { name, task, minutes, again, until, chat, notify, notifyOn, instructions } = w; l[i] = { ...l[i], name, task, again, until, chat, notify, notifyOn, instructions, ...(minutes ? { minutes, next: Math.min(l[i].next, now + minutes * MIN) } : {}) }; if (notify !== was.notify) l[i].metNotify = false; w = l[i]; } else { w = structuredClone(w); if (i >= 0) l[i] = w; else l.push(w); if (told) ev = hit(w, news, now); } }, now, { more: () => ({ pages, news: ev ? [ev] : [] }) });
+  await change(env, uid, email, (l) => { ev = null; const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (goesOn) { const { name, task, minutes, again, until, chat, notify, notifyOn, instructions } = w; l[i] = { ...l[i], name, task, again, until, chat, notify, notifyOn, instructions, ...(minutes ? { minutes, next: Math.min(l[i].next, now + minutes * MIN) } : {}) }; if (notify !== was.notify) l[i].metNotify = false; w = l[i]; } else { w = structuredClone(w); if (i >= 0) { offNow(w, l[i]); l[i] = w; } else l.push(w); if (told()) ev = hit(w, news, now); } }, now, { more: () => ({ pages, news: ev ? [ev] : [] }) });
   if (bad) return no(bad);
   if (ev) await after(env, { uid, email, coder, fetchFn }, ev, now);
   return { ok: true, watch: shownWatch(w), ...(ev ? { alerted: true } : {}) };
