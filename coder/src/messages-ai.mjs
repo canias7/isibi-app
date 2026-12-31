@@ -224,6 +224,8 @@ export async function lookLater(bucket, coder, who, job) {
 }
 /** The kinds of file that are words: a key in one is hidden, as in what a Mate says. */
 const WORDS = new Set("txt md csv tsv json xml yaml yml html htm ics vcf eml ipynb log py js ts sql css sh svg rtf".split(" "));
+/** (The longest text that is looked through for keys: a longer one does not come along, as nobody could say what is in it.) */
+const WORDS_MAX = 5 * 1024 * 1024;
 /** A text's bytes with every key in it hidden; the same bytes when there is none. */
 function noKeys(bytes) {
   const two = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "";
@@ -233,12 +235,13 @@ function noKeys(bytes) {
 }
 /**
  * A FILE A MATE GAVE in its answer, as it goes into the team's chat: { name, size, sent, body }, the body as sealFile takes one, or { why }:
- * "gone", or "big". Only what that Mate itself handed over: never one its person sent it.
+ * "gone", "big", or "long" (a text too long to be looked through for keys). Only what that Mate itself handed over: never one its person sent it.
  */
 export async function giftOf(bucket, who, ai, id) {
   const got = await fileOf(bucket, who.id, id), f = got && got.item, shut = (why) => { if (got && got.body && got.body.cancel) got.body.cancel().catch(() => {}); return { why }; };
   if (!f || f.dir !== "out" || (f.chat && f.chat !== ai)) return shut("gone");
   if (f.size > M.fileMax) return shut("big");
+  if (WORDS.has(extOf(f.name)) && f.size > WORDS_MAX) return shut("long");
   let body = got.body, size = f.size;
   if (WORDS.has(extOf(f.name))) { body = noKeys(new Uint8Array(await new Response(got.body).arrayBuffer())); size = body.length; }
   const name = attachName(hideKeys(f.name).text) || "file", n = new TextEncoder().encode(name), r = new Response(body).body.getReader();

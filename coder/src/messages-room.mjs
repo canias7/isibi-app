@@ -450,7 +450,7 @@ export class MessagesRoom {
       if (!ok) { if (x.bytes.cancel) await x.bytes.cancel().catch(() => {}); skip("full"); continue; }
       try { await b.put(fileKey(this.team, f.id), x.bytes, { httpMetadata: { contentType: "application/octet-stream" } }); files.push({ id: f.id, name: g.name, type, size: g.size }); } catch { this.uncarry([f]); skip("gone"); }
     }
-    const n = Object.values(not).reduce((a, k) => a + k, 0), why = { big: "over " + M.fileMax / 1048576 + " MB", many: "more than " + M.filesPer + " at once", full: "the team’s space for files is full", gone: "could not be read" };
+    const n = Object.values(not).reduce((a, k) => a + k, 0), why = { big: "over " + M.fileMax / 1048576 + " MB", long: "a text over 5 MB can’t be checked for keys", many: "more than " + M.filesPer + " at once", full: "the team’s space for files is full", gone: "could not be read" };
     return { files, ...(n ? { left: (n === 1 ? "A file" : n + " files") + " did not come along (" + Object.keys(why).filter((k) => not[k]).map((k) => why[k]).join(", ") + ")." } : {}) };
   }
   uncarry(files) { for (const f of files) this.sql.exec("DELETE FROM files WHERE id = ? AND msg = ''", f.id); this.drop(files.map((f) => fileKey(this.team, f.id))); }
