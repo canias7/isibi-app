@@ -51,10 +51,10 @@ async function computer() {
   const r = await RUN.makeLocalRunner({ folder: proj, send, home, login: {}, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux" });
   let n = 0;
   /** One message: the model's `steps`, the cards answered `answer`. -> { cards, told, notes, checker, checks }. */
-  const turn = async (mode, steps, { page = {}, answer = "no", body = {}, trust = false } = {}) => {
+  const turn = async (mode, steps, { page = {}, answer = "no", body = {} } = {}) => {
     const project = "local-s" + (++n);
     box.queue = [...steps, say("Done.")]; box.checker = 0; box.checks = [];
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], trust, toolsPage: { ...startingChoices(), ...page } }, ...body });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], toolsPage: { ...startingChoices(), ...page } }, ...body });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     const answered = new Set();
@@ -179,11 +179,10 @@ test("S2c the real runner, Auto: a skill's hook allow goes to the Auto check; a 
     const viaSettings = await c.turn("auto", [callTool("bash", { command: cmd })], { ...A, body: set });
     assert.equal(viaSettings.checker, 0, JSON.stringify(viaSettings));
     // (A plugin's hooks are the computer's installed plugins, so their allow is checked at the decision: S2a, source "plugin".)
-    // (A project's skill has its hooks once "Trust this folder's settings" is on. 2026-12-31.)
     // The skill's own hook: the allow is ignored, so the Auto check decides; a block refuses the command.
     c.box.verdict = '{"decision":"block","reason":"not asked for"}';
     rmSync(join(c.proj, "s2.txt"), { force: true });
-    const viaSkill = await c.turn("auto", [callTool("skill", { skill: "gate" }), callTool("bash", { command: cmd }, "c2")], { ...A, trust: true, answer: "yes" });
+    const viaSkill = await c.turn("auto", [callTool("skill", { skill: "gate" }), callTool("bash", { command: cmd }, "c2")], { ...A, answer: "yes" });
     assert.ok(viaSkill.checker >= 1, "the Auto check ran: " + JSON.stringify(viaSkill).slice(0, 2000));
     assert.ok(!existsSync(join(c.proj, "s2.txt")), "and its block held");
     assert.ok(existsSync(join(c.proj, "skill-hook-ran")), "the skill's hook did run and say allow");

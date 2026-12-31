@@ -4823,10 +4823,9 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const left = skillHooks.filter((h) => { const sk = skillList.find((x) => x.name.slice(0, 64) === h.skill); return sk ? sk.override !== "off" : h.skillSource === "project"; });
     if (left.length < skillHooks.length) { skillHooks = left; try { deps.skillHooks.set(left); } catch { /* this job only */ } }
   }
-  // (THE PROJECT'S OWN SKILLS' HOOKS wait for "Trust this folder's settings", as its settings' and its helpers' do. Claude Code: "Frontmatter
-  // hooks in a project skill follow the same workspace trust rule as hooks in settings files". 2026-12-31.)
+  // (Whose a skill's hooks are. A project's run once its folder is trusted, as its settings' hooks do; the tick "Trust this folder's settings" is for its
+  // allow rules and extra folders: owner-notes 2026-12-13.)
   const hooksOf = (sk) => (sk.plugin ? String(sk.plugin) : sk.owner || sk.builtin || sk.source === "personal" || agentDirs().some((d) => relInside(d, String(sk.dir || ""))) ? "personal" : "project");
-  if (repoTrusted !== true) skillHooks = skillHooks.filter((h) => h.skillSource !== "project");
   if (cleared === true && !(Array.isArray(messages) && messages.length)) skillHooks = [];
   const keepSkillHooks = () => { try { if (deps.skillHooks && typeof deps.skillHooks.set === "function") deps.skillHooks.set(skillHooks); } catch { /* this job only */ } };
   if (cleared === true) keepSkillHooks();
@@ -4843,7 +4842,6 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     try { if (sk && !subagent && deps.skillUsage && typeof deps.skillUsage.bump === "function") deps.skillUsage.bump(sk.name); } catch { /* not counted */ }
     skillTurn(sk);
     if (!sk || !sk.hooks || offered) return;
-    if (repoTrusted !== true && hooksOf(sk) === "project") { emit({ type: "note", text: scrub("The hooks in skill " + sk.name + " did not run: turn on \u201cTrust this " + (local ? "folder" : "repository") + "\u2019s settings\u201d in Permissions first."), warn: true }); return; }
     const r = registerSkillHooks(skillHooks, sk, hooksOf(sk));
     if (r.refused) { emit({ type: "note", text: scrub(r.refused).slice(0, 300), warn: true }); return; }
     if (!r.added) return;
