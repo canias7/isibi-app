@@ -20,7 +20,9 @@ Plans of one person:
 
 What people see of it:
 - The first page said a team costs from $100, and $30 for each person. It says $150, and $25 or $125 now, as charged. (The live site says it wrong until the next deploy.)
-- After a payment that didn't go through, a line above the message box says so from the first day, with a button to Billing. It can be closed. It starts at the same edge as the words in the chat.
+- A payment that didn't go through is said on the Billing page (a team's on the team's Billing), with the day the plan runs until and the button to pay. No chat says it, in Coder or a Mate, on a computer or a phone. Stripe sends the email.
+- Only someone who sends a message that can't be answered until it's paid reads why, above the box, with a button to Billing. What they wrote stays in the box.
+- The other lines above the box (nearly used up, used up) start at the same edge as the words in the chat.
 - When the bank only wants a yes from the person, Billing says that and has a "Check and pay" link.
 - Someone who pays with Cash App or a bank reads "payment method", not "card".
 - "Monthly" comes first on the Plans page and on the page to pay.

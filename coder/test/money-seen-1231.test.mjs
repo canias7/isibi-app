@@ -60,13 +60,13 @@ run("a declined renewal, its little use gone: every place says the payment is wh
   assert.doesNotMatch(t, /starts again on|keeps running|Resets|Buy more/); assert.match(t, /Starts again when it’s paid/); assert.equal(t.match(/didn.t go through/g).length, 1);
   await go(x, "/settings/billing"); await has(x, "Update your card"); assert.doesNotMatch(await x.text(), /starts again on|keeps running/);
   await x.p.click("#bl_extra"); await has(x, "You can buy more once your last payment is in.");
-  await x.chatOpen(); await has(x, "Your last payment didn't go through. You've used all your plan has until it's paid. Billing", ".pl-strip");
-});
-run("a declined renewal is told of in a chat at once, with the way to Billing, and can be closed", "past_due+late", {}, async (x) => {
-  await x.chatOpen(); await has(x, "Your last payment didn’t go through. Check your card before", ".pl-strip"); assert.doesNotMatch(await x.text(".pl-strip"), /starts again/);
+  await x.chatOpen(); assert.equal(await x.text(".pl-strip"), "(none)"); await x.send("Go on"); await has(x, "Your last payment didn't go through. You've used all your plan has until it's paid. Billing", ".pl-strip"); assert.equal(await x.p.inputValue("#cdIn"), "Go on");
   await x.p.click('.pl-strip [data-pl="billing"]'); await has(x, "Update your card");
+});
+run("a declined renewal: Billing says until when it runs and has the way to pay, the plan's page too, and no chat has a word of it", "past_due", {}, async (x) => {
+  await x.chatOpen(); assert.equal(await x.text(".pl-strip"), "(none)");
+  await go(x, "/settings/billing"); await has(x, "Your last payment didn’t go through. Your plan keeps running, with less use, until"); await has(x, "Update your card");
   await go(x, "/settings/plan"); await has(x, "Runs until"); assert.doesNotMatch(await x.text(), /Resets on|Buy more/);
-  await x.p.goto("https://gofarther.test/"); await x.p.waitForSelector(".gf-item[data-chat]", { state: "attached" }); await x.chatOpen(); await x.p.click(".pl-strip .pl-x"); await x.p.waitForSelector(".pl-strip", { state: "detached" });
 });
 run("a cancelled plan's last month ends; it doesn't start again", "ending+used", {}, async (x, k) => {
   await go(x, "/settings/plan"); await has(x, "Ends on "); assert.doesNotMatch(await x.text(), /Resets|again/); await x.chatOpen(); await has(x, "You’ve used 83% of this month’s plan. It ends on ", ".pl-strip");
@@ -121,7 +121,7 @@ run("a team's seat, its team's payment declined: whose payment it is, and nothin
   const at = Date.now() + 9 * DAY, seat = (o) => { k.ask = async () => Response.json({ ok: true, on: true, notice: 80, parts: {}, state: "past_due", graceUntil: at, split: { mates: 0, coder: 85 }, stopped: null, team: { id: "t1", name: "Acme", role: "member", owner: "Ana", kind: "standard", seat: "Standard" }, ...o }); };
   seat({ month: { used: 85, resetsAt: at + 20 * DAY } }); await go(x, "/settings/plan"); await has(x, "Runs until"); assert.doesNotMatch(await x.text(), /Ask for more|Resets/);
   seat({ month: { used: 100, resetsAt: at + 20 * DAY }, stopped: { which: "month", due: true, resetsAt: 0, words: stopWords({ which: "month", due: true }) } }); await go(x, "/settings/plan"); await has(x, "Your team’s last payment didn't go through. You've used all your seat has until it's paid."); assert.doesNotMatch(await x.text(), /Ask for more|Resets/);
-  await x.chatOpen(); await has(x, "Your team’s last payment didn't go through.", ".pl-strip"); assert.doesNotMatch(await x.text(".pl-strip"), /Ask for more/);
+  await x.chatOpen(); assert.equal(await x.text(".pl-strip"), "(none)"); // (what a send is answered with there: money-words-1231)
 });
 run("from 320 to 1600 wide: no sideways scroll, nothing cut", "active+used+packs", {}, async (x, k) => {
   k.S.pay((await k.post("/backup")).url); k.S.pms[k.S.subs[0].default_payment_method].card.brand = "amex";

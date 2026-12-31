@@ -9,7 +9,7 @@
 //   gfPlan.sells()            ... and this app may show prices: there is a Billing page
 //   gfPlan.show('plans'|'plan'|'billing', x)   opens that page; for Billing, `x` is the row to open
 //   gfPlan.refused(data)      a request answered 402: an account with no plan goes to Plans, another sees the notice
-//   gfPlan.strip(error)       the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
+//   gfPlan.strip(error, last)  the notice above the box ('' when there is nothing to say); null: `error` is not about the plan
 //   gfPlan.stopped()          { words } when nothing can be started now, else null (stoppedNow() asks first)
 //   gfPlan.hold(name) / onFree(fn)   a schedule that could not start is remembered, and `fn(name)` runs once when it can
 (function () {
@@ -236,7 +236,7 @@
     askmore: () => { if (T()) T().more(); }, plans: () => show('plans'), usage: () => goTo('plan'), start: () => { st.paid = ''; if (window.CoderPage) { if (window.CoderPage.cur && window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } },
     late: () => { st.paid = st.paid.replace(/^\w+-/, 'back-'); st.until = Date.now() + 60000; draw(); check(); }, unwait: () => { st.paid = ''; st.until = 0; clearTimeout(st.timer); draw(); },
     sales: () => { st.form = {}; st.sent = false; st.err = ''; draw(); }, unsales: () => { st.form = null; st.sent = false; st.err = ''; draw(); }, send: () => act('send', '/contact', { ...st.form }),
-    close: () => { const n = note(); if (n) put(LATER, n.key); tell(); },
+    close: () => { const n = near(); if (n) put(LATER, n.key); tell(); },
   };
   document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('a[data-pay]')) st.away = true; /* (paid in another tab: asked again when this one is looked at) */ const b = e.target && e.target.closest && e.target.closest('[data-pl]'); const [a, x] = b ? b.dataset.pl.split(':') : []; if (b && !b.disabled && DO[a]) { e.preventDefault(); DO[a](x); } });
   document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'plSales') { e.preventDefault(); DO.send(); } });
@@ -282,24 +282,25 @@
   }
 
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
-  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.'), go: 'usage' } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
-  /** A payment that didn't go through is told of from the start, not only when the use stops. */
-  const due = () => (v && v.on && !v.stopped && v.state === 'past_due' && !seat() ? { key: 'due' + (v.graceUntil || ''), words: inApp() || !v.graceUntil ? planWords().words : 'Your last payment didn’t go through. Check your ' + way() + ' before ' + day(v.graceUntil) + '.', go: inApp() ? 'usage' : 'billing' } : null), note = () => due() || near();
+  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.') } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
-  function strip(error) {
+  /** (`last`: what the answer in the chat ended with, when it ended with an error.) A PAYMENT THAT DIDN'T GO THROUGH, or one the bank looks into, is a matter
+   *  for Billing and never stands in a chat: only somebody who sent something and got no answer is told there, with Billing beside it (the owner, 2026-12-31). */
+  function strip(error, last) {
     stale();
-    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && error && (error.includes(v.stopped.words) || error.includes(stopSaid(v.stopped)));
+    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && (e.includes(v.stopped.words) || e.includes(stopSaid(v.stopped))));
     if (error && !about) return null;
     if (!v || !v.on) return '';
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
+      if (!about && (v.stopped.due || w === 'past_due' || w === 'stopped' || (seat() && (w === 'ended' || w === 'none')))) return '';
       if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(stopSaid(v.stopped)) + said, v.stopped.due ? (seat().role === 'owner' && !inApp() ? small('team-billing', 'Billing') : '') : w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
       const can = !inApp() && w === 'month' && (v.state === 'active' || v.state === 'ending');
       return line(stopSaid(v.stopped), inApp() ? small('usage', 'Usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('buymore', 'Buy more') : small('billing', 'Billing'));
     }
-    const n = note(); return n && get(LATER) !== n.key ? line(n.words, small(n.go, n.go === 'billing' ? 'Billing' : 'Usage'), true) : '';
+    const n = near(); return n && get(LATER) !== n.key ? line(n.words, small('usage', 'Usage'), true) : '';
   }
 
   window.gfPlan = {
