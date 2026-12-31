@@ -22,7 +22,7 @@ import { readConnectors } from "./coder-mcp.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
 import { queueStart } from "./coder-mentions.mjs";
 import { isOwnText, githubOffNow } from "./coder-github.mjs";
-import { updateJson } from "./coder-store.mjs";
+import { readJson, updateJson } from "./coder-store.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { gate } from "./plan-meter.mjs";
 import { readNews } from "./coder-push.mjs";
@@ -108,6 +108,15 @@ async function writeChanged(bucket, key, data, stored, shape) {
   asRead(data);
   return next;
 }
+/** When the next one is due, from the list as it is kept now (checked as it was written), and again while somebody else changed it: of two at once the slower wrote its own, a later time or none. 2026-12-31. */
+async function noteDue(bucket, key, dueKey, rec, times) {
+  for (let i = 0, was = await readJson(bucket, key, null); i < 5; i++) {
+    const next = times(was.value).filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
+    if (next === null) await drop(bucket, dueKey); else await putJson(bucket, dueKey, { ...rec, next });
+    const now = await readJson(bucket, key, null); if (now.etag === was.etag) return;
+    was = now;
+  }
+}
 export const readCrons = async (bucket, uid, chat) => asRead(cronsOf(await getJson(bucket, cronsKey(uid, chat), null)));
 function cronsOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}), ...(d && Number(d.held) > 0 ? { held: Number(d.held) } : {}) };
@@ -116,18 +125,16 @@ function cronsOf(d) {
 const cleanLoopRun = (x) => { const w = cleanWake(x); return w ? { ...w, ...(x.keepalive === true ? { keepalive: true } : {}) } : null; };
 export async function writeCrons(bucket, uid, email, chat, data) {
   data = await writeChanged(bucket, cronsKey(uid, chat), data, cronsOf, (x) => ({ items: x.items, wake: x.wake, hour: x.hour || "", runs: x.runs || 0, ...(x.loopRun ? { loopRun: x.loopRun } : {}), ...(x.held ? { held: x.held } : {}) }));
-  const next = [...data.items.map((c) => c.fire ?? c.next), ...(data.wake ? [data.wake.at] : [])].filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
   if (!data.items.length && !data.wake && !data.loopRun) { await drop(bucket, cronsKey(uid, chat)); await drop(bucket, cronDueKey(uid, chat)); return; }
-  if (next === null) await drop(bucket, cronDueKey(uid, chat)); else await putJson(bucket, cronDueKey(uid, chat), { uid, email: String(email || ""), chat, next });
+  await noteDue(bucket, cronsKey(uid, chat), cronDueKey(uid, chat), { uid, email: String(email || ""), chat }, (d) => (d ? [...d.items.map((c) => c.fire ?? c.next), ...(d.wake ? [d.wake.at] : [])] : []));
 }
 export const readTriggers = async (bucket, uid) => asRead(triggersOf(await getJson(bucket, triggersKey(uid), null)));
 function triggersOf(d) {
   return { items: (d && Array.isArray(d.items) ? d.items : []).map((x) => { const t = cleanTrigger(x); return t && Number(x.held) > 0 ? { ...t, held: Number(x.held) } : t; }).filter(Boolean).slice(0, 50), back: d ? d.back === true : true, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0 };
 }
 export async function writeTriggers(bucket, uid, email, data) {
-  data = await writeChanged(bucket, triggersKey(uid), data, triggersOf, (x) => ({ items: x.items, day: x.day, runs: x.runs, ...(x.back === true ? { back: true } : {}) }));
-  const next = data.items.filter((t) => t.enabled && Number.isFinite(t.next)).reduce((m, t) => (m === null || t.next < m ? t.next : m), null);
-  if (next === null) await drop(bucket, trigDueKey(uid)); else await putJson(bucket, trigDueKey(uid), { uid, email: String(email || ""), next });
+  await writeChanged(bucket, triggersKey(uid), data, triggersOf, (x) => ({ items: x.items, day: x.day, runs: x.runs, ...(x.back === true ? { back: true } : {}) }));
+  await noteDue(bucket, triggersKey(uid), trigDueKey(uid), { uid, email: String(email || "") }, (d) => (d ? d.items.filter((t) => t.enabled).map((t) => t.next) : []));
 }
 
 /**
