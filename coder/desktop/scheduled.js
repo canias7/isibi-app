@@ -383,7 +383,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const same = !!old && old.schedule.kind === "once" && !!o && !!o.schedule && o.schedule.kind === "once" && Number(o.schedule.at) === old.schedule.at;
     // (A task from before that started on a GitHub event keeps that as its record: its words can still be changed.)
     const wasGh = !!old && old.schedule.kind === "github" && !!o && !!o.schedule && o.schedule.kind === "github";
-    const sc = same || wasGh ? { schedule: old.schedule } : checkSchedule(o && o.schedule, { fromForm: !(o && o.byCoder === true), now: now() });
+    // (Nor are times given back unchanged asked to be an hour apart: one made in a chat may run more often. 2026-12-31.)
+    const asWas = !!old && old.schedule.kind === "custom" && !!o && !!o.schedule && o.schedule.kind === "custom" && String(o.schedule.cron || "").trim() === old.schedule.cron;
+    const sc = same || wasGh || asWas ? { schedule: old.schedule } : checkSchedule(o && o.schedule, { fromForm: !(o && o.byCoder === true), now: now() });
     if (sc.error) return sc;
     const mode = MODES.includes(o && o.mode) ? o.mode : "default";
     const model = typeof (o && o.model) === "string" ? o.model.slice(0, 100) : "";
