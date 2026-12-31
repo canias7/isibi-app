@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY_MS, PLAN, TICKS } from "../src/plan-config.mjs";
-import { room } from "../src/plan-ledger.mjs";
+import { apply, fresh, room } from "../src/plan-ledger.mjs";
 import { world } from "./team-fakes.mjs";
 
 const HOUR = 3_600_000;
@@ -48,4 +48,11 @@ run("the seat of somebody who leaves while the bank looks into the team's paymen
   assert.equal((await leo.post(url + "/leave")).status, 200);
   w.stripe.fight(c, "won"); assert.equal((await ana.get(url + "?fresh=1")).d.state, "active");
   await w.join(t, ana, mia); assert.equal(w.stripe.charges.length, 1, "the empty seat is there: nothing is paid"); assert.equal(holds(mia), 13.33);
+});
+test("going down counts from the first second of the new month, also when the news of it comes late", () => {
+  const s = fresh(), T0 = Date.UTC(2027, 0, 31), END = Date.UTC(2027, 1, 28), sub = { id: "sub_1", status: "active", plan: "ultramax", every: "month", start: T0, end: END, next: { plan: "pro", every: "month", at: END } }, left = (at) => room(s, at).left / TICKS;
+  s.customer = "cus_1"; apply(s, { seq: 1, customer: "cus_1", sub }, T0); assert.equal(left(T0 + DAY_MS), 333.33); assert.equal(left(END - 1), 333.33);
+  // (A day and a half without a word from the payment service: the new month is Pro's by itself, and stays it when the word comes.)
+  const late = END + 1.5 * DAY_MS; assert.equal(left(late), 13.33);
+  apply(s, { seq: 2, customer: "cus_1", sub: { ...sub, plan: "pro", start: END, end: Date.UTC(2027, 2, 31), next: null } }, late); assert.equal(left(late), 13.33);
 });

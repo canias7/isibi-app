@@ -54,10 +54,10 @@ function matesShare(s, start) {
   for (const [d, x] of Object.entries(s.days)) if (d >= from) for (const [k, v] of Object.entries(x)) { all += v; if (sideOf(k) === "mates") mates += v; }
   return all ? mates / all : 0;
 }
-/** The month of now: started again when its time is up. (`mates`: how much of `used` was the Mates'; the rest is Coder's.) */
+/** The month of now: started again when its time is up, and for the smaller plan it goes to then (`next`), whether the news of that is here or not. (`mates`: how much of `used` was the Mates'; the rest is Coder's.) */
 export function roll(s, now) {
   if (!running(s, now)) return;
-  const p = s.sub, seat = p.plan === "team" ? s.seat : null, plan = seat ? "team" : planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
+  const p = s.sub, seat = p.plan === "team" ? s.seat : null, less = p.next && now >= p.end && planBy(p.next.plan) && planBy(p.plan) && planBy(p.next.plan).times < planBy(p.plan).times, to = less ? p.next.plan : p.plan, plan = seat ? "team" : planBy(to) ? to : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
     // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
     // back, so what was used past the days gone by comes along.)
