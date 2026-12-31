@@ -374,25 +374,27 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
   const bucket = env.CODER_BUCKET;
   const L = cronLimits(env);
   const out = { started: 0, waiting: 0, skipped: 0, triggers: 0 };
-  for (const key of await listKeys(bucket, CRON_DUE)) {
+  // (ONE ACCOUNT'S FILES THAT CAN'T BE READ, 2026-12-31: its turn comes again in a minute, and the others' goes on now.)
+  const each = async (prefix, f) => { for (const key of await listKeys(bucket, prefix)) await f(key).catch((e) => console.log("coder clock: " + String((e && e.message) || e).slice(0, 160))); };
+  await each(CRON_DUE, async (key) => {
     const rec = await getJson(bucket, key, null);
     // (`deps.only`: whose; `deps.triggers: false`: the chats' own prompts, never a cloud scheduled task. src/coder-cloud.mjs.)
-    if (typeof deps.only === "function" && !deps.only(rec || {})) continue;
-    if (!rec || typeof rec.uid !== "string" || !CHAT.test(String(rec.chat || ""))) { await drop(bucket, key); continue; }
-    if (!(Number(rec.next) <= now)) continue;
+    if (typeof deps.only === "function" && !deps.only(rec || {})) return;
+    if (!rec || typeof rec.uid !== "string" || !CHAT.test(String(rec.chat || ""))) { await drop(bucket, key); return; }
+    if (!(Number(rec.next) <= now)) return;
     const r = await runCronDue(env, bucket, deps, rec, L, now).catch(() => "error");
     if (r in out) out[r]++;
-  }
-  for (const key of deps.triggers === false ? [] : await listKeys(bucket, TRIGGER_DUE)) {
+  });
+  if (deps.triggers !== false) await each(TRIGGER_DUE, async (key) => {
     const rec = await getJson(bucket, key, null);
-    if (!rec || typeof rec.uid !== "string") { await drop(bucket, key); continue; }
-    if (typeof deps.only === "function" && !deps.only(rec)) continue;
-    if (!(Number(rec.next) <= now)) continue;
+    if (!rec || typeof rec.uid !== "string") { await drop(bucket, key); return; }
+    if (typeof deps.only === "function" && !deps.only(rec)) return;
+    if (!(Number(rec.next) <= now)) return;
     const t = await triggersFor(bucket, rec.uid, rec.email, deps);
     const due = t.items.filter((x) => x.enabled && x.next !== null && x.next <= now).sort((a, b) => a.next - b.next)[0];
     if (due) { const last = () => (due.runs || []).filter((r) => r.via !== "rearm").at(-1), was = last(); await startTrigger(env, bucket, deps, rec, t, due, L, now).catch(() => null); out.triggers++; if (last() !== was) await tellNotRun(env, rec, due, last(), was, deps, now).catch(() => {}); }
     else await writeTriggers(bucket, rec.uid, rec.email, t);
-  }
+  });
   return out;
 }
 

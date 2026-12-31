@@ -351,7 +351,8 @@ export async function runGloopySchedules(env, deps, now = Date.now(), opts = {})
   } while (cursor);
   const out = { checked: 0, started: 0, waiting: 0, skipped: 0 };
   for (const key of keys) {
-    const rec = await getJson(bucket, key, null);
+    // (One that can't be read: its turn comes again in a minute, and the others' goes on now. 2026-12-31.)
+    const rec = await getJson(bucket, key, null).catch(() => 0); if (rec === 0) continue;
     if (!rec || typeof rec.uid !== "string" || !rec.uid) { await bucket.delete(key); continue; }
     if (!(Number(rec.next) <= now)) continue;
     if (typeof opts.only === "function" && !opts.only(rec)) continue;
