@@ -2611,7 +2611,7 @@ body:not(#gf0) .cd-brw-view { position: relative; flex: 1; min-height: 0; backgr
    Permission rules page's lists; these lines only fit them together. Then the chat's "Sandboxed" mark (the branch chip's
    look), the "outside the sandbox" mark on a step (the grey pill of /mcp's scope), and the self-test's plain block. */
 #gfApp .cd-sbx { width: min(600px, 100%); }
-#gfApp .cd-sbx > .cd-mcp-top { margin-top: 14px; }
+#gfApp .cd-sbx > .cd-sbx-state { margin-top: 14px; }
 /* THE PANEL KEEPS ONE HEIGHT AND ITS BODY SCROLLS INSIDE IT (2026-12-05): the page behind never scrolls, so no scrollbar
    comes and goes beside the panel and the panel never moves sideways. */
 #gfApp .cd-sbx-wrap { overflow: hidden; }
