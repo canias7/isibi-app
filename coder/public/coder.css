@@ -480,8 +480,8 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-hook-how code { font-size: 12px; }
 /* Gloopy's files (2026-11-09): chips for files attached to a message, and a card for a file Gloopy made. */
 .cd-attach-list, .cd-user-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.cd-user-files { justify-content: flex-end; }
-.cd-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 6px 10px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; color: #1e1e1e; font: inherit; font-size: 13px; cursor: pointer; }
+.cd-user-files { justify-content: flex-end; } .cd-user-att, .cd-user-att > div { max-width: 100%; } /* (On a very small phone a long name went out of the screen at the left. 2026-12-31.) */
+.cd-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); padding: 6px 10px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; color: #1e1e1e; font: inherit; font-size: 13px; cursor: pointer; }
 .cd-file-chip.is-up { opacity: .6; cursor: default; }
 .cd-file-chip > svg { flex: none; } /* (a long name is cut, not the mark before it) */
 .cd-file-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3319,7 +3319,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-boxatt .cd-pic{position:relative;width:56px;height:56px;border-radius:12px;overflow:visible;border:0;background:transparent;cursor:pointer;flex:none}
 #gfApp .cd-boxatt .cd-pic img{width:56px;height:56px;object-fit:cover;border-radius:12px;display:block}
 #gfApp .cd-boxatt .cd-pic button{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:1px solid #e8e8e8;background:#fff;color:#545454;font-size:12px;line-height:16px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-#gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip{height:48px;box-sizing:border-box;gap:8px;padding:0 12px;max-width:300px;background:#fff;border:1px solid #efefef;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(-2px);font-size:14px;color:#1e1e1e}
+#gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip{height:48px;box-sizing:border-box;gap:8px;padding:0 12px;max-width:min(300px,100%);background:#fff;border:1px solid #efefef;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(-2px);font-size:14px;color:#1e1e1e}
 #gfApp .cd-boxatt .cd-file-chip svg,#gfApp .cd-user-att .cd-file-chip svg{flex:none;color:#545454}
 #gfApp .cd-file-chip .cd-file-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #gfApp .cd-boxatt .cd-file-chip small,#gfApp .cd-user-att .cd-file-chip small{color:#6c6c6c;font-size:14px;white-space:nowrap}
