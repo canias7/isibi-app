@@ -34,8 +34,9 @@
   const receipt = (e) => { const book = e.kind === 'book', sent = e.kind === 'send'; return '<div class="msp msp-paid' + (e.ok ? '' : ' is-no') + '" role="status"><span class="msp-ic">' + (e.ok ? TICK : BAG) + '</span><div class="msp-t"><b>' + (e.ok ? (book ? 'Booked: ' : sent ? 'Sent: ' : 'Bought: ') : book ? 'Not booked: ' : sent ? 'Not sent: ' : 'Not bought: ') + esc(e.what) + (e.total ? ' … ' + esc(e.total) : '') + '</b><p>' + [e.site, e.ok && e.payWith, e.delivery, e.ok && e.cancel && !/^not shown$/i.test(e.cancel) && e.cancel, e.note].filter(Boolean).map(esc).join(' · ') + '</p></div></div>'; };
   function wallet(e, i, S) {
     const live = !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user' || (x.type === 'wallet' && x.purchase === e.purchase));
-    return '<div class="msp msp-wallet"><b>Approve ' + esc(e.total) + ' in ' + esc(e.name) + '</b><p>' + esc(e.reason) + ', from ' + esc(e.site) + '. ' + esc(e.name) + ' asks you on its own page, then gives a card for this order only. Nothing is paid before that.</p>' +
-      (live && web(e.url) ? '<div class="msp-btns"><a class="gls-pill is-main" href="' + esc(web(e.url)) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(e.name) + '</a><button type="button" class="gls-pill" data-ms-say="' + esc('I approved it in ' + e.name + '.') + '">I approved it</button><button type="button" class="msp-lnk" data-ms-say="' + esc('I won’t approve it. Don’t buy it.') + '">Don’t buy it</button></div>' : '') + '</div>';
+    // (The order card, as every other question about buying. 2026-12-31.)
+    return order({ items: [{ name: e.reason }], total: e.total, payWith: e.name }, { site: e.site, total: true, why: e.name + ' asks you on its own page, then gives a card for this order only. Nothing is paid before that.',
+      btns: live && web(e.url) ? '<a class="gls-pill is-main" href="' + esc(web(e.url)) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(e.name) + '</a><button type="button" data-ms-say="' + esc('I approved it in ' + e.name + '.') + '">I approved it</button><button type="button" class="msp-lnk" data-ms-say="' + esc('I won’t approve it. Don’t buy it.') + '">Don’t buy it</button>' : '' });
   }
   // ── THE ORDER CARD (2026-12-27): what is being bought as the shop shows it, waiting for the person's Pay. The photo and the shop's address
   // open that very thing in their own browser. The address shown is always the page the order is on (`site`), never words of Mate's.
@@ -45,12 +46,12 @@
   const away = (u, cls, more, inner) => (u ? '<a class="' + cls + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"' + more + '>' + inner + '</a>' : '');
   /**
    * `o`: the order. `site`: the page it is on. `why`: what the check said; `rule`: whose setting asks. `said`: what became of it, or when it
-   * expires, and `btns`: its buttons (both already HTML; no buttons once it is answered).
+   * expires, and `btns`: its buttons (both already HTML; no buttons once it is answered). `total`: said on a row, when no button says it.
    */
   // (A row's own word isn't said twice: "Arrives" beside "Arrives in 2 to 4 days" reads "In 2 to 4 days".)
   const SAME = { Arrives: 'arrives|arriving|arrival|delivers|delivered|delivery|est(?:imated|\\.)? (?:arrival|delivery)', 'Ship to': 'ships? to|shipping to|deliver(?:s|y)? to|shipping address|delivery address', When: 'when|date(?: and time)?', 'Pay with': 'pay(?:ing)? with|paid with', Name: 'name|under', Price: 'price', Total: 'total', Cancellation: 'cancell?ation(?: policy| rule)?', 'Cancel free until': 'until|till', Was: 'was', Now: 'now' };
   const bare = (t, v) => { const s = String(v || '').trim(), m = SAME[t] && new RegExp('^(?:' + SAME[t] + ')(?:\\s*[:–—-]\\s*|\\s+(?=(?:in|on|by|within|between|from|today|tomorrow|before|around|about|approx|\\d+\\w*|(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\w*)\\b)' + (/^(?:Ship to|Pay with)$/.test(t) ? '|\\s+' : '') + ')(?=\\S)', 'i').exec(s), r = m ? s.slice(m[0].length) : s; return m ? r.charAt(0).toUpperCase() + r.slice(1) : s; };
-  function order(o, { site = '', why = '', rule = '', said = '', btns = '' }) {
+  function order(o, { site = '', why = '', rule = '', said = '', btns = '', total = false }) {
     const l = (Array.isArray(o.items) ? o.items : []).filter((x) => x && x.name).slice(0, 20), one = l.length === 1 ? l[0] : null, many = l.length > 1;
     const host = String(site).replace(/^www\./i, ''), home = /^[a-z\d](?:[a-z\d.-]*[a-z\d])?(?::\d+)?$/i.test(site) && site.includes('.') ? 'https://' + site + '/' : '', at = (one && web(one.link)) || home;
     const n = (x) => (Number(x.quantity) > 1 ? Number(x.quantity) : 1), full = (x) => esc(x.name) + (n(x) > 1 && !(book && new RegExp('(?:^|\\D)' + n(x) + '(?:\\D|$)').test(x.name)) ? ' × ' + n(x) : ''), shows = (x) => pic(x.pic) && !gone.has(x.pic), img = (x) => '<img src="' + esc(x.pic) + '" alt="" data-ms-order-pic>';
@@ -64,7 +65,7 @@
       '<b class="cd-secret-t">' + (one ? full(one) : esc(o.reason || 'Your order')) + '</b>' + (at ? away(at, 'mso-at', '', '<span>' + esc(host) + '</span>' + OUT) : host ? '<span class="mso-at">' + esc(host) + '</span>' : '') +
       (many ? '<ul class="mso-items">' + l.map((x) => '<li>' + (thumbs ? '<span class="mso-th">' + (shows(x) ? img(x) : BAG) + '</span>' : '') + '<span class="mso-n">' + (away(web(x.link), 'mso-l', '', full(x)) || full(x)) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') +
       row(book ? 'When' : 'Arrives', known(o.delivery)) + row('Name', o.under) + row('Ship to', known(o.shipTo)) + row('Pay with', o.payWith) + (until ? row('Cancel free until', until[1]) : row('Cancellation', known(o.cancel))) + row('Was', o.was) + row('Now', o.now) +
-      (more ? row('Price', one.price) : '') + (o.coupon && o.coupon.code ? row('Coupon ' + esc(o.coupon.code), o.coupon.off ? '−' + o.coupon.off : 'Used', ' is-coupon') : '') + (many || more || o.now ? row('Total', o.total, ' is-total') : book ? row('Price', isFree(o) ? 'Free' : o.total) : !btns ? row('Total', o.total, ' is-total') : '') +
+      (more ? row('Price', one.price) : '') + (o.coupon && o.coupon.code ? row('Coupon ' + esc(o.coupon.code), o.coupon.off ? '−' + o.coupon.off : 'Used', ' is-coupon') : '') + (many || more || o.now || total ? row('Total', o.total, ' is-total') : book ? row('Price', isFree(o) ? 'Free' : o.total) : !btns ? row('Total', o.total, ' is-total') : '') +
       (why ? '<p class="mso-why">' + esc(why) + '</p>' : '') + (rule ? '<p class="mso-why">' + esc(rule) + '</p>' : '') + said + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div></div>';
   }
   /** What its Pay button says: at a new price, going on is all that is asked. */

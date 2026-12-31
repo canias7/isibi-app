@@ -64,10 +64,10 @@ test("MSP1 results float as rows: picture, name, price, rating, where from, link
 });
 test("MSP2 a purchase's receipt, a hotel's row by the night, a payment account's approval with its page and an answer once", { skip }, async () => {
   for (const o of looks) {
-    const x = await open({ ...o, events: [{ type: "user", at, text: "Buy the Arc, and find a hotel" }, PAID, HOTELS, { type: "paid", id: "pd2", ok: false, kind: "book", what: "Table for 2 at Casa", site: "casa.example", note: "No tables left at 19:30" }, { type: "wallet", id: "wl1", name: "Link", account: "link", url: "https://app.link.com/activity/approve/x", site: "studio.example", total: "$38.50", reason: "Studio Clamp Light", purchase: "bbbbbbbbb" }] }), { p, g } = x; await p.waitForSelector(".msp-wallet");
+    const x = await open({ ...o, events: [{ type: "user", at, text: "Buy the Arc, and find a hotel" }, PAID, HOTELS, { type: "paid", id: "pd2", ok: false, kind: "book", what: "Table for 2 at Casa", site: "casa.example", note: "No tables left at 19:30" }, { type: "wallet", id: "wl1", name: "Link", account: "link", url: "https://app.link.com/activity/approve/x", site: "studio.example", total: "$38.50", reason: "Studio Clamp Light", purchase: "bbbbbbbbb" }] }), { p, g } = x; await p.waitForSelector(".mso");
     const t = await p.innerText("#gfGloopyApp"); assert.match(t, /Bought: Arc Desk Lamp, Brass … \$55\.00/); assert.match(t, /lamps\.example · Visa ending 4242 · Arrives Tue 30 Dec · Free returns for 30 days · Order 1234/); assert.match(t, /€120\.00 \/ night/); assert.match(t, /Not booked: Table for 2 at Casa/);
-    assert.equal(await p.getAttribute(".msp-wallet a", "href"), "https://app.link.com/activity/approve/x"); await x.fits(); await x.shot("receipt");
-    await p.click(".msp-wallet .msp-btns button >> nth=0"); await p.waitForFunction(() => /I approved it in Link/.test(document.querySelector("#gfGloopyApp").innerText)); assert.equal(g.posts.filter(([, path]) => path.endsWith("/message")).length, 1); assert.equal(await p.locator(".msp-wallet .msp-btns").count(), 0);
+    assert.equal(await p.getAttribute(".mso .cd-secret-btns a", "href"), "https://app.link.com/activity/approve/x"); await x.fits(); await x.shot("receipt");
+    await p.click(".mso .cd-secret-btns button >> nth=0"); await p.waitForFunction(() => /I approved it in Link/.test(document.querySelector("#gfGloopyApp").innerText)); assert.equal(g.posts.filter(([, path]) => path.endsWith("/message")).length, 1); assert.equal(await p.locator(".mso .cd-secret-btns").count(), 0);
     await x.end();
   }
 });

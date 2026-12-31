@@ -51,14 +51,14 @@ const SAY = {
   post: ["Post this review?", "Allow", "Don’t post"], login: ["Sign in to cityelectric.com?", "Allow", "Don’t sign in"], codes: ["Get the code from your email?", "Use the code", "I’ll type it"], password: ["Change your password?", "Allow", "I’ll type it"], close: ["Close this account?", "Allow", "Don’t close it"], signup: ["Make an account for you?", "Allow", "Don’t sign up"], account: ["Change this setting?", "Allow", "Don’t change it"], share: ["Share your details?", "Allow", "Don’t share"],
   keys: ["Paste your Sunny Shop key", "Save", "Not now"], upload: ["Upload this file?", "Allow", "Don’t send it"], download: ["Download this file?", "Allow", "Don’t download it"], hand: ["Do this step for me?", "Open the browser", "Not now"], write: ["Write this file?", "Allow", "Don’t write it"], edit: ["Edit this file?", "Allow", "Don’t edit it"],
 };
-// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words. A new file is "Create …?", as in Coder: 2026-12-31.)
-const HAND = ["login", "codes", "password", "keys", "hand"], ask = G + ".gf-askc", NAME = { write: /^Create .+\?$/, edit: /^Edit .+\?$/ };
+// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words. A new file is "Create …?", as in Coder, and a key's card is this one too, with its own two buttons: 2026-12-31.)
+const HAND = ["login", "codes", "password", "hand"], ask = G + ".gf-askc", NAME = { write: /^Create .+\?$/, edit: /^Edit .+\?$/ };
 each("PP4 each card: one, with its question first, both answers inside the screen, in a colour that can be read", async (x, p) => {
   assert.deepEqual(Object.keys(SAY).sort(), Object.keys(CARDS).sort());
   for (const [k, [title, yes, no]] of Object.entries(SAY)) {
     await waits(x, k); if (!HAND.includes(k)) {
       const d = p.locator(ask); await p.waitForFunction((t) => { const q = document.querySelector("#gfGloopyApp .gf-askc-q"); return !!q && new RegExp(t).test(q.textContent); }, NAME[k] ? NAME[k].source : "^" + title.replace(/[?.]/g, "\\$&") + "$");
-      assert.deepEqual([await d.count(), await p.locator(G + ".gls-ask").count()], [1, 0], k); assert.deepEqual(await d.locator("[data-approve], [data-ask-add]").allInnerTexts(), ["Decline", "Allow", "Add a note instead"], k);
+      assert.deepEqual([await d.count(), await p.locator(G + ".gls-ask").count()], [1, 0], k); assert.deepEqual(await d.locator("button:not([hidden])").allInnerTexts(), k === "keys" ? [no, yes] : ["Decline", "Allow", "Add a note instead"], k);
       const b = await d.boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k); continue;
     }
     const c = p.locator(G + ".gls-ask"); await p.waitForFunction((t) => [...document.querySelectorAll("#gfGloopyApp .gls-ask b")].some((b) => b.textContent === t), title);

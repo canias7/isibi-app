@@ -382,29 +382,32 @@ function cardOf(GLOOPY, S) {
   return new Function("GLOOPY", "S", "esc", "ICON", "me", "meH", "meSay", ui.slice(from, to) + "\nreturn { keyCardHTML, keySentAs, KEY_ID };")(GLOOPY, S, esc, { lock: "<svg></svg>" }, () => "Mate", () => "Mate", String);
 }
 
-test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Mate's until the owner's next message", () => {
+test("RS12 the card: one box for the key, and under Details the rest of Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Mate's until the owner's next message", () => {
   const ev = { type: "secret", pid: "p1abc123", host: "api.stripe.com", reason: "The balance check got 401.", name: "Stripe test key", header: "Authorization", prefix: "Bearer", kind: "bearer" };
   const S = { running: true, events: [{ type: "user", text: "go" }, ev] };
   const C = cardOf(false, S);
   assert.equal(C.KEY_ID, "cdKey");
   let h = C.keyCardHTML(ev, 1);
-  assert.match(h, /^<div class="cd-secret cd-secret-key is-live" data-secret-pid="p1abc123">/);
-  assert.match(h, /<b class="cd-secret-t">Coder needs a secret for api\.stripe\.com<\/b>/);
-  assert.match(h, /<p class="cd-secret-why">The balance check got 401\.<\/p>/);
-  assert.match(h, /<p class="cd-secret-how">Sent as <code>Authorization: Bearer &lt;your key&gt;<\/code><\/p>/);
-  assert.match(h, /This secret is saved on the environment of this chat: every chat that uses it can reach api\.stripe\.com with it\./);
-  assert.match(h, /<label class="cd-secret-l" for="cdKeyName">Name \(optional\)<\/label><input id="cdKeyName" class="cd-secret-in" type="text" value="Stripe test key" maxlength="60"/);
-  assert.match(h, /<select id="cdKeyType" class="cd-secret-in"><option value="token" selected>Token<\/option><option value="basic">Username and password<\/option><\/select>/);
-  assert.match(h, /<input id="cdKeyHeader" class="cd-secret-in" type="text" value="Authorization" maxlength="40"/);
-  assert.match(h, /<select id="cdKeyPrefix" class="cd-secret-in"><option value="">\(none\)<\/option><option value="Bearer" selected>Bearer<\/option><option value="Token">Token<\/option>[\s\S]*<option value="GenieKey">GenieKey<\/option><\/select>/);
-  assert.match(h, /<label class="cd-secret-l" for="cdKeyIn">Token<\/label><input id="cdKeyIn" class="cd-secret-in" type="password" autocomplete="off" spellcheck="false">/, "Claude Code's field: Token");
-  assert.match(h, /<div class="cd-secret-basic" hidden>/);
-  assert.match(h, /<button type="button" class="cd-secret-no" data-secret-no="api\.stripe\.com" data-secret-pid="p1abc123">Decline<\/button><button type="button" class="cd-secret-save" data-secret-save="api\.stripe\.com" data-secret-pid="p1abc123" disabled>Save<\/button>/);
+  // (The gray ask card, 2026-12-31: one box for the key; the form's other fields under Details, closed while they are filled in.)
+  assert.match(h, /^<div class="gf-askc cd-secret-key is-live" data-secret-pid="p1abc123" data-who="Coder"/);
+  assert.match(h, /<b class="gf-askc-q">Paste your Stripe test key<\/b>/);
+  assert.match(h, /<p class="gf-askc-l">The balance check got 401\.<\/p>/);
+  assert.match(h, /<details class="cd-key-more"><summary class="gf-askc-all">Details<\/summary>/);
+  assert.match(cardOf(false, S).keyCardHTML({ ...ev, name: "" }, 1), /<b class="gf-askc-q">Paste your api\.stripe\.com key<\/b>[\s\S]*<details class="cd-key-more" open>/, "no name came with it: Details is open");
+  assert.match(h, /Sent as <code>Authorization: Bearer &lt;your key&gt;<\/code><\/p><\/div><\/details>/);
+  assert.match(h, /It’s kept in this chat’s environment, for every chat that uses it, and only sent to api\.stripe\.com\. Coder never sees it\./);
+  assert.match(h, /<label class="cd-el-l" for="cdKeyName">Name \(optional\)<\/label><input id="cdKeyName" class="cd-el-in" type="text" value="Stripe test key" maxlength="60"/);
+  assert.match(h, /<select id="cdKeyType" class="cd-el-in"><option value="token" selected>Token<\/option><option value="basic">Username and password<\/option><\/select>/);
+  assert.match(h, /<input id="cdKeyHeader" class="cd-el-in" type="text" value="Authorization" maxlength="40"/);
+  assert.match(h, /<select id="cdKeyPrefix" class="cd-el-in"><option value="">\(none\)<\/option><option value="Bearer" selected>Bearer<\/option><option value="Token">Token<\/option>[\s\S]*<option value="GenieKey">GenieKey<\/option><\/select>/);
+  assert.match(h, /<input id="cdKeyIn" class="cd-el-in" type="password" placeholder="Paste the key here" aria-label="Paste the key here" autocomplete="off" autocapitalize="off" spellcheck="false">/);
+  assert.match(h, /<div class="cd-key-f cd-secret-basic" hidden>/);
+  assert.match(h, /<button type="button" class="gf-askc-no" data-secret-no="api\.stripe\.com" data-secret-pid="p1abc123">Not now<\/button><button type="button" class="gf-askc-yes" data-secret-save="api\.stripe\.com" data-secret-pid="p1abc123" disabled>Save<\/button>/);
   assert.doesNotMatch(h, /value="sk_/, "never a key in the markup");
   // Answered: drawn as it was asked, with no fields and no mark for the redraw to keep.
   S.events.push({ type: "permanswer", pid: "p1abc123", choice: "saved" });
   h = C.keyCardHTML(ev, 1);
-  assert.match(h, /^<div class="cd-secret cd-secret-key">/);
+  assert.match(h, /^<div class="gf-askc cd-secret-key" data-who="Coder"/);
   assert.doesNotMatch(h, /<input|data-secret-pid|<button/);
   // Not running: an older card with a pid is never live again.
   const S2 = { running: false, events: [ev] };
@@ -414,19 +417,19 @@ test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or
   h = cardOf(false, { running: true, events: [basic] }).keyCardHTML(basic, 0);
   assert.match(h, /Sent as <code>Authorization: Basic &lt;your username and password&gt;<\/code>/);
   assert.match(h, /<option value="basic" selected>Username and password<\/option>/);
-  assert.match(h, /<div class="cd-secret-tok" hidden>/);
-  assert.match(h, /<label class="cd-secret-l" for="cdKeyUser">Username<\/label>[\s\S]*<label class="cd-secret-l" for="cdKeyPass">Password<\/label><input id="cdKeyPass" class="cd-secret-in" type="password"/);
+  assert.match(h, /<div class="cd-key-f cd-secret-tok" hidden>[\s\S]*<div class="cd-key-two cd-secret-tok" hidden>/);
+  assert.match(h, /<b class="gf-askc-q">Your login for Stripe test key<\/b>[\s\S]*<input id="cdKeyUser" class="cd-el-in" type="text" placeholder="Username"[^>]*><input id="cdKeyPass" class="cd-el-in" type="password" placeholder="Password"/);
   const xi = { ...ev, pid: "p3abc123", header: "xi-api-key", prefix: "" };
-  assert.match(cardOf(false, { running: true, events: [xi] }).keyCardHTML(xi, 0), /Sent as <code>xi-api-key: &lt;your key&gt;<\/code>[\s\S]*<option value="" selected>\(none\)<\/option>/);
+  assert.match(cardOf(false, { running: true, events: [xi] }).keyCardHTML(xi, 0), /<option value="" selected>\(none\)<\/option>[\s\S]*Sent as <code>xi-api-key: &lt;your key&gt;<\/code>/);
   // Gloopy's: no pid, its own ids, live until the owner's next message.
   const g = { type: "secret", host: "api.weather.example", reason: "Today's weather.", name: "Weather", header: "Authorization", prefix: "Bearer", kind: "bearer" };
   const G = cardOf(true, { running: false, events: [g] });
   h = G.keyCardHTML(g, 0);
   assert.equal(G.KEY_ID, "glKey");
-  assert.match(h, /^<div class="cd-secret cd-secret-key is-live">/);
-  assert.match(h, /Mate needs a key for api\.weather\.example/);
+  assert.match(h, /^<div class="gf-askc cd-secret-key is-live" data-who="Mate"/);
+  assert.match(h, /<b class="gf-askc-q">Paste your Weather key<\/b>[\s\S]*It’s kept in your Vault\. I never see it\./);
   assert.match(h, /id="glKeyIn"/);
-  assert.match(h, /data-secret-no="api\.weather\.example">Decline<\/button>/);
+  assert.match(h, /data-secret-no="api\.weather\.example">Not now<\/button>/);
   assert.doesNotMatch(cardOf(true, { running: false, events: [g, { type: "user", text: "x" }] }).keyCardHTML(g, 0), /<input/);
   // What it says it sends follows the fields.
   assert.equal(C.keySentAs(false, "X-Api-Key", "Bot"), "X-Api-Key: Bot <your key>");
@@ -434,7 +437,6 @@ test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or
 });
 
 test("RS13 the card's buttons and the page's redraws: Save keeps the key, then tells the waiting step \"saved\" (again alone if that failed); Decline tells it no; Mate's say so in a message; the live card keeps its fields through a redraw", () => {
-  const css = readFileSync(HERE("public/coder.css"), "utf8");
   // Save: the key first (the card's own fields, never another view's), then the answer with its host.
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\); return x \? String\(x\.value \|\| ''\) : ''; \};/);
   assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(id\) \+ '\/secret', \{ method: 'POST', body: JSON\.stringify\(f\.basic \? \{ host, name: f\.name, basic: true, username: f\.username, password: f\.password \} : \{ host, name: f\.name, header: f\.header, prefix: f\.prefix, value: f\.value \}\) \}\);\n        for \(const k of \['In', 'Pass'\]\) \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\); if \(x\) x\.value = ''; \}/, "what was typed leaves the card as it is sent");
@@ -450,8 +452,6 @@ test("RS13 the card's buttons and the page's redraws: Save keeps the key, then t
   assert.match(ui, /const keyKept = root\.querySelector\('\.cd-secret-key\[data-secret-pid\]'\);/);
   assert.match(ui, /if \(keyNew\) \{\n      keyNew\.replaceWith\(keyKept\);/);
   assert.ok(ui.indexOf("keyNew.replaceWith(keyKept)") > ui.indexOf("    wire(root);\n    const keyPid"), "after the new markup is wired, so the kept card keeps its own handlers only");
-  assert.match(css, /\.cd-secret-field\{margin:0 0 10px\}/);
-  assert.match(css, /\.cd-secret-row\{display:flex;gap:8px\}/);
   // The machine and the Worker take "saved".
   assert.match(readFileSync(HERE("container/server.mjs"), "utf8"), /\["yes", "always", "claudeDir", "allowFolder", "auto", "acceptEdits", "no", "clean", "saved", "answers", "skip", "approved", "refused"\]\.includes\(choice\)/);
 });

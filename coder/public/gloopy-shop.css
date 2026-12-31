@@ -42,10 +42,7 @@ a.msp-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .msp-paid.is-no .msp-ic { color: var(--gl-dm); }
 .msp-paid .msp-ic svg { width: 18px; height: 18px; display: block; }
 .msp-paid b { font-weight: 650; overflow-wrap: anywhere; }
-.msp-wallet { max-width: 520px; }
-.msp-wallet > p { margin-top: 3px; color: var(--gl-dm); overflow-wrap: anywhere; }
 .msp-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
-.msp-btns a.gls-pill { text-decoration: none; }
 #gfGloopyApp.gls a.gls-pill.is-main { color: var(--gl-yout); }
 /* Vault: Purchases, and the payment accounts under Cards. */
 .msp-sub { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: var(--gl-dm); }
@@ -112,5 +109,8 @@ a.mso-at:hover { color: var(--gl-tx); } a.mso-at:hover > span { text-decoration-
 .mso .mso-why { padding: 5px 0 1px; font-size: 13px; line-height: 1.4; color: var(--gl-dm); overflow-wrap: anywhere; }
 #gfGloopyApp.gls .mso .cd-secret-btns { flex-direction: column; flex-wrap: nowrap; margin: 10px 0 0; }
 #gfGloopyApp.gls .cd-secret.mso .cd-secret-btns > button { width: 100%; min-height: 40px; overflow-wrap: anywhere; }
+/* (An order paid with an account of the person's own, Link: its page opens from the black one, and the third choice is plain text. 2026-12-31) */
+#gfGloopyApp.gls .mso .cd-secret-btns > a { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 20px; font-size: 15.5px; font-weight: 500; text-align: center; text-decoration: none; }
+#gfGloopyApp.gls .cd-secret.mso .cd-secret-btns > .msp-lnk { min-height: 0; margin: -3px 0 -6px; padding: 6px 10px; border: 0; background: none; font-size: 14px; font-weight: 400; text-decoration: none; color: var(--gl-dm); } #gfGloopyApp.gls .cd-secret.mso .cd-secret-btns > .msp-lnk:hover { color: var(--gl-tx); }
 .mso a:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 6px; } .mso a.mso-pic:focus-visible { outline-offset: -3px; border-radius: 22px 22px 0 0; }
 #gfGloopyApp.gls .mso .cd-filled { margin: 6px 0 0; padding: 0; background: none; color: var(--gl-tx); font-size: 14px; font-weight: 600; }

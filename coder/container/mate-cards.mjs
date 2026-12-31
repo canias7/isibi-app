@@ -19,12 +19,14 @@ const fileWords = (f) => one(f.name, 120) + (sizeWords(f.size) ? ", " + sizeWord
 /** `has`: the person's details in the file; `form`: those the form beside it holds. */
 export const uploadCard = ({ site, file, button = "", has = [], form = [] }) => card("upload", { title: "Upload this file?", at: "To " + (site || "this site"), lines: [fileWords(file), has.length ? "It has your " + and(has) + " in it." : "", form.length ? "The form also gives them your " + and(form) + "." : "", button ? "Then I press “" + one(button, 60) + "”." : ""], no: "Don’t send it" });
 export const downloadCard = ({ site, file }) => card("download", { title: "Download this file?", at: site ? "From " + site : "", lines: [fileWords(file)], no: "Don’t download it" });
+const ownWho = (who) => (who && who !== "Mate" ? one(who, 60) : "your Mate");
 /**
  * `isNew`: true only when the file is surely not there yet. `change` (2026-12-31): the file's own lines, as a Coder chat's card has them
  * (coder-agent.mjs changeLines), so both show the same card; with it, `fresh` (a new file) and `own` (whose folder it goes in).
  */
-export const writeCard = ({ path, isNew = null, folder = false, who = "", change = null }) => { const w = who && who !== "Mate" ? one(who, 60) : "your Mate"; return card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in " + w + "’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it", ...(change ? { change, fresh: isNew === true, own: folder ? w : "" } : {}) }); };
-export const editCard = ({ path, from, to, all = false }) => card("edit", { title: "Edit this file?", at: cut(path), lines: [editWords(from, to, all)], no: "Don’t edit it" });
+export const writeCard = ({ path, isNew = null, folder = false, who = "", change = null }) => { const w = ownWho(who); return card("write", { title: "Write this file?", at: cut(path), lines: [isNew === true && folder ? "A new file in " + w + "’s folder." : isNew === false ? "It replaces the file that is there now." : ""], no: "Don’t write it", ...(change ? { change, fresh: isNew === true, own: folder ? w : "" } : {}) }); };
+/** (`change` and `own` as writeCard's: what goes in red and what comes in green, as Coder's card has it. `lines` is for a page from before it.) */
+export const editCard = ({ path, from, to, all = false, folder = false, who = "", change = null }) => card("edit", { title: "Edit this file?", at: cut(path), lines: [editWords(from, to, all)], no: "Don’t edit it", ...(change ? { change, own: folder ? ownWho(who) : "" } : {}) });
 const cut = (p) => { const s = one(p, 400); return s.length > 90 ? "…" + s.slice(-89) : s; };
 
 /**
@@ -32,7 +34,7 @@ const cut = (p) => { const s = one(p, 400); return s.length > 90 ? "…" + s.sli
  * command runs. The command itself is `command`: behind "Show the command" on the page.
  */
 export function commandCard({ files = [], total = files.length, others = [], command = "", who = "" }) {
-  const f = files[0], edit = files.length > 0 && files.every((x) => x.edit), w = who && who !== "Mate" ? one(who, 60) : "your Mate", sites = [...new Set(files.map((x) => x.from).filter(Boolean))];
+  const f = files[0], edit = files.length > 0 && files.every((x) => x.edit), w = ownWho(who), sites = [...new Set(files.map((x) => x.from).filter(Boolean))];
   const lines = !f ? ["I can’t say here which file: it is worked out as the command runs."] : [
     ...(files.length > 1 ? files.map((x) => cut(x.path)) : []), total > files.length ? "And " + (total - files.length) + " more." : "",
     sites.length ? (files.length > 1 ? "From " : "It comes from ") + sites.join(" and ") + "." : files.length === 1 && f.copy ? "Made from " + cut(f.copy) + "." : "",

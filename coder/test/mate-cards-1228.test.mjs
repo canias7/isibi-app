@@ -44,6 +44,15 @@ test("CA1b a file it writes: the card has the file's own lines and how many, as 
   const there = C.writeCard({ path: "a.txt", isNew: false, folder: true, who: "Travel", change: { kind: "create", lines: ["+a"] } }); assert.deepEqual([there.fresh, there.own, there.lines], [undefined, "Travel", ["It replaces the file that is there now."]]);
 });
 
+test("CA1c a file it edits (2026-12-31): the card has what goes and what comes, line by line, as Coder's has; the old words stay for a page from before; a key is hidden; every place at once is said", async () => {
+  const KEY = "sk_" + "live_" + "a1B2c3D4e5F6g7H8i9J0k1L2", edit = async (a) => (await turn([say("", [call("edit", { path: "Miami packing list.md", ...a })])], { files: { "Miami packing list.md": 40 } })).card;
+  let c = await edit({ old_string: "Hat\r\nTowel", new_string: "Hat\r\nTowel\r\nSunscreen" });
+  assert.deepEqual([c.kind, c.title, c.at, c.own, c.lines, c.change], ["edit", "Edit this file?", "Miami packing list.md", "your Mate", ["Adds “Sunscreen”."], { kind: "update", add: 1, del: 0, lines: ["-Hat", "-Towel", "+Hat", "+Towel", "+Sunscreen"] }]);
+  assert.deepEqual((await edit({ old_string: "€12", new_string: "€14", replace_all: true })).change, { kind: "update", add: 1, del: 1, lines: ["-€12", "+€14"], all: true });
+  c = await edit({ old_string: "KEY=", new_string: "KEY=" + KEY }); assert.doesNotMatch(JSON.stringify(c), new RegExp(KEY)); assert.equal(c.change.lines.length, 2);
+  c = await edit({ path: "/data/list.md", old_string: "a", new_string: "b" }); assert.deepEqual([c.at, c.own], ["/data/list.md", undefined]);
+});
+
 test("CA2 only what is known: no stars, terms, email, size, account or \"new\" that the page and the folder did not say; a card with nothing to say is the plain one", () => {
   const at = (kind, o = {}) => C.siteCard(kind, { site: "a.example", ...o }), form = (element, ...fields) => ({ about: { element, fields } });
   assert.deepEqual(at("signup", form({ name: "Join" })), { kind: "signup", title: "Sign up for this?", at: "a.example", yes: "Allow", no: "Don’t sign up" });

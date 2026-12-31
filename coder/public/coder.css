@@ -399,9 +399,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-secret-eye[aria-pressed="true"]{color:#1e1e1e}
 .cd-sign-saved small{display:block;font-size:12px;font-weight:400;opacity:.75;margin-top:2px}
 .cd-secret-err{color:#b3261e;font-size:13px;text-align:left;margin:8px 4px 0}
-/* THE KEY CARD'S FIELDS, AS THE REFERENCE APP'S request_credential FORM (2026-11-14): one under the other; the header and the word before the key side by side. */
-.cd-secret-field{margin:0 0 10px}
-.cd-secret-row{display:flex;gap:8px}.cd-secret-row>.cd-secret-field{flex:1;min-width:0}.cd-secret-row>.cd-secret-field:first-child{flex:1.6}
 .cd-secret-btns{display:flex;gap:10px;margin-top:16px}
 /* The live screen in a hand-off card (2026-11-12, Grok Bot's card shows its screen). */
 .cd-ho-screen{margin:14px 0 4px;border:1px solid #ececec;border-radius:12px;overflow:hidden;background:#0f0f0f;aspect-ratio:16/10;display:flex;align-items:center;justify-content:center}
@@ -515,13 +512,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-pageview-save { margin-left: auto; border: 1px solid #d5d5d5; background: #fff; color: #181818; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-pageview-save + .cd-pageview-x { margin-left: 8px; }
 .cd-pageview-frame { flex: 1; width: 100%; border: 0; background: #fff; }
-/* A connector's sign-in ended and a schedule or an alert needs it (2026-12-29, signin-again.js), in Coder's chat; in a Mate's, gloopys.css. */
-#gfApp .cd-sia { width: fit-content; min-width: min(300px, 100%); max-width: min(440px, 100%); box-sizing: border-box; padding: 14px 16px 16px; text-align: left; }
-#gfApp .cd-sia > small { display: block; font-size: 13px; color: #6a6a6a; }
-#gfApp .cd-sia .cd-secret-t { margin: 1px 0 0; font-weight: 600; }
-#gfApp .cd-sia > p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #1e1e1e; overflow-wrap: anywhere; }
-#gfApp .cd-sia > .cd-sia-note { color: #6a6a6a; } #gfApp .cd-sia > .cd-sia-err { color: #b3261e; }
-#gfApp .cd-sia .cd-secret-btns { gap: 8px; margin-top: 14px; } #gfApp .cd-sia .cd-secret-btns button { flex: none; padding: 8px 18px; font-size: 14px; } #gfApp .cd-sia .cd-card-yes { order: -1; }
 /* Three answers on a phone (Gloopy's approval card): a little more room for each word. */
 @media (max-width: 640px) { .cd-approve .cd-secret-btns { gap: 8px; } .cd-approve .cd-secret-btns button { font-size: 14px; padding: 11px 4px; } }
 
