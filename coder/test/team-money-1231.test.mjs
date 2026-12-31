@@ -181,5 +181,5 @@ run("the bill's list says what was given back, and which card pays now", async (
   assert.deepEqual((await bills()).card, { brand: "visa", last4: "4242" });
   w.stripe.card = null; assert.equal((await bills()).card, null);
   cus.invoice_settings = { default_payment_method: { type: "card", card: { brand: "mastercard", last4: "4444" } } }; assert.deepEqual((await bills()).card, { brand: "mastercard", last4: "4444" });
-  cus.invoice_settings.default_payment_method = { type: "cashapp", cashapp: {} }; assert.deepEqual((await bills()).card, { brand: "cashapp", last4: "" });
+  cus.invoice_settings.default_payment_method = { type: "cashapp", cashapp: {} }; assert.deepEqual((await bills()).card, { brand: "cashapp", last4: "", other: true });
 });

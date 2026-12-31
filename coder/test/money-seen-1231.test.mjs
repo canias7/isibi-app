@@ -23,7 +23,7 @@ const sub = (more) => ({ id: "sub_1", status: "active", plan: "pro", every: "mon
 const own = (s, use) => { const a = L.fresh(); a.customer = "cus_1"; L.apply(a, { seq: 1, customer: "cus_1", sub: sub(s) }, T); if (use) { L.open(a, { id: "a", est: 1 }, T); L.close(a, { id: "a", ticks: Math.round(monthOf("pro") * use) }, T); } return a; };
 test("used up: a month starts again only where it does", () => {
   const stop = (a) => { const v = L.view(a, T); assert.equal(v.month.used, 100); return v.stopped; };
-  let w = stop(own({}, 1)); assert.equal(w.resetsAt, T + 11 * DAY); assert.match(stopWords(w), /^You've used all of this month's plan\. It starts again on /);
+  let w = stop(own({}, 1)); assert.equal(w.resetsAt, T + 11 * DAY); assert.match(stopWords(w), /^You've used all of this month's plan\.$/);
   // cancelled: its last month doesn't come back; a year's other months do
   w = stop(own({ status: "ending" }, 1)); assert.equal(w.resetsAt, 0); assert.equal(stopWords(w), "You've used all of this month's plan.");
   w = stop(own({ status: "ending", every: "year", end: T + 300 * DAY }, 1)); assert.ok(w.resetsAt > T && w.resetsAt < T + 32 * DAY);

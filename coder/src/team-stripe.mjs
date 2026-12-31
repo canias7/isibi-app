@@ -15,8 +15,8 @@ import { KINDS, SOLD, counts, covers, seatCents, teamCents } from "./team-config
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
 import { endsAt, formOf, reline } from "./pay-form.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, dropBills, mailMark, onePage, openPage, payWay, priceRight, shut, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
-import { cardOf, face, givenBack, payOwed, paysOf } from "./plan-billing.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, billOf, dropBills, mailMark, onePage, openPage, payWay, priceRight, shut, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
+import { bankAsks, cardOf, face, givenBack, payOwed, paysOf } from "./plan-billing.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
@@ -231,7 +231,8 @@ export async function teamBills(env, id, { fetchFn = fetch } = {}) {
   const card = face((s && s.default_payment_method) || (c && c.invoice_settings && c.invoice_settings.default_payment_method)), back = (list) => { const g = givenBack(list); return g ? { back: g } : {}; }, safe = (u) => { try { return stripePage(u); } catch { return ""; } };
   const bills = (inv.data || []).filter((i) => i.status !== "draft" && i.status !== "void").map((i) => ({ at: ms(i.created), cents: Number(i.total) || 0, paid: i.status === "paid", ...back(paysOf(i, charges.data || [])), ...(i.status === "open" ? { open: true } : {}), url: safe(i.hosted_invoice_url) }));
   const packs = (sessions.data || []).filter((x) => x.mode === "payment" && x.payment_status === "paid" && x.metadata && x.metadata.kind === "teampack").map((x) => { const paid = (x.payment_intent && x.payment_intent.latest_charge) || {}; return { at: ms(paid.created || x.created), cents: Number(x.amount_total) || 0, paid: true, pack: true, ...back([paid]), url: safe(paid.receipt_url) }; });
-  return { card: card ? { brand: card.brand, last4: card.last4 } : null, bills: [...bills, ...packs].sort((x, y) => y.at - x.at).slice(0, 24) };
+  const { url: asks } = sub && sub.status === "past_due" ? await bankAsks(env, (inv.data || []).find((i) => i.status === "open" && billOf(i) === sub.id), o).catch(() => ({})) : {};
+  return { ...(asks ? { asks } : {}), card: card ? { brand: card.brand, last4: card.last4, ...(card.other ? { other: true } : {}) } : null, bills: [...bills, ...packs].sort((x, y) => y.at - x.at).slice(0, 24) };
 }
 /** Not renewed (it runs to its paid end, then it is read only), or renewed after all. (Stripe is asked how the plan stands first: news of a payment that failed may be on its way.) */
 export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {

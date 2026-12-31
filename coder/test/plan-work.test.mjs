@@ -54,7 +54,7 @@ test("Coder's scheduled task at the limit: waits, its history says so once, runs
 });
 test("the limit's words reach the chat as they are", async () => {
   const body = await stopAnswer({ which: "month", resetsAt: Date.UTC(2027, 0, 4) }).text(), e = Object.assign(new Error("AI call failed: 402 " + body.slice(0, 160)), { status: 402 });
-  assert.match(apiErrorText(e), /^You've used all of this month's plan\. It starts again on .+\.$/); assert.doesNotMatch(apiErrorText(e), /API Error|\{/);
+  assert.match(apiErrorText(e), /^You've used all of this month's plan\.$/); assert.doesNotMatch(apiErrorText(e), /API Error|\{/);
 });
 test("a voice pass: this account's, for two minutes, not to be changed", async () => {
   const env = planEnv("on", { CODER_TOKEN_KEY: "t".repeat(40), CODER_PUBLIC_URL: "https://test.gofarther.dev" }), now = Date.now(), v = await voicePass(env, "u1", "grok-voice-3.0", now);

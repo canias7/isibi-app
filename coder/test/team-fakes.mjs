@@ -100,6 +100,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     }
     if (path === "/charges") return Response.json(page(S.charges.filter((c) => c.customer === b.customer)));
     if (path === "/invoices") return Response.json(page(S.invoices.filter((c) => c.customer === b.customer && (!b.status || c.status === b.status)).reverse()));
+    if (path === "/invoice_payments") { const i = S.invoices.find((y) => y.id === b.invoice); return Response.json(page(i && i.status === "open" ? [{ object: "invoice_payment", status: "open", payment: { type: "payment_intent", payment_intent: { id: "pi_open", status: i.asks ? "requires_action" : "requires_payment_method" } } }] : [])); }
     if ((x = /^\/invoices\/(\w+)\/void$/.exec(path)) && m === "POST") { const i = S.invoices.find((y) => y.id === x[1]); if (!i || i.status !== "open") return no(400, "invoice_not_editable"); i.status = "void"; return Response.json(i); }
     if (path === "/disputes") return Response.json(page(S.disputes.filter((d) => d.charge === b.charge)));
     if (path === "/billing_portal/configurations") return Response.json(m === "POST" ? { id: "bpc_1" } : page([]));

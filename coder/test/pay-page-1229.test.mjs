@@ -25,7 +25,7 @@ const more = (p, k, n = 1) => p.evaluate(([q, i]) => { for (; i > 0; i--) docume
 for (const [where, dark] of [["web", false], ["small", false], ["web", true], ["small", true]]) {
   const tag = where + (dark ? "-dark" : "");
   run("the team's page: " + tag, { where, dark, at: "/team/new", height: 1000, stripe: { tax: true } }, async ({ p, S, sum, ready, see, pretend }) => {
-    await ready(); assert.equal((await p.innerText(".pay-pick")).replace(/\s+/g, " ").trim(), "Yearly Save 17% Monthly Standard seats $25 / month For everyday work Premium seats $125 / month 5x the usage of Standard. The first one is yours, as admin.");
+    await ready(); assert.equal((await p.innerText(".pay-pick")).replace(/\s+/g, " ").trim(), "Monthly Yearly Save 17% Standard seats $25 / month For everyday work Premium seats $125 / month 5x the usage of Standard. The first one is yours, as admin.");
     assert.equal(await sum(), "Go Farther Team Everything in Personal for each person Secure workspace with SAML SSO and MFA See who is working and on what Invite and remove people Shared plugins, skills and permissions 1 Standard seat $25.00 1 Premium seat $125.00 Tax From your address Due today $150.00");
     assert.equal(await p.innerText(".pay-card li b"), "Secure workspace with SAML SSO and MFA");
     for (const k of ["standard", "premium"]) assert.equal(await p.isDisabled('[data-less="' + k + '"]'), true, "never below the smallest team");
@@ -41,7 +41,7 @@ for (const [where, dark] of [["web", false], ["small", false], ["web", true], ["
     await see("Get Pro"); await p.click('[data-pl="get:pro"]'); await p.waitForURL("**/plans/pay?plan=pro&every=month"); await ready();
     assert.equal(await sum(), "Go Farther Pro Coder builds and fixes your apps Mates do tasks for you Usage for everyday work Pro, monthly $20.00 Tax $0.00 Due today $20.00", "with tax switched off, what Stripe says of it");
     assert.equal(await p.locator(".pay-seats").count(), 0); assert.match(await p.innerText(".pay-fine"), /^Renews every month/); await snap(p, "pay-pro-" + tag);
-    await p.click(".pay-way:first-child"); await see("Pro, yearly $200.00", ".pay-sum"); await ready(); assert.deepEqual(lines(S.sessions[0]), ["pro_year x1"]);
+    await p.click(".pay-way:last-child"); await see("Pro, yearly $200.00", ".pay-sum"); await ready(); assert.deepEqual(lines(S.sessions[0]), ["pro_year x1"]);
     await p.click("[data-pay]"); await see("Your Pro plan is on"); assert.equal(S.charges.length, 1); assert.equal(S.charges[0].amount, 20000);
   });
 }
@@ -78,16 +78,16 @@ run("two tabs: the older one says so, and can take over", { at: "/team/new" }, a
 });
 
 run("paid in another tab: this one goes to what was bought instead of selling it twice", { at: "/plans/pay?plan=pro&every=month" }, async ({ p, S, ready, see, ana, go }) => {
-  await ready(); S.pay(S.sessions[0].id); await p.click(".pay-way:first-child"); await p.waitForURL("**/plans"); await see("Your plan"); assert.equal(S.subs.length, 1);
+  await ready(); S.pay(S.sessions[0].id); await p.click(".pay-way:last-child"); await p.waitForURL("**/plans"); await see("Your plan"); assert.equal(S.subs.length, 1);
 });
 run("a team paid in another tab: this one opens it", { at: "/team/new" }, async ({ p, S, ready, see }) => { await ready(); S.pay(S.sessions[0].id); await more(p, "standard"); await see("Set up your team"); assert.equal(S.subs.length, 1); });
 
 run("open too long: said, and loaded again when asked", { at: "/plans/pay?plan=max&every=month" }, async ({ p, S, w, ready, see }) => {
-  await ready(); await see("Go Farther Max"); w.forward(32 * 60000); await p.click(".pay-way:first-child"); await see("can’t be used any more"); await p.click(".pay-note .pay-btn"); await ready(); await see("Max, yearly $1,000.00", ".pay-sum"); assert.equal(S.charges.length, 0);
+  await ready(); await see("Go Farther Max"); w.forward(32 * 60000); await p.click(".pay-way:last-child"); await see("can’t be used any more"); await p.click(".pay-note .pay-btn"); await ready(); await see("Max, yearly $1,000.00", ".pay-sum"); assert.equal(S.charges.length, 0);
 });
 
 run("a computer whose clock is hours ahead, or behind, pays like any other", { at: "/plans/pay?plan=pro&every=month", clock: 3 * 3600000 }, async ({ p, S, ready, see }) => {
-  await ready(); await p.waitForTimeout(600); await ready(); assert.equal(await p.locator(".pay-note:not([hidden])").count(), 0, "not said to be open too long"); await p.click(".pay-way:first-child"); await see("Pro, yearly $200.00", ".pay-sum"); await ready(); await p.click("[data-pay]"); await see("Your Pro plan is on"); assert.equal(S.charges.length, 1);
+  await ready(); await p.waitForTimeout(600); await ready(); assert.equal(await p.locator(".pay-note:not([hidden])").count(), 0, "not said to be open too long"); await p.click(".pay-way:last-child"); await see("Pro, yearly $200.00", ".pay-sum"); await ready(); await p.click("[data-pay]"); await see("Your Pro plan is on"); assert.equal(S.charges.length, 1);
 });
 run("the network goes right as somebody pays: said so, and trying again finds it paid, once", { at: "/plans/pay?plan=pro&every=month" }, async ({ p, S, ready, see }) => {
   await ready(); await p.evaluate(() => { window.stripeSeen.cut = true; }); await p.click("[data-pay]"); await see("Try again: nothing is paid twice."); assert.equal(S.charges.length, 1);

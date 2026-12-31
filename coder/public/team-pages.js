@@ -35,7 +35,7 @@
     if (v.status !== 200) { S.err = why(v); return draw(); }
     S.v = v.data; S.err = ''; S.at = Date.now(); T.asked = S.v.me.ask || null;
     // (Back with another card after a payment that was declined: what came of asking for it again.)
-    if (S.v.owed) { S.x = { paid: 'Paid. The payment that was declined went through with this card.', no: 'This card was declined too. Try another card.', ask: 'Your bank wants to check that it’s you before it pays.' }[S.v.owed] || ''; S.check = S.v.owed === 'ask' && S.v.owedUrl ? S.v.owedUrl : ''; }
+    if (S.v.owed) { S.x = ''; S.how = S.v.owed; S.check = S.v.owed === 'ask' && S.v.owedUrl ? S.v.owedUrl : ''; }
     if (!may(k)) { const n = nav()[0]; if (n) return show(n[0]); }
     const more = [];
     if (boss() && ['team', 'team-people', 'team-usage'].includes(k)) more.push(api('/usage').then((r) => { if (r.status === 200) S.u = r.data; }));
@@ -49,6 +49,8 @@
   setInterval(() => { if (on() && document.visibilityState === 'visible' && Date.now() - S.at > (S.reading ? 5000 : 30000) && !document.querySelector('.tm-over') && !(document.activeElement && document.activeElement.matches('.tm-page select,.tm-page input'))) { S.at = Date.now(); load(); } }, 2500);
   const on = () => !!(S.page && S.page.isConnected);
   // (The desktop app: Stripe's page for the card was in the computer's browser.)
+  // (Paid on Stripe's page in another tab: asked again when this one is looked at.)
+  document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('.tm-page a[data-pay]')) S.away = true; });
   window.addEventListener('focus', () => { if (S.away && on() && S.key === 'team-billing') { S.away = false; S.card = true; load(); } });
   /** Back from paying, or paid in the computer's browser: looked for until it is there. */
   function paid() {
@@ -103,20 +105,20 @@
         '<p class="tm-part">Skills</p>' + (s.skills.map((k) => row(two(k.name, (k.description || '') + (k.by ? ' · Added by ' + k.by : '')), sw('skill:' + k.name, k.on, k.name) + btn('editskill:' + k.name, 'Edit', { link: 1 }) + btn('drop:skill:' + k.name, 'Remove', { link: 1 }))).join('') || '<p class="tm-dim">None yet. A skill tells Coder and Mate how your team does something.</p>');
     },
     'team-billing'() {
-      const v = S.v, B = v.bill, b = S.b || { bills: [] }, e = B && B.every, st = v.state; if (!B) return head('Billing', '') + say('Only your team’s admin sees this.');
+      const v = S.v, B = v.bill, b = S.b || { bills: [] }, e = B && B.every, st = v.state, other = !!(b.card && b.card.other), way = other ? 'payment method' : 'card', check = S.check || b.asks || '', note = S.x || window.gfBilling.how(S.how || (b.asks ? 'ask' : ''), other); if (!B) return head('Billing', '') + say('Only your team’s admin sees this.');
       if (st === 'free') return head('Billing', 'This team is free.') + say('There is nothing to pay.');
       if (!v.sold && !b.bills.length) return head('Billing', 'Team, paid ' + e + 'ly.') + say(b.err || 'Payments are switched off just now.');
       const money = (x, n) => T.usd(x.cents * n * (e === 'year' ? v.prices.yearPays : 1)), std = seatOf('standard'), extra = v.people.length === 1 && std.cents ? row(two('1 ' + std.name + ' seat', 'For the first person who joins'), money(std, 1)) : ''; // (A team is at least two seats.)
       const lines = seats().slice().reverse().map((x) => { const p = v.people.filter((q) => (q.next ? q.next.kind : q.kind) === x.id && q.role !== 'owner'), n = p.length; return n ? row(two(n + ' ' + x.name + (n === 1 ? ' seat' : ' seats'), p.map((q) => q.name).join(', ')), money(x, n)) : ''; }).join('');
-      const own = v.people.find((p) => p.role === 'owner'), warn = { past_due: 'Your last payment didn’t go through. The team works until ' + day(B.graceUntil) + '; then it turns read only until it’s paid. Change the card before then.', unpaid: 'The team is read only, because the last payment didn’t go through. Change the card, and it opens again as soon as it’s paid.', stopped: 'The team is paused while a payment is being looked into with your bank.' + (B.stops ? ' The plan is cancelled and won’t renew.' : ''), ending: 'Cancelled. Everybody can work until ' + day(B.end) + '. After that the team is read only, and everybody can save a copy of their chats.', ended: 'The team’s plan has ended. It is read only, and everybody can save a copy of their chats.' }[st], spare = B.cents > B.nextCents;
-      return head('Billing', 'Team, paid ' + e + 'ly.') + (S.x ? '<p class="tm-note" role="status">' + esc(S.x) + (S.check ? ' <a class="tm-link" href="' + esc(S.check) + '" target="_blank" rel="noopener">Check and pay</a>' : '') + '</p>' : '') + (warn ? '<p class="tm-warn" role="status">' + esc(warn) + '</p>' : '') +
+      const own = v.people.find((p) => p.role === 'owner'), warn = { past_due: 'Your last payment didn’t go through. The team works until ' + day(B.graceUntil) + '; then it turns read only until it’s paid. Change the ' + way + ' before then.', unpaid: 'The team is read only, because the last payment didn’t go through. Change the ' + way + ', and it opens again as soon as it’s paid.', stopped: 'The team is paused while a payment is being looked into with your bank.' + (B.stops ? ' The plan is cancelled and won’t renew.' : ''), ending: 'Cancelled. Everybody can work until ' + day(B.end) + '. After that the team is read only, and everybody can save a copy of their chats.', ended: 'The team’s plan has ended. It is read only, and everybody can save a copy of their chats.' }[st], spare = B.cents > B.nextCents;
+      return head('Billing', 'Team, paid ' + e + 'ly.') + (note ? '<p class="tm-note" role="status">' + esc(note) + (check ? ' <a class="tm-link" href="' + esc(check) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : '') + '</p>' : '') + (warn ? '<p class="tm-warn" role="status">' + esc(warn) + '</p>' : '') +
         (st === 'ended' ? '<div class="tm-btns">' + btn('restart', 'Start the plan again', { main: 1 }) + '</div>' : st === 'ending' ? '<div class="tm-btns">' + btn('resume', 'Keep the plan', { main: 1 }) + '</div>' : st === 'stopped' && B.stops ? '' : '<div class="tm-nums"><div><b>' + esc(B.nextPrice) + '</b><small>next bill, ' + esc(day(B.end)) + ', plus tax</small></div></div>') +
         row(two('Your seat', seatOf(own.next ? own.next.kind : own.kind).name), esc(seatOf(own.next ? own.next.kind : own.kind).price[e])) + lines + extra +
         (spare && st !== 'ended' ? '<p class="tm-dim">Seats for ' + esc(B.price) + ' ' + per(e) + ' are paid until ' + esc(day(B.end)) + '. A free one is used first when somebody joins.</p>' : '') +
         (e === 'month' && st === 'active' ? row(two('Pay yearly', 'Save ' + v.prices.save + '%, ' + B.yearly + ' a year'), btn('yearly', 'Switch')) : '') +
-        (B.customer ? row(two('Card', b.card ? (b.card.last4 ? 'Ends in ' + b.card.last4 : window.gfBilling.way(b.card)) : b.err || 'Kept by our payment service'), btn('portal', 'Change')) : '') +
-        b.bills.map((x) => row(two(day(x.at), x.price + ', ' + (x.paid === false ? 'not paid' : x.back ? x.back.toLowerCase() : 'paid') + (x.pack ? ' · Extra usage' : '')), x.url ? '<a class="tm-link" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + (x.open ? 'Pay' : x.paid === false ? 'View' : 'Receipt') + '</a>' : '')).join('') +
-        (st === 'active' || st === 'past_due' || st === 'unpaid' || (st === 'stopped' && !B.stops) ? row(two('Cancel the plan', st === 'active' ? 'Everybody can work until ' + day(B.end) + '. No money back for days that are left.' : st === 'stopped' ? 'It won’t renew, and you won’t be charged for it again.' : 'It ends now, and the card isn’t tried again.'), btn('cancel', 'Cancel plan', { link: 1, bad: 1 })) : '');
+        (B.customer ? row(two(other ? 'Payment method' : 'Card', b.card ? (b.card.last4 ? 'Ends in ' + b.card.last4 : window.gfBilling.way(b.card)) : b.err || 'Kept by our payment service'), btn('portal', 'Change')) : '') +
+        b.bills.map((x) => row(two(day(x.at), x.price + ', ' + (x.paid === false ? 'not paid' : x.back ? x.back.toLowerCase() : 'paid') + (x.pack ? ' · Extra usage' : '')), x.url ? '<a class="tm-link" href="' + esc(x.url) + '" target="_blank" rel="noopener"' + (x.open ? ' data-pay' : '') + '>' + (x.open ? 'Pay' : x.paid === false ? 'View' : 'Receipt') + '</a>' : '')).join('') +
+        (st === 'active' || st === 'past_due' || st === 'unpaid' || (st === 'stopped' && !B.stops) ? row(two('Cancel the plan', st === 'active' ? 'Everybody can work until ' + day(B.end) + '. No money back for days that are left.' : st === 'stopped' ? 'It won’t renew, and you won’t be charged for it again.' : 'It ends now, and the ' + way + ' isn’t tried again.'), btn('cancel', 'Cancel plan', { link: 1, bad: 1 })) : '');
     },
     'set-team'() {
       const v = S.v, A = window.gfAccount, asks = v.people.filter((p) => p.ask).length, go = (k, i, n, val) => ['go:' + k, i, n, val, { attr: 'data-do' }], act = (k, i, n) => [k, i, n, '', { attr: 'data-do' }];
@@ -265,7 +267,7 @@
     const q = query !== undefined ? query : key === 'team-person' ? location.search : new URLSearchParams(location.search).get('paid') === '1' && key === 'team-usage' ? '?paid=1' : '';
     if (query === undefined && key === 'team-billing' && new URLSearchParams(location.search).get('card') === '1') S.card = true;
     if (q === '?paid=1') { S.wait = 'back'; S.until = Date.now() + 90000; S.had = undefined; }
-    if (S.key !== key) { S.x = ''; S.check = ''; S.err = ''; S.reading = ''; S.r = null; } S.key = key; if (key === 'team-person') S.p = null;
+    if (S.key !== key) { S.x = S.how = ''; S.check = ''; S.err = ''; S.reading = ''; S.r = null; } S.key = key; if (key === 'team-person') S.p = null;
     const wrap = document.createElement('div'), box = document.createElement('div'); wrap.className = 'cd-sure tm-wrap'; box.className = 'cd-sure-box tm-page'; wrap.append(box);
     T.mount(wrap, key, () => { wrap.remove(); if (S.page === box) { S.page = null; } });
     // (The address keeps the open chat's own part, for going back to it.)

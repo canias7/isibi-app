@@ -86,6 +86,7 @@
   // (The one that was pressed keeps the keyboard while it waits, so it is only said to be out of use; `act` takes no second press.)
   const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + (o && o.bad ? ' is-bad' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
   const err = () => (st.err ? '<p class="pl-err" role="alert">' + esc(st.err) + '</p>' : '');
+  const way = () => (v.other ? 'payment method' : 'card'); // (Cash App, Klarna and the like)
   const name = () => (v.plan ? v.plan.name : 'plan'), per = (e) => (e === 'year' ? 'a year' : 'a month');
   const running = () => ['active', 'ending', 'past_due'].includes(v.state);
   const blank = (words) => '<div class="pl-say">' + words + '</div>';
@@ -101,8 +102,8 @@
   /** The last month of a cancelled plan doesn't start again, and one not paid for yet starts again when it is paid. */
   const last = () => v.state === 'ending' && v.end && v.month.resetsAt >= v.end;
   const monthEnds = () => (last() ? 'Ends on ' + day(v.end) : v.state === 'past_due' && v.stopped && v.stopped.due ? 'Starts again when it’s paid' : v.state === 'past_due' && v.graceUntil ? 'Runs until ' + day(v.graceUntil) : 'Resets on ' + day(v.month.resetsAt));
-  /** Why nothing can be started, as the server says it, with the day as this page says days (the server's is in its own time zone). */
-  const stopSaid = (p) => (p.resetsAt ? p.words.replace(/It starts again on [^.]+\./, 'It starts again on ' + day(p.resetsAt) + '.') : p.words);
+  /** Why nothing can be started, as the server says it, and when it starts again: the day where this person is, which the server doesn't know. */
+  const stopSaid = (p) => p.words + (p.resetsAt ? ' It starts again on ' + day(p.resetsAt) + '.' : '');
   const useHTML = (title, more) => (v.month ? '<section class="pl-box">' + window.gfAccount.meter(title) + (more || '') + '</section>' : '');
   const rows = (l) => window.gfAccount.group(l);
   // (`part`: "usage" or "billing", as Settings has them; the phone apps have the first only, with all of it.)
@@ -174,17 +175,17 @@
     if (S === 'free') return { title: 'Free account', value: 'Free', words: 'This account doesn’t need a plan, and has no limit.', alarm: v.pays && v.plan ? 'You still pay for ' + name() + '. It renews until you cancel it.' : '' };
     const words = {
       none: 'This account has no plan.', active: v.next ? 'You go to ' + v.next.name + (v.next.price ? ', ' + v.next.price + ' ' + per(v.next.every) + ',' : '') + ' on ' + day(v.next.at) + '.' : 'Renews on ' + day(v.end), ending: 'Cancelled. It runs until ' + day(v.end) + ' and won’t renew.',
-      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (buy && v.graceUntil ? ' Check your card before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (buy ? ' Check your card before then.' : '')),
+      past_due: 'Your last payment didn’t go through.' + (v.stopped && v.stopped.due ? ' You’ve used all your plan has until it’s paid.' + (buy && v.graceUntil ? ' Check your ' + way() + ' before ' + day(v.graceUntil) + '.' : '') : (v.graceUntil ? ' Your plan keeps running, with less use, until ' + day(v.graceUntil) + '.' : '') + (buy ? ' Check your ' + way() + ' before then.' : '')),
       unpaid: 'Your last payment didn’t go through, so your plan is paused.', disputed: 'Your plan is paused while a payment is being looked into with your bank.' + (v.stops ? ' It’s cancelled and won’t renew.' : ''), refunded: 'Your plan was refunded and has ended.', ended: 'Your plan has ended.',
     }[S] || '', late = S === 'past_due' || S === 'unpaid', bad = late || S === 'disputed';
-    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your card', { main: 1 }) : '',
+    return { title: S === 'none' ? 'No plan' : esc(name()) + (cost && running() ? ', ' + esc(cost) : ''), words, warn: bad, alarm: bad ? words : '', fix: late && buy ? btn('card', 'Update your ' + way(), { main: 1 }) : '',
       value: S === 'none' ? 'No plan' : S === 'ending' ? esc(name() + ', until ' + day(v.end)) : S === 'past_due' ? 'Payment needed' : S === 'unpaid' || S === 'disputed' ? 'Paused' : running() ? esc(name() + ', ' + cost) : 'Ended',
       more: [S === 'ending' ? btn('resume', 'Keep my plan', { main: 1 }) : '', v.next && buy ? btn('stay', 'Keep ' + name()) : ''].join('') };
   }
   const stops = () => (v.state === 'free' ? !!(v.pays && v.plan) : ['active', 'past_due', 'unpaid'].includes(v.state) || (v.state === 'disputed' && !v.stops)), packable = () => !!(!inApp() && v.more && v.pack && v.state !== 'free' && (running() || packs()));
   const mainBtn = () => { const S = v.state; return S === 'active' ? btn('plans', 'Manage plan', { main: 1 }) : S === 'free' || running() || S === 'unpaid' || S === 'disputed' ? '' : btn('plans', 'See plans', { main: 1 }); };
   /** What cancelling does, and the button that does it. */
-  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your card isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { bad: 1 }) + '</div></div>'; };
+  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your ' + way() + ' isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { bad: 1 }) + '</div></div>'; };
   /** (What went wrong is said in the row it was pressed in.) */
   const KIT = { v: () => v, st, esc, btn, day, usd, call, draw: () => draw(), words: planWords, main: mainBtn, sure: sureHTML, stops, packable, err: (row) => (st.err && st.at === row ? err() : '') };
   function billingHTML() {
@@ -283,7 +284,7 @@
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each month; when it is used up, until it starts again.
   const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const x = v.month; return x.used >= v.notice && x.used < 100 && !(packs() > 0) ? { key: 'month' + x.resetsAt, words: 'You’ve used ' + x.used + '% of this month’s ' + (seat() ? 'seat' : 'plan') + '.' + (v.state === 'past_due' ? '' : (last() ? ' It ends on ' : ' It starts again on ') + day(x.resetsAt) + '.'), go: 'usage' } : null; }; // (All of it, and still going: on a pack, which the phone apps are not told of.)
   /** A payment that didn't go through is told of from the start, not only when the use stops. */
-  const due = () => (v && v.on && !v.stopped && v.state === 'past_due' && !seat() ? { key: 'due' + (v.graceUntil || ''), words: inApp() || !v.graceUntil ? planWords().words : 'Your last payment didn’t go through. Check your card before ' + day(v.graceUntil) + '.', go: inApp() ? 'usage' : 'billing' } : null), note = () => due() || near();
+  const due = () => (v && v.on && !v.stopped && v.state === 'past_due' && !seat() ? { key: 'due' + (v.graceUntil || ''), words: inApp() || !v.graceUntil ? planWords().words : 'Your last payment didn’t go through. Check your ' + way() + ' before ' + day(v.graceUntil) + '.', go: inApp() ? 'usage' : 'billing' } : null), note = () => due() || near();
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
   function strip(error) {

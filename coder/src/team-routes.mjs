@@ -431,7 +431,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (phone) { out.phone = true; delete out.more; for (const p of out.people) delete p.packs; if (out.log) out.log = out.log.map((x) => (x.what === "gave more" ? { ...x, detail: "" } : x)); }
     return out;
   }
-  async function billsOut(id) { const r = await teamBills(env, id, o); return { card: r.card, bills: r.bills.map((x) => ({ ...x, price: money(x.cents) })) }; }
+  async function billsOut(id) { const r = await teamBills(env, id, o); return { ...(r.asks ? { asks: r.asks } : {}), card: r.card, bills: r.bills.map((x) => ({ ...x, price: money(x.cents) })) }; }
   async function usage(id, by) {
     const v = await team(env, id, "view", { by }, now), counted = plansOn(env) && v.state !== "free";
     const people = await Promise.all(v.people.map(async (p) => {

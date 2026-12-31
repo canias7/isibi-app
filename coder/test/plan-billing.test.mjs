@@ -111,6 +111,12 @@ test("the new card is declined too, or the bank wants to check: said, and still 
   const t = await late(); await swap(t, (p) => t.S.bad.add(p.id)); let d = (await t.me("/billing?fresh=1")).data; assert.equal(d.owed, "no"); assert.equal((await t.me("")).data.state, "past_due"); assert.deepEqual([d.invoices[0].status, d.invoices[0].file], ["Not paid", "Pay"]); assert.match(d.invoices[0].url, /^https:\/\/invoice\.stripe\.com\//);
   const u = await late(); await swap(u, (p) => { u.S.asks = p.id; }); d = (await u.me("/billing?fresh=1")).data; assert.equal(d.owed, "ask"); assert.match(d.url, /^https:\/\/invoice\.stripe\.com\//);
 });
+test("a renewal that only waits for the bank's yes: said before anything is pressed, with Stripe's page for it, and never for a plain decline", async () => {
+  const t = await late(); let d = (await t.me("/billing")).data; assert.equal(d.owed, undefined, "declined: nothing to say yes to");
+  t.S.invoices[0].asks = true; d = (await t.me("/billing")).data; assert.equal(d.owed, "ask"); assert.match(d.url, /^https:\/\/invoice\.stripe\.com\//); assert.equal(t.pays().length, 0, "nothing is asked for by looking");
+  t.S.invoices[0].status = "paid"; assert.equal((await t.me("/billing")).data.owed, undefined);
+  const u = await setup({ backup: false }); assert.equal((await u.me("/billing")).data.owed, undefined); assert.equal(u.S.asked.some((a) => a.path === "/invoice_payments"), false, "not asked while all is paid");
+});
 test("nothing is asked for with a card that was there before, for a cancelled plan, or when nothing is owed", async () => {
   const no = async (what, f, make = late) => { const t = await make({ backup: false }); await f(t); const d = (await t.me("/billing?fresh=1")).data; assert.equal(d.owed, undefined, what); assert.equal(t.pays().length, 0, what); };
   await no("looked at only", () => {}); await no("an older card", (t) => swap(t, (p) => { p.created = t.S.invoices[0].created - 5; })); await no("cancelled", async (t) => { await swap(t); t.sub.cancel_at_period_end = true; }); await no("paid up", (t) => swap(t), setup);

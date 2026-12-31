@@ -18,6 +18,17 @@ Plans of one person:
 - Receipts go to the person's new email after they change it.
 - Nobody can buy a second plan, or delete their account, while a payment of theirs is going through at that moment.
 
+What people see of it:
+- The first page said a team costs from $100, and $30 for each person. It says $150, and $25 or $125 now, as charged. (The live site says it wrong until the next deploy.)
+- After a payment that didn't go through, a line above the message box says so from the first day, with a button to Billing. It can be closed.
+- When the bank only wants a yes from the person, Billing says that and has a "Check and pay" link.
+- Someone who pays with Cash App or a bank reads "payment method", not "card".
+- "Monthly" comes first on the Plans page and on the page to pay.
+- A month that is used up says the day it starts again in the person's own time, once. After a cancelled plan it says no day, because it doesn't start again.
+- A pack's payment page that was left open no longer counts as money spent.
+- Settings shows Team, Billing and Usage at once; they no longer jump in late.
+- A payment that was given back says "Refunded" in the list of invoices.
+
 Counting use:
 - What is counted is closer to what the AI really charges: an answer you stop, a long talk, a search and a changed picture.
 - When a lot runs at once and the month is nearly used up, the next answer waits for one to finish and the chat says so. About 25 can run at once on a new Pro month, and 8 at its very end, so a few chats with helpers never wait.

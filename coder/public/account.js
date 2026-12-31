@@ -36,7 +36,7 @@
   const group = (rows) => { const l = rows.filter(Boolean); return l.length ? '<div class="ac-group">' + l.map(row).join('') + '</div>' : ''; };
 
   // ── WHAT IS KNOWN ──
-  const boss = () => { const m = T() && T().mine(); return !!m && !m.stop && m.role === 'owner'; }, plans = () => !!(window.gfPlan && window.gfPlan.on());
+  const boss = () => !!T() && T().boss(), plans = () => !!(window.gfPlan && window.gfPlan.on());
   const list = () => { const l = T() && T().list; return l && l.on ? l : null; }, me = () => (window.gfProfile ? window.gfProfile.get() : { name: 'You', email: '' });
   const hasMates = () => { const t = D.querySelector('.gf-tab[data-agent="gloopy"]'); return !!t && !t.hidden; };
   const SEEN = new Map(); // (a team as its admin sees it: { v, at })

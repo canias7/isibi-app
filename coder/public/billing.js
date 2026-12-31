@@ -13,6 +13,8 @@
   const NAMES = { visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', discover: 'Discover', diners: 'Diners Club', jcb: 'JCB', unionpay: 'UnionPay', eftpos_au: 'Eftpos', cartes_bancaires: 'Cartes Bancaires', link: 'Link', card: 'Card', unknown: 'Card', cashapp: 'Cash App', 'amazon pay': 'Amazon Pay', klarna: 'Klarna', paypal: 'PayPal', affirm: 'Affirm', 'afterpay clearpay': 'Afterpay', 'revolut pay': 'Revolut Pay', 'us bank account': 'Bank account', 'sepa debit': 'Bank account', 'bacs debit': 'Bank account', 'acss debit': 'Bank account' };
   const brand = (c) => NAMES[c.brand] || c.brand.charAt(0).toUpperCase() + c.brand.slice(1), short = (c) => (c.last4 ? '<span class="bl-br">' + esc(brand(c)) + ' </span><span class="bl-no">•••• ' + c.last4 + '</span>' : esc(brand(c))), said = (c) => esc(brand(c)) + (c.last4 ? ' <span aria-hidden="true">••••</span><span class="gf-sr">ending in</span> ' + c.last4 : '');
   const MARKS = { visa: '<i class="is-visa">VISA</i>', mastercard: '<svg width="24" height="15" viewBox="0 0 24 15"><circle cx="8.5" cy="7.5" r="7" fill="#e0301e"/><circle cx="15.5" cy="7.5" r="7" fill="#f3a01c" fill-opacity=".88"/></svg>', amex: '<i class="is-amex">AMEX</i>' };
+  /** How the payment of a declined renewal went with another way to pay. (`other`: not a card.) */
+  const HOW = (owed, other) => ({ paid: 'Paid. The payment that was declined went through with ' + (other ? 'it.' : 'this card.'), no: other ? 'This payment method was declined too. Try another one.' : 'This card was declined too. Try another card.', ask: 'Your bank wants to check that it’s you before it pays.' })[owed] || '';
   const mark = (c) => '<span class="bl-mark" aria-hidden="true">' + (MARKS[c.brand] || icon('card', 18)) + '</span>';
   const money = (c) => (c < 0 ? '−' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const date = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -34,16 +36,16 @@
   function cardIn(v) {
     if (!d || (d.card === false && loading)) return wait; if (d.card === false) return lost('Your card'); const c = d.card, late = v.state === 'past_due' || v.state === 'unpaid', due = v.state === 'past_due';
     // (A card works to the end of its last month.)
-    const over = (x) => !!x.year && Date.now() >= new Date(x.year, x.month, 1).getTime(), ends = (x) => (x.year ? (over(x) ? 'Expired ' : 'Expires ') + String(x.month).padStart(2, '0') + '/' + x.year : ''), b = d.backup;
-    let h = c ? line(said(c), ends(c), K.btn('card', 'Update', { say: 'Update your card', main: late || over(c) }), mark(c)) : line('No card', 'It’s added when you pay for something.', K.btn('card', 'Add', { say: 'Add a card' }));
+    const over = (x) => !!x.year && Date.now() >= new Date(x.year, x.month, 1).getTime(), ends = (x) => (x.year ? (over(x) ? 'Expired ' : 'Expires ') + String(x.month).padStart(2, '0') + '/' + x.year : ''), b = d.backup, way = c && c.other ? 'payment method' : 'card';
+    let h = c ? line(said(c), ends(c), K.btn('card', 'Update', { say: 'Update your ' + way, main: late || over(c) }), mark(c)) : line('No card', 'It’s added when you pay for something.', K.btn('card', 'Add', { say: 'Add a card' }));
     if (d.canBackup) {
-      const use = 'Used only if your main card is declined.' + (due && !d.tried ? ' It’s tried once now for the payment that was declined.' : '');
+      const use = 'Used only if your main ' + way + ' is declined.' + (due && !d.tried ? ' It’s tried once now for the payment that was declined.' : '');
       h += b ? line('Backup card', said(b) + (ends(b) ? '. ' + ends(b) : '') + '<br>' + use, K.btn('unbackup', 'Remove', { say: 'Remove the backup card' })) : line('Backup card', use, K.btn('backup', 'Add', { say: 'Add a backup card' }));
-      if (d.tried) h += '<p class="bl-say bl-note">' + (d.tried.paid ? 'Your main card was declined on ' + esc(K.day(d.tried.at)) + ', so your backup card was used.' : 'Your backup card was tried on ' + esc(K.day(d.tried.at)) + ' and declined too.') + '</p>';
+      if (d.tried) h += '<p class="bl-say bl-note">' + (d.tried.paid ? 'Your main ' + way + ' was declined on ' + esc(K.day(d.tried.at)) + ', so your backup card was used.' : 'Your backup card was tried on ' + esc(K.day(d.tried.at)) + ' and declined too.') + '</p>';
     }
     // (Just back with another card, and the declined renewal was asked for with it at once: how that went.)
-    const how = { paid: ['bl-say bl-note', 'status', 'Paid. The payment that was declined went through with this card.'], no: ['pl-err', 'alert', 'This card was declined too. Try another card.'], ask: ['pl-err', 'alert', 'Your bank wants to check that it’s you before it pays.'] }[d.owed];
-    if (how) h += '<p class="' + how[0] + '" role="' + how[1] + '">' + how[2] + (d.owed === 'ask' && d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : '') + '</p>';
+    const how = HOW(d.owed, c && c.other);
+    if (how) h += '<p class="' + (d.owed === 'paid' ? 'bl-say bl-note" role="status">' : 'pl-err" role="alert">') + how + (d.owed === 'ask' && d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener" data-pay>Check and pay</a>' : '') + '</p>';
     return h + K.err('card');
   }
   function extraIn(v, st) {
@@ -73,5 +75,5 @@
       '<section class="bl-box">' + rows.map(([key, i, name, value, inside]) => { const on = at === key; return '<div class="bl-row"><h2><button type="button" class="bl-h" id="bl_' + key + '" data-pl="row:' + key + '" aria-expanded="' + on + '"' + (on ? ' aria-controls="blp_' + key + '"' : '') + '><span class="bl-ic">' + icon(i, 20) + '</span><span class="bl-n">' + name + '</span><span class="bl-v">' + value + '</span><span class="bl-c">' + icon(on ? 'up' : 'down', 16, 2) + '</span></button></h2>' + (on ? '<div class="bl-in" id="blp_' + key + '" role="region" aria-labelledby="bl_' + key + '">' + inside(v, st) + '</div>' : '') + '</div>'; }).join('') + '</section>';
   }
 
-  window.gfBilling = { html, way: brand, load: (fresh, k) => { if (k) K = k; return load(fresh); }, take, more: () => { shown += 10; K.draw(); }, start: () => { shown = FEW; }, wants: () => !loading };
+  window.gfBilling = { html, way: brand, how: HOW, load: (fresh, k) => { if (k) K = k; return load(fresh); }, take, more: () => { shown += 10; K.draw(); }, start: () => { shown = FEW; }, wants: () => !loading };
 })();

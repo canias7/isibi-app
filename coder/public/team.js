@@ -29,12 +29,16 @@
   const call = T.call = async (path, body) => { if (!ask) return { status: 0, data: null }; try { return (await ask('/team' + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined)) || { status: 0 }; } catch (e) { return { status: 0, data: null }; } };
   const here = T.here = () => (Au().team ? Au().team() : '');
   const mine = T.mine = () => (T.list && T.list.teams.find((t) => t.id === here())) || null;
+  // (Is it their own team? From the page's first moment, by what was so the last time, so that Settings has its Team row from the start.)
+  const BOSS = 'gf_team_boss', kept = () => { try { return localStorage.getItem(BOSS) || ''; } catch (e) { return ''; } };
+  T.boss = () => { const m = mine(); return T.list ? !!m && !m.stop && m.role === 'owner' : !!here() && kept() === here(); };
+  const keepBoss = () => { try { if (T.boss()) localStorage.setItem(BOSS, here()); else if (kept() === here()) localStorage.removeItem(BOSS); } catch (e) { /* asked again next time */ } };
   let at = 0, loading = null; T.asked = null;
   /** The person's teams, asked for at the start, when the window comes back, and now and then. */
   T.load = (paid) => {
     if (loading && !paid) return loading;
     const p = call(paid ? '?paid=1' : '').then((r) => {
-      if (r.status === 200 && r.data && r.data.ok) { if (!Array.isArray(r.data.teams)) r.data = { on: false, teams: [] }; const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } showLinks(); } else T.err = why(r);
+      if (r.status === 200 && r.data && r.data.ok) { if (!Array.isArray(r.data.teams)) r.data = { on: false, teams: [] }; const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); keepBoss(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } showLinks(); } else T.err = why(r);
       return r;
     }).finally(() => { if (loading === p) loading = null; });
     return (loading = p);

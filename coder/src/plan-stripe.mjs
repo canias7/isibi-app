@@ -126,9 +126,11 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
+  // (Paid another way than by card, the last time it was asked for: the page then says "payment method".)
+  const last = charges.filter((c) => !packPays.has(idOf(c.payment_intent)) && c.payment_method_details).sort((a, b) => b.created - a.created)[0], other = !!last && last.payment_method_details.type !== "card";
   const is = planOf(env, s), to = kept && kept.every === is.every && planBy(kept.plan).times < planBy(is.plan).times ? kept : null, has = to || is, then = nextOf(env, s, p.end), next = then && (then.plan !== has.plan || then.every !== has.every) ? then : null;
   return {
-    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
+    sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...has, ...(kept ? { back: true } : {}), ...(other ? { other } : {}), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? next : null },
     packs, refundedSub, down: to && ALIVE.has(s.status) && !refundedSub ? { id: s.id, was: idOf(s.items.data[0].price), ...to, next } : null,
   };
 }

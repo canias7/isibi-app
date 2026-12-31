@@ -14,7 +14,7 @@ const PM = /^pm_\w{1,80}$|^card_\w{1,80}$/, KIND = "backup", ROWS = 40;
 export const TRY_AGAIN_MS = 20 * 3_600_000;
 const byStripe = (env, s) => managed(env) || !!(s && s.managed_payments && s.managed_payments.enabled);
 /** What the page may know of a way to pay. */
-export const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: /^\d{4}$/.test(String((p[p.type] || {}).last4)) ? String(p[p.type].last4) : "", month: 0, year: 0 }; };
+export const face = (p) => { if (!p || typeof p !== "object") return null; const c = p.card || {}; return p.type === "card" || p.card ? { brand: String(c.brand || "card").slice(0, 20), last4: /^\d{4}$/.test(String(c.last4)) ? String(c.last4) : "", month: Number(c.exp_month) || 0, year: Number(c.exp_year) || 0 } : { brand: String(p.type || "").replace(/_/g, " ").slice(0, 30), last4: /^\d{4}$/.test(String((p[p.type] || {}).last4)) ? String(p[p.type].last4) : "", month: 0, year: 0, other: true }; };
 
 /** The ways to pay of one customer: { main, backup, spare, sub, own, theirs }. `main`: the subscription's own, else the customer's. */
 async function cards(env, customer, subId, o) {
@@ -56,7 +56,7 @@ async function invoices(env, customer, subId, o) {
 /**
  * What the Billing page shows: { card, backup, canBackup, tried, invoices, moreInvoices }. A part Stripe didn't answer for is `false`, and the
  * others still show. `fresh`: just back from Stripe's page, so a card changed there is made the plan's, and a declined renewal is asked for
- * again with it (`owed`: how that went, see `payOwed`).
+ * again with it (`owed`: how that went, see `payOwed`; "ask" also before anything was changed, when the bank only waits for a yes).
  */
 export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {}) {
   const o = { fetchFn }, who = await account(env, uid, "who"), { customer, sub } = who;
@@ -70,7 +70,15 @@ export async function billing(env, uid, { fresh = false, fetchFn = fetch } = {})
   const [c, i] = await Promise.all([or(cards(env, customer, sub && sub.id, o)), or(invoices(env, customer, sub && !["ended", "refunded"].includes(sub.status) ? sub.id : "", o))]);
   const last = Object.values(who.backups || {}).filter((x) => x.state !== "try" && sub && x.at > sub.start - 86_400_000).sort((a, b) => b.at - a.at)[0];
   const can = !!c && !byStripe(env, c.sub);
+  if (!paid.owed && c && c.sub && sub && ["past_due", "unpaid"].includes(sub.status)) paid = await bankAsks(env, c.sub.latest_invoice, o).catch((e) => { console.log("billing: " + String(e.message).slice(0, 120)); return {}; });
   return { card: c && face(c.main), backup: c && face(c.backup), canBackup: can, ...(can && last ? { tried: { at: last.at, paid: last.state === "paid" } } : {}), invoices: i && i.rows, moreInvoices: !!i && i.more, ...(paid.owed ? paid : {}) };
+}
+
+/** An unpaid renewal that only waits for the bank's check: `ask`, and Stripe's page for it. (Another card would not help more than a yes there.) */
+export async function bankAsks(env, inv, o) {
+  if (!inv || typeof inv !== "object" || inv.status !== "open") return {};
+  const pays = await stripe(env, "GET", "/invoice_payments", { invoice: inv.id, status: "open", expand: { 0: "data.payment.payment_intent" } }, o), url = link(inv.hosted_invoice_url);
+  return url && (pays.data || []).some((p) => p.payment && (p.payment.payment_intent || {}).status === "requires_action") ? { owed: "ask", url } : {};
 }
 
 const back = (origin, app) => (app ? origin + "/plan-done" : origin + "/settings/billing?card=1");

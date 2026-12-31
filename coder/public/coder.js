@@ -168,7 +168,7 @@
     // (A team's own pages are Settings' too, under Team: team-pages.js.)
     Object.entries({ team: 'Overview', 'team-people': 'People', 'team-person': 'People', 'team-usage': 'Usage by person', 'team-shared': 'Shared with the team', 'team-perms': 'Team permissions', 'team-security': 'Sign-in and security', 'team-log': 'Activity log', 'team-billing': 'Billing', 'team-you': 'You and this team' }).forEach(([k, n]) => { SET_KEYS[k] = n; });
     Object.assign(PATHS, { 'team-perms': '/team/permissions', 'team-security': '/team/security', 'team-log': '/team/activity' });
-    const boss = () => { const m = window.gfTeam && window.gfTeam.mine && window.gfTeam.mine(); return !!m && !m.stop && m.role === 'owner'; };
+    const boss = () => !!(window.gfTeam && window.gfTeam.boss && window.gfTeam.boss());
     const planOn = () => !!(window.gfPlan && window.gfPlan.on()), planSells = () => planOn() && window.gfPlan.sells();
     /** The settings page a page is under: where its arrow leads; '' leads out of Settings. */
     const under = (k) => (SETS[k] ? SETS[k][2] : k === 'team-person' ? 'team-people' : !boss() ? (k === 'team-you' ? 'general' : 'team-you') : k === 'team-you' ? 'general' : k === 'team-billing' && planSells() ? 'billing' : /-(usage|billing)$/.test(k) && planOn() ? 'plan' : 'set-team');

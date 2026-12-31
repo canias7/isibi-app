@@ -35,6 +35,15 @@ run("the list of what was paid: a pack with its receipt, a bill that waits to be
   const x = await page(ana, { team: t, at: "/team/billing" }); await x.see("$20, paid · Extra usage", ".tm-page"); await x.see("$150, not paid", ".tm-page"); await x.see("Your last payment didn’t go through", ".tm-page");
   assert.deepEqual(await x.p.$$eval(".tm-page a.tm-link", (l) => l.map((a) => a.innerText + " " + new URL(a.href).host)), ["Pay invoice.stripe.com", "Receipt pay.stripe.com", "Receipt invoice.stripe.com"]); await shot(x.p, "owed");
 });
+run("a renewal that waits for the bank's yes: said on Billing with the way to it, and gone once it is paid", async (w, page) => {
+  const ana = w.as("ana"), t = await w.team(ana); w.forward(30 * DAY + 1000); w.stripe.renew(false); const x = await page(ana, { team: t, at: "/team/billing" });
+  await x.see("$150, not paid", ".tm-page"); assert.doesNotMatch(await x.text(), /bank wants/); w.stripe.invoices.find((i) => i.status === "open").asks = true;
+  await x.p.goto(HOME + "/team/billing"); await x.see("Your bank wants to check that it’s you before it pays. Check and pay", ".tm-page"); assert.equal(await x.p.$eval(".tm-note a", (a) => new URL(a.href).host), "invoice.stripe.com"); await shot(x.p, "bank-asks");
+  // (On Stripe's page, in another tab. The team's page is looked at again.)
+  await x.ctx.route("https://invoice.stripe.com/**", (r) => r.fulfill({ contentType: "text/html", body: "STRIPE'S PAGE" })); const [tab] = await Promise.all([x.ctx.waitForEvent("page"), x.p.click(".tm-note a")]);
+  const i = w.stripe.invoices.find((y) => y.status === "open"); Object.assign(i, { status: "paid", amount_remaining: 0, asks: false }); w.stripe.subs.at(-1).status = "active"; await tab.close();
+  await x.p.evaluate(() => window.dispatchEvent(new Event("focus"))); await x.p.waitForFunction(() => !/bank wants|not paid|didn’t go through/.test(document.querySelector(".tm-page").innerText), null, { timeout: 8000 });
+});
 run("back from Stripe's page with another card: what came of it is said once, and the address is clean again", async (w, page) => {
   const ana = w.as("ana"), t = await w.team(ana), said = [["paid", "active", "Paid. The payment that was declined went through with this card."], ["no", "past_due", "This card was declined too. Try another card."], ["ask", "past_due", "Your bank wants to check that it’s you before it pays."]];
   for (const [owed, state, words] of said) {

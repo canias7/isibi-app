@@ -130,13 +130,12 @@ export function streamReader(model, input, now = Date.now) {
 }
 
 const plain = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-should-retry": "false" } });
-const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 /** The words for a limit, the same everywhere: in the chat, from the server, in a schedule's note. (No price and no "buy": the phone apps show it too, and their rules allow neither. The page adds its own button where it may.) */
 export function stopWords(stop) {
-  const s = stop || {}, again = s.resetsAt ? " It starts again on " + day(s.resetsAt) + "." : "";
-  if (s.short) return "This needs more than what is left of " + (s.which === "month" ? "this month's plan." : "your plan.") + again;
+  const s = stop || {};
+  if (s.short) return "This needs more than what is left of " + (s.which === "month" ? "this month's plan." : "your plan.");
   if (s.due) return "Your last payment didn't go through. You've used all your plan has until it's paid.";
-  if (s.which === "month") return "You've used all of this month's plan." + again;
+  if (s.which === "month") return "You've used all of this month's plan.";
   if (s.which === "past_due") return "Your last payment didn't go through, so your plan is paused. Your chats and files are all still here.";
   if (s.which === "stopped") return "Your plan is paused while a payment is being looked into with your bank.";
   if (s.which === "ended") return "Your plan has ended. Your chats and files are all still here to read.";
