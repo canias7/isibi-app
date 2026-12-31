@@ -15,7 +15,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - A new group tells you about every message until you choose something else (All, Only @me, or Off).
 - Search also finds files by their name.
 - The whole page is drawn as in the drawings you agreed to: the chats, the messages, the windows and the menus look like the Mates' chats now, on the website and on the phone, light and dark.
-- The left side has only your chats. The + at its top opens New chat, New group and, for the admin, Invite people. While nobody has joined yet, the page says "Invite your team" with the button for it.
+- The left side has only your chats. The + at its top opens New chat, New group and, for the admin, Invite people. While nobody has joined yet, the page says "Invite your team" with the button for it. The times in it read as in the Mates' list: now, 9:02, Yest., Mon, Dec 3.
 - New chat, New group and Chat settings open at the right, beside the chat; on a phone they take the whole screen. One tap on a person opens the chat with them.
 - Press the name over a chat for its settings: notifications, archive, and for a group its name, picture, members and Leave group.
 - Point at a message for ··· (hold it on a phone): six emoji, Reply, Copy, and for your own Edit and Delete.

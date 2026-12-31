@@ -55,7 +55,7 @@ run("five of one’s Mates in a message: three are asked, and the writer is told
   assert.deepEqual((r.d.quiet || []).map((q) => [q.why, q.name]).sort(), n.filter((x) => !asked.includes(x)).map((x) => ["many", x]).sort());
 });
 run("everyone’s name in code, or as the start of a longer word, tells nobody", async (w) => {
-  const { A, L } = await shop(w), all = await A.all(), l = await L.line({ vis: false }), told = () => l.of("msg").at(-1).tell === true;
+  const { A, L } = await shop(w), all = await A.all(), l = await L.line({ vis: false }), told = () => l.of("msg").at(-1).tell === true; await L.post("/own", { chat: all, notify: "me" }); // (a group tells of all at first)
   for (const [x, is] of [["use `@everyone` there", false], ["```\n@everyone\n```", false], ["@allé", false], ["@everyone hi", true], ["(@all)", true]]) { await A.say(all, x); assert.equal(told(), is, x); }
 });
 run("a message in the phone apps too: once for each phone, and a phone that is gone is forgotten", async (w) => {

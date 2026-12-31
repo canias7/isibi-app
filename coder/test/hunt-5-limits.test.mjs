@@ -29,12 +29,12 @@ run("what tells a message apart (nonce): 8 to 64 letters, digits, - and _", asyn
 });
 run("a page of a chat: 40, and more only when there is; far behind: 300 changes come, 301 start anew; a copy comes 500 at a time", async (w) => {
   const { t, leo, A, L } = await shop(w), all = await A.all(), get = async (q = "") => (await A.get("/chat?id=" + all + q)).d;
-  fill(w, t, all, leo.id, M.page); assert.deepEqual([(await get()).msgs.length, (await get()).more], [40, false]); fill(w, t, all, leo.id, 1); const p = await get(); assert.deepEqual([p.msgs.length, p.more], [40, true]);
+  fill(w, t, all, leo.id, M.page - 1); /* (the line that says who made the group is one too) */ assert.deepEqual([(await get()).msgs.length, (await get()).more], [40, false]); fill(w, t, all, leo.id, 1); const p = await get(); assert.deepEqual([p.msgs.length, p.more], [40, true]);
   const up = await get("&before=" + p.msgs[0].n); assert.deepEqual([up.msgs.length, up.more], [1, false]); assert.equal((await get("&before=1")).msgs.length, 0);
   const rev = (await L.start()).rev; fill(w, t, all, leo.id, M.behind); const c = (await L.get("/changes?since=" + rev)).d; assert.deepEqual([c.msgs.length, c.again], [300, undefined]); fill(w, t, all, leo.id, 1); assert.equal((await L.get("/changes?since=" + rev)).d.again, true);
   for (const x of ["0", "-1", "1.5", "999999", "x", ""]) assert.equal((await L.get("/changes?since=" + x)).d.again, true, "since=" + x);
-  const a = await get("&around=mfill1"); assert.equal(a.cut, true); assert.equal(a.msgs.length, 301); assert.equal((await A.start()).chats[0].unread, 100, "counted up to 100, shown as 99+");
-  fill(w, t, all, leo.id, 500 - 342); const e = (await A.get("/export")).d; assert.equal(e.messages.length, 500); const e2 = (await A.get("/export?after=" + e.next)).d; assert.deepEqual([e2.messages.length, e2.next], [0, 0]); fill(w, t, all, leo.id, 1); assert.equal((await A.get("/export?after=" + e.next)).d.messages.length, 1);
+  const a = await get("&around=mfill2"); assert.equal(a.cut, true); assert.equal(a.msgs.filter((m) => m.kind !== "note").length, 301); assert.equal((await A.start()).chats[0].unread, 100, "counted up to 100, shown as 99+");
+  fill(w, t, all, leo.id, 500 - 341); const e = (await A.get("/export")).d; assert.equal(e.messages.length, 500); const e2 = (await A.get("/export?after=" + e.next)).d; assert.deepEqual([e2.messages.length, e2.next], [0, 0]); fill(w, t, all, leo.id, 1); assert.equal((await A.get("/export?after=" + e.next)).d.messages.length, 1);
 });
 run("open lines: eight for one person, the ninth takes the first one’s place; a ticket is good once, for a minute; 500 characters on a line", async (w) => {
   const { t, A, L } = await shop(w), l = []; for (let i = 0; i < M.sockets; i++) l.push(await A.line()); const other = await L.line(); assert.ok(l.every((x) => x.open)); const ninth = await A.line(); assert.deepEqual([l[0].open, l[0].code, l[1].open, ninth.open, other.open], [false, 4408, true, true, true]);

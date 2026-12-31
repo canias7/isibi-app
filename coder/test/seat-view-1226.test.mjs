@@ -33,7 +33,7 @@ run("the admin opens a seat: Mates' chats, cloud Coder chats and Messages; never
   for (const x of ["secret folder", "Personal thing", leoAt.place]) assert.ok(!JSON.stringify(p.d).includes(x), x);
   const c = await look(ana, leo.id, "read", { chat: "orders-1" }); assert.equal(c.status, 200); assert.ok(JSON.stringify(c.d).includes("Fixed.")); assert.ok(!JSON.stringify(c.d).includes("hunter2"));
   for (const chat of ["at-home1", "old-one1", "mine-111", "../" + leo.id + "/mine-111"]) assert.ok((await look(ana, leo.id, "read", { chat })).status >= 403, chat);
-  const l = await look(ana, leo.id, "talks"); assert.equal(l.status, 200); assert.deepEqual(l.d.chats.map((x) => x.name).sort(), ["Everyone", "mia"]);
+  const l = await look(ana, leo.id, "talks"); assert.equal(l.status, 200); assert.deepEqual(l.d.chats.map((x) => x.name).sort(), ["All of us", "mia"]);
   const m = await look(ana, leo.id, "talk", { chat: d }); assert.deepEqual(m.d.msgs.map((x) => x.text), ["Lunch?"]);
   // Nothing was marked read, nothing written but the opening, no AI asked, no computer called.
   assert.equal(kept(w, t), was); assert.equal((await w.at(mia, t).start()).chats.find((x) => x.id === d).unread, 1);
@@ -64,8 +64,8 @@ run("the switch for Premium seats: off at first, the admin's alone; on, Standard
   assert.equal((await L.say(all, "x")).status, 403, "and Leo writes nothing before that"); const ask = (await leo.get("/team")).d.teams[0]; assert.deepEqual(ask.readers, ["ana", "max"]); assert.equal((await leo.post(url + "/agree", { ver: ask.askVer })).status, 200);
   w.forward(1000); await chatIn(w, t, leoAt.place, "after-11", { teamRead: ask.askVer }); await L.say(all, "said after"); const dm = await L.dm(ana), dx = await L.dm(max), dz = await L.dm(mia); await L.say(dm, "only for ana"); await L.say(dx, "for max"); await L.say(dz, "for mia");
   assert.deepEqual((await look(max, leo.id)).d.chats.map((c) => c.id), ["after-11"]); assert.equal((await look(max, leo.id, "read", { chat: "before-1" })).d.why, "before");
-  const l = (await look(max, leo.id, "talks")).d.chats; assert.deepEqual(l.map((c) => c.name).sort(), ["Everyone", "max", "mia"], "not the one with the admin"); assert.equal((await look(max, leo.id, "talk", { chat: dm })).status, 404);
-  assert.deepEqual((await look(max, leo.id, "talk", { chat: all })).d.msgs.map((m) => m.text), ["said after"]); assert.equal((await look(ana, leo.id, "talk", { chat: all })).d.msgs.length, 2);
+  const l = (await look(max, leo.id, "talks")).d.chats; assert.deepEqual(l.map((c) => c.name).sort(), ["All of us", "max", "mia"], "not the one with the admin"); assert.equal((await look(max, leo.id, "talk", { chat: dm })).status, 404);
+  assert.deepEqual((await look(max, leo.id, "talk", { chat: all })).d.msgs.map((m) => m.text), ["said after"]); assert.equal((await look(ana, leo.id, "talk", { chat: all })).d.msgs.filter((m) => m.kind !== "note").length, 2);
   const zed = w.as("zed"); await w.join(t, ana, zed, { kind: "premium" }); assert.equal((await look(max, zed.id)).status, 403); assert.equal((await look(leo, maxAt.uid || max.id)).status, 403);
   await ana.post(url + "/set", { premiumSees: false }); for (const what of ["person", "talks"]) assert.equal((await look(max, leo.id, what)).status, 403, "off again, at once"); assert.equal((await look(ana, leo.id)).status, 200);
 });

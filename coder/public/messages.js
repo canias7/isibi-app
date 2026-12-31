@@ -61,7 +61,8 @@
   // ── WORDS ──
   const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }, clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const days = (t) => Math.round((day(Date.now()) - day(t)) / 864e5);
-  const when = (t) => { const n = days(t); return n < 1 ? clock(t) : n === 1 ? 'Yest.' : n < 7 ? new Date(t).toLocaleDateString([], { weekday: 'short' }) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+  /** In the list, as in the Mates' (gloopys.js, `short`): now, 9:02, Yest., Mon, Dec 3. */
+  const when = (t) => { const n = days(t); return Date.now() - t < 60e3 ? 'now' : n < 1 ? clock(t).replace(/\s?[AP]M$/i, '') : n === 1 ? 'Yest.' : new Date(t).toLocaleDateString([], n < 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' }); };
   const dated = (t) => { const n = days(t); return (n < 1 ? 'Today' : n === 1 ? 'Yesterday' : new Date(t).toLocaleDateString([], n < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long', ...(n > 300 ? { year: 'numeric' } : {}) })) + ' ' + clock(t); };
   const size = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const plain = (t) => String(t || '').replace(/```[\s\S]*?(```|$)/g, ' code ').replace(/[*`]+/g, '').replace(/\s+/g, ' ').trim(), cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
@@ -296,6 +297,7 @@
     side = el('div', 'gfMsgSide', 'ms-side'); side.innerHTML = '<div class="ms-h"><button type="button" class="ms-bars" data-a="bars" aria-label="Menu">' + svg(I.bars) + '</button><h1>Messages</h1></div><div class="ms-find"><label>' + svg(I.find, 17) + '<input id="msFind" type="search" placeholder="Search" aria-label="Search messages" maxlength="100" autocomplete="off"></label><button type="button" class="ms-fx" data-a="endfind" aria-label="End the search" hidden>' + svg(I.x, 14, 2.4) + '</button></div><div class="ms-list"></div>';
     top = el('div', 'gfMsgTop', 'ms-top0'); $('#gfShell').append(root); document.body.append(top); wire(); settle();
     addB = document.createElement('button'); addB.type = 'button'; addB.id = 'msNew'; addB.className = 'gf-rb'; addB.dataset.tip = 'New chat or group'; addB.setAttribute('aria-label', 'New chat or group'); addB.setAttribute('aria-haspopup', 'menu'); addB.setAttribute('aria-expanded', 'false'); addB.innerHTML = svg(I.plus, 22, 1.9); addB.onclick = () => { noPick(); plus(addB); };
+    setInterval(() => { if (A.loaded && shown() && !document.hidden) drawSide(); }, 20000); // ("now" is a time after a minute, today is yesterday after midnight)
     if ($('#gfTopRight')) new MutationObserver(() => drawAdd()).observe($('#gfTopRight'), { childList: true }); // (Mates and Coder put theirs in place of what is there)
   }
   /** The phone layout (phone-view.js): the list is its left side, over the whole screen, with the places under it. That side is "open" while no chat is. */
@@ -421,6 +423,7 @@
     const ms = [...l.by.values()].sort((a, b) => a.n - b.n), pend = A.pend.filter((p) => p.chat === c.id).map((p) => ({ ...p, reply: null, id: p.nonce, uid: A.me, kind: 'text', pend: true })), show = [...ms, ...(l.cut ? [] : pend)], out = [], mine = ms.filter((m) => m.uid === A.me && !m.ai && m.kind !== 'note').at(-1), whom = (m) => (m.ai ? 'ai ' + m.uid + m.ai.name : m.uid);
     let was = null; atNow = atOf(c); const ph = phone(); if (keptFor !== atNow || kept.people !== A.people || kept.ph !== ph) { kept = new WeakMap(); kept.people = A.people; kept.ph = ph; keptFor = atNow; }
     show.forEach((m, i) => {
+      if (m.note && m.note.what === 'made') return; // (who made the group: its list line says it until somebody writes)
       const gap = !was || m.at - was.at > GAP_MS || day(m.at) !== day(was.at);
       if (gap) out.push(['day ' + m.id, '<div class="ms-day">' + esc(dated(m.at)) + '</div>']);
       if (m.kind === 'note') { out.push([m.id, '<div class="ms-note">' + esc(noteText(m)) + '</div>']); was = m; return; }
