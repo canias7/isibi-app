@@ -359,7 +359,8 @@ export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   for (const g of gifts) { const ticks = (packOf() * n(g.cents)) / PLAN.packCents; if (s.extras[g.id]) Object.assign(s.extras[g.id], { ticks: g.gone ? 0 : n(ticks), ...(s.month && g.month === s.month.start ? { month: g.month } : {}) }); else if (!g.gone) give(s, { key: g.id, ticks, month: g.month }, now); } // (one won back holds what it did)
   if (part && s.month && s.month.start === part.start) for (const g of part.list) {
     if (!(g.id > s.seat.id)) continue;
-    s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);
+    // ("on": what is left in the seat they take comes on top of what they used. What they used of a pack is the pack's: it stays used.)
+    s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used - Math.min(extraOf(s), Math.max(0, s.month.used - s.month.max)) + n(g.ticks) : s.month.max + n(g.ticks);
     s.seat.id = g.id;
   }
   return { ok: true };
