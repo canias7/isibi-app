@@ -164,7 +164,7 @@
   function pill() {
     const r = D.querySelector('.gf-shell > .gf-rail'); R.classList.toggle('phm', on() && !!r); if (!r || !on()) { if (hi) hi.remove(); hi = lit = null; return; }
     const t = [...r.querySelectorAll('.gf-tab')].find((x) => x.getAttribute('aria-current') === 'page') || null;
-    if (!hi) { hi = D.createElement('i'); hi.className = 'phm-pill'; hi.setAttribute('aria-hidden', 'true'); r.prepend(hi); new ResizeObserver(() => { spots = new Map([...r.querySelectorAll('.gf-tab')].map((x) => [x, [x.offsetLeft, x.offsetTop, x.offsetWidth, x.offsetHeight]])); lit = null; pill(); }).observe(r); r.querySelectorAll('.gf-tab').forEach((x) => watch.observe(x, { attributes: true, attributeFilter: ['aria-current', 'hidden'] })); }
+    if (!hi) { hi = D.createElement('i'); hi.className = 'phm-pill'; hi.setAttribute('aria-hidden', 'true'); r.prepend(hi); new ResizeObserver(() => { spots = new Map([...r.querySelectorAll('.gf-tab')].map((x) => [x, [x.offsetLeft, x.offsetTop, x.offsetWidth, x.offsetHeight]])); lit = null; pill(); }).observe(r); r.querySelectorAll('.gf-tab').forEach(eye); tabs.observe(r, { childList: true }); }
     if (t && !(spots && spots.get(t) && spots.get(t)[2])) { spots = new Map([...r.querySelectorAll('.gf-tab')].map((x) => [x, [x.offsetLeft, x.offsetTop, x.offsetWidth, x.offsetHeight]])); lit = null; }
     if (t === lit) return; const s = t && spots.get(t); hi.classList.toggle('is-on', !!s); if (!s) { lit = null; return; }
     hi.classList.toggle('is-moved', !!lit); lit = t; hi.style.width = s[2] + 'px'; hi.style.height = s[3] + 'px'; hi.style.transform = 'translate3d(' + s[0] + 'px,' + s[1] + 'px,0)';
@@ -301,6 +301,8 @@
 
   // ── WHAT IS LOOKED AT ── a few names of the page's outermost boxes, never the inside of a chat.
   const watch = new MutationObserver((l) => { for (const m of l) if (m.type === 'childList') for (const n of m.removedNodes) if (cur && n === cur.el) gone.push(n); if (l.some((m) => m.attributeName === 'hidden' && m.target.classList.contains('gf-tab'))) spots = null; wake(); });
+  // (A tab that comes later or goes, Messages', moves the others while their row stays as wide as it was.)
+  const eye = (x) => watch.observe(x, { attributes: true, attributeFilter: ['aria-current', 'hidden'] }), tabs = new MutationObserver((l) => { const n = l.flatMap((m) => [...m.addedNodes, ...m.removedNodes]).filter((x) => x.nodeType === 1 && x.classList.contains('gf-tab')); if (!n.length) return; n.filter((x) => x.isConnected).forEach(eye); spots = null; wake(); });
   function start() {
     const s = $('gfShell'); watch.observe(D.body, { attributes: true, attributeFilter: ['class'] }); watch.observe(R, { attributes: true, attributeFilter: ['class'] }); if (!s) return;
     watch.observe(s, { attributes: true, attributeFilter: ['hidden'] }); const app = (a) => { watch.observe(a, { attributes: true, attributeFilter: ['hidden'], childList: true }); };

@@ -429,6 +429,7 @@
     if (!spot) return; const sq = spot.classList.contains('gf-place'), on = shown();
     if (sq) { if (on) spot.setAttribute('aria-current', 'page'); else spot.removeAttribute('aria-current'); $$('.gf-place', spot.parentNode).forEach((b) => { if (b === spot) return; if (on) b.removeAttribute('aria-current'); else if (b.dataset.place === (document.documentElement.dataset.place || 'coder')) b.setAttribute('aria-current', 'page'); }); }
     else $$('.gf-tab', spot.parentNode).forEach((b) => { const now = b === spot ? on : !on && b.dataset.agent === ($('#gfApp').hidden ? 'gloopy' : 'coder'); b.classList.toggle('on', now); if (now) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (phone()) window.gfPhoneUI.lit(); // (The profile stays lit while it, or a page of settings, shows.)
   }
 
   // ── NAMES WHILE WRITING @: the people of the chat, then your own Mates ──
