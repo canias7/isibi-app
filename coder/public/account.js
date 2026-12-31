@@ -16,6 +16,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phone = () => !!(window.gfPhoneUI && window.gfPhoneUI.on()), inApp = /GoFartherApp\//.test(UA), PAGE = () => window.CoderPage;
   const IC = {
+    hash: '<path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c0-3.6 2.7-5.8 6.2-5.8s6.2 2.2 6.2 5.8M15.8 4.9a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.3.7 3.7 2.7 3.7 5.4"/>',
     use: '<path d="M4 15.5a8 8 0 1 1 16 0M12 15.5l3.5-4.5"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
@@ -50,7 +51,7 @@
   const oldApp = !window.gfOne && !!(desk && desk.voice), lookElsewhere = oldApp && typeof desk.voice.look === 'function';
   const PAGES = {
     set: () => group([boss() ? ['set-team', 'team', 'Team'] : null, plans() && window.gfPlan.sells && window.gfPlan.sells() ? ['billing', 'card', 'Billing'] : null, plans() ? ['plan', 'use', 'Usage'] : null]) + group([['general', 'gear', 'General']]) + group([['help', 'help', 'Help']]) + (oldApp ? '' : group([['out', 'out', 'Sign out', '', { plain: 1 }]])),
-    general: () => { const m = T() && T().mine(); return group([['notifications', 'bell', 'Notifications', vals.bell], lookElsewhere ? null : ['appearance', 'sun', 'Appearance', theme()], ['voice', 'wave', 'Voice']]) + group([hasMates() || vals.mates ? ['mate-settings', 'set', 'Mate settings'] : null, ['settings', 'code', 'Coder settings']]) +
+    general: () => { const m = T() && T().mine(); return group([['notifications', 'bell', 'Notifications', vals.bell], lookElsewhere ? null : ['appearance', 'sun', 'Appearance', theme()], ['voice', 'wave', 'Voice']]) + group([hasMates() || vals.mates ? ['mate-settings', 'set', 'Mate settings'] : null, ['settings', 'code', 'Coder settings'], window.gfMessages && window.gfMessages.placed && window.gfMessages.placed() ? ['message-settings', 'hash', 'Messages settings'] : null]) +
       group([oldApp ? null : ['two-step', 'key', 'Two-step sign-in', vals.two], m && !m.stop && m.role !== 'owner' ? ['team-you', 'eye', 'You and this team'] : null, ['privacy', 'shield', 'Privacy Policy', '', { href: '/privacy' }], ['terms', 'doc', 'Terms of Service', '', { href: '/terms' }]]) + (oldApp ? '' : group([['delete-account', 'bin', 'Delete account']])); },
     help: () => group([['guide', 'book', 'Guide', '', { href: '/docs' }], window.GfNews ? ['news', 'log', 'What’s new'] : null]) + group([SUPPORT_ADDRESS ? ['support', 'msg', 'Contact support', '', { href: 'mailto:' + SUPPORT_ADDRESS }] : null, ['report', 'warn', 'Report a problem']]) + (version() ? '<p class="ac-ver">' + esc(version()) + '</p>' : ''),
   };
@@ -168,7 +169,7 @@
     const h = bar(u.used, 'Used this month') + '<span>' + u.used + '% used</span>' + icon('up', 14, 2.2); if (b._h !== h) { b._h = h; b.innerHTML = h; b.setAttribute('aria-label', 'Usage: ' + u.used + '% of this month’s amount is used'); }
   }
   const look = () => { next(); strip(); draw(); if (open) open.draw(); };
-  ['gf:plan', 'gf-profile', 'resize'].forEach((n) => window.addEventListener(n, look));
+  ['gf:plan', 'gf-profile', 'resize', 'gf:messages'].forEach((n) => window.addEventListener(n, look));
 
   const api = window.gfAccount = {
     show, card, sheet, meter, now, row, group, icon, look, chair: CHAIR, close: () => { if (open) open.close(); },

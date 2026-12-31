@@ -158,7 +158,7 @@
     const SETS = {
       set: ['Settings', '', ''], 'set-team': ['Team', 'team', 'set'], billing: ['Billing', 'billing', 'set'], plan: ['Usage', 'plan', 'set'], general: ['General', 'general', 'set'], help: ['Help', 'help', 'set'],
       notifications: ['Notifications', 'notifications', 'general'], appearance: ['Appearance', 'appearance', 'general'], voice: ['Voice', 'voice', 'general'],
-      settings: ['Coder settings', 'coder', 'general'], activity: ['Activity', 'activity', 'settings'], 'mate-settings': ['Mate settings', 'mate', 'general'],
+      settings: ['Coder settings', 'coder', 'general'], activity: ['Activity', 'activity', 'settings'], 'mate-settings': ['Mate settings', 'mate', 'general'], 'message-settings': ['Messages settings', 'messages', 'general'],
       ...(NO_PROFILE ? {} : { profile: ['Edit profile', 'profile', ''], 'two-step': ['Two-step sign-in', 'two-step', 'general'], 'delete-account': ['Delete account', 'delete-account', 'general'] }),
       report: ['Report a problem', 'report', 'help'],
     };
@@ -178,7 +178,7 @@
     const isSet = (h) => Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     // (A desktop app from before a page answers nothing at that page's address, not even its chats: there it keeps the chat's own. 2026-12-28.)
-    const NEWER = ['vault', 'storage', 'billing'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
+    const NEWER = ['vault', 'storage', 'billing', 'message-settings'], unknown = (h) => { const D = window.gofartherDesktop; return !!D && NEWER.includes(h) && !(Array.isArray(D.addresses) && D.addresses.includes(PATHS[h])); };
     const pathOf = (h) => (gl() && !isSet(h) ? '/gloopy' : '') + (h === 'billing' && unknown(h) ? PATHS.plan : unknown(h) ? (gl() ? '' : '/') : PATHS[h] || '/' + h);
     // (There Billing is at Usage's address with a mark behind it: a page of Settings needs one of its own.)
     const AT = '?tab=billing', markOf = (h) => (h === 'billing' && unknown(h) ? AT : location.search === AT ? '' : location.search);
@@ -21314,7 +21314,7 @@
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), vault: () => GL.vault(), storage: () => GL.storage(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), 'mate-settings': () => showGloopySettings(), plans: () => window.gfPlan.show('plans'), connectors: () => showConnectors() } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, ...Object.fromEntries(['settings', 'notifications', 'appearance', 'voice'].map((k) => [k, () => showSettings(k)])), ...Object.fromEntries(['profile', 'two-step', 'delete-account'].map((k) => [k, () => showProfile(k)])),
       ...(window.gfAccount ? Object.fromEntries(['set', 'set-team', 'general', 'help'].map((k) => [k, () => window.gfAccount.show(k)])) : {}), report: () => feedbackForm('', null, 'report'), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'), billing: () => window.gfPlan.show('billing'),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, 'message-settings': () => { if (window.gfMessages) window.gfMessages.settings('message-settings'); else PAGE.open('general', 'replace'); }, plan: () => window.gfPlan.show('plan'), billing: () => window.gfPlan.show('billing'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
