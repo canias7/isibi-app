@@ -5433,7 +5433,7 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   grace, once for as long as it stays unpaid, with at most $5 of use; everything paid for the time given back ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
 - **Bills of a plan that is over** (`dropBills`): Stripe leaves the bill of an unpaid renewal open when its plan ends, and its page would still take the money. It is taken back (void) when the plan is cancelled
   here, when Stripe's news says it ended, and when the account is deleted. Only the living plan's own bill has "Pay" in the list of invoices.
-- **Where receipts go** (`newMail`, for a team `teamMail`): Stripe writes to its customer's address, so it is told when somebody signs in with another one, and when a team gets another Owner. The record keeps a mark
+- **Where receipts go** (`newMail`, for a team `billTo`): Stripe writes to its customer's address, so it is told when somebody signs in with another one, and when a team gets another Owner. The record keeps a mark
   of the address Stripe was last told, never the address.
 - **Settings > Billing** is one box of rows that open in place: Plan, Payment method, Extra usage, Invoices, Cancel plan. A payment problem is said above it. A page can open with
   a row open: `/settings/billing?open=extra`. The phone apps have no such tab; ending a plan is under Usage there. A desktop app from before the address uses `/settings/plan?tab=billing`.
