@@ -108,8 +108,10 @@ export function signInsOf(auths, others) {
   };
 }
 
-async function getJson(fetchFn, url) {
-  try { const r = await fetchFn(url, { headers: { accept: "application/json", "mcp-protocol-version": "2025-06-18" }, signal: AbortSignal.timeout(10_000) }); if (!r.ok) return null; const j = await r.json().catch(() => null); return j && typeof j === "object" ? j : null; } catch { return null; }
+// (`busy`: told when it gave no answer, or said it can't answer now: that is not the same as having none. 2026-12-31, as src/coder-mcp.mjs getMeta.)
+const isBusy = (r) => r.status === 429 || r.status >= 500;
+async function getJson(fetchFn, url, busy = () => {}) {
+  try { const r = await fetchFn(url, { headers: { accept: "application/json", "mcp-protocol-version": "2025-06-18" }, signal: AbortSignal.timeout(10_000) }); if (isBusy(r)) busy(); if (!r.ok) return null; const j = await r.json().catch(() => null); return j && typeof j === "object" ? j : null; } catch { busy(); return null; }
 }
 
 /**
@@ -145,23 +147,24 @@ export function insufficientScopeOf(header) {
  */
 export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "", had = "") {
   const o = oauth && typeof oauth === "object" ? oauth : {};
+  let busy = false; const ask = (u) => getJson(fetchFn, u, () => { busy = true; });
   const u = new URL(serverUrl);
   const path = u.pathname.replace(/\/$/, "");
   const hinted = resourceMetadataOf(wwwAuth);
-  const prm = (hinted && (await getJson(fetchFn, hinted))) || (path && (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource" + path))) || (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource"));
+  const prm = (hinted && (await ask(hinted))) || (path && (await ask(u.origin + "/.well-known/oauth-protected-resource" + path))) || (await ask(u.origin + "/.well-known/oauth-protected-resource"));
   let issuer = prm && Array.isArray(prm.authorization_servers) && typeof prm.authorization_servers[0] === "string" ? prm.authorization_servers[0] : u.origin;
   let meta = null;
   const override = typeof o.authServerMetadataUrl === "string" ? o.authServerMetadataUrl.trim() : "";
   if (override) {
     if (!/^https:\/\//i.test(override)) throw new Error("oauth.authServerMetadataUrl must be an https address");
-    meta = await getJson(fetchFn, override);
+    meta = await ask(override);
     if (!meta) throw new Error("the sign-in settings at oauth.authServerMetadataUrl could not be read");
     if (typeof meta.issuer === "string" && meta.issuer) issuer = meta.issuer;
   }
   const iu = new URL(issuer);
   const ip = iu.pathname.replace(/\/$/, "");
   // (An issuer with a path has its own settings there: every place of its own first, the site's root last, as the Worker's discover. 2026-12-30.)
-  if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (ip && ((await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || (await getJson(fetchFn, iu.origin + ip + "/.well-known/openid-configuration")))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (!ip && (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration"))) || {};
+  if (!meta) meta = (ip && (await ask(iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (ip && ((await ask(iu.origin + "/.well-known/openid-configuration" + ip)) || (await ask(iu.origin + ip + "/.well-known/openid-configuration")))) || (await ask(iu.origin + "/.well-known/oauth-authorization-server")) || (!ip && (await ask(iu.origin + "/.well-known/openid-configuration"))) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
@@ -184,6 +187,8 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     authMethods: listed(meta.token_endpoint_auth_methods_supported),
     // (Client ID Metadata Documents: the server reads Go Farther's client document by its address, so nothing is registered.)
     cimd: meta.client_id_metadata_document_supported === true,
+    // (No settings read, and one of its places gave no answer: it may well have them.)
+    busy: busy && !meta.authorization_endpoint,
   };
 }
 
@@ -275,13 +280,17 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
   if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
   else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
+  let busy = ep.busy === true;
   if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register && safeAuthUrl(ep.register)) {
     try {
       const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), application_type: "native", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
+      if (isBusy(r)) busy = true;
       const j = r.ok ? await r.json().catch(() => null) : null;
       if (j && typeof j.client_id === "string") { clientId = j.client_id; clientSecret = typeof j.client_secret === "string" ? j.client_secret : ""; authMethod = clientSecret ? (typeof j.token_endpoint_auth_method === "string" && j.token_endpoint_auth_method.startsWith("client_secret_") ? j.token_endpoint_auth_method : authMethodOf(ep.authMethods)) : ""; }
-    } catch { /* below */ }
+    } catch { busy = true; }
   }
+  // (Down for a moment is not "it doesn't let us": that sent people off to register an app of their own. 2026-12-31.)
+  if (!clientId && busy) { cb.close(); return { error: "This connector's sign-in could not be found right now, because its sign-in server could not be reached; try again in a few minutes." }; }
   if (!clientId) { cb.close(); return { error: "This server does not let Go Farther register for a sign-in. Add it with your own OAuth client: register an app on the server, then put its Client ID and secret under Advanced (or /mcp add --client-id … --client-secret)." }; }
   const verifier = b64url(randomBytes(32));
   const state = b64url(randomBytes(16));
