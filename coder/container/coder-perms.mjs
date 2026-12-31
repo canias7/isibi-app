@@ -3303,6 +3303,44 @@ export function changePaths(c, { cwd = "/", home = "" } = {}) {
   for (const x of args) if (x.glob && !x.text.startsWith("-") && FILE_PROGS.has(prog) && !listed.includes(x.text)) listed.push(x.text);
   return { prog, paths: placeArgs(listed, args, dir, home) };
 }
+/**
+ * WHAT ELSE A COMMAND CHANGES (2026-12-31), for the scripts the person's guard hooks run: `files`, what it names in eval, through a variable or by a
+ * wildcard (`expand`: the files one stands for), with sort -o, or with perl, ruby or git; `folders`, moved or removed with all that is in them; `into`,
+ * `{ from, to }`: a file or a folder copied or moved to a place inside another folder.
+ */
+const GIT_NAMES = new Set(["rm", "mv", "checkout", "restore", "clean"]), INTO = new Set(["cp", "mv", "install", "ln", "rsync"]);
+export function alsoChanges(command, { cwd = "/", home = "", expand = null } = {}) {
+  const read = readCommand(command, { cwd, home, vars: true }), files = [], folders = [], into = [];
+  if (!read.ok) return { files, folders, into };
+  const all = (x, dir) => { const p = fullPath(x, dir); if (!p || !x.glob) return p ? [p] : []; try { return (expand && expand(p)) || []; } catch { return []; } };
+  for (const x of read.writes) if (x.path && !x.expand && !x.glob) files.push(x.path);
+  for (const c of read.cmds || []) {
+    let dir = c.dir === undefined ? cwd : c.dir, w = unwrapped(c.words), prog = w[0] && !w[0].expand ? progName(w[0].text) : "";
+    if (!prog || dir === false) continue;
+    let git = false;
+    if (prog === "git") { let k = 1; for (; k < w.length && w[k].text.startsWith("-"); k++) if (/^(-[cC]|--(git-dir|work-tree|namespace))$/.test(w[k].text) && ++k < w.length && w[k - 1].text === "-C") dir = fullPath(w[k], dir) || dir; if (!w[k] || !GIT_NAMES.has(w[k].text) || w.slice(k).some((x) => /^(-[bB]|--orphan)$/.test(x.text))) continue; git = true; prog = w[k].text; w = w.slice(k); }
+    // (The words that are no option, and the folder -t names.)
+    const named = []; let target = null, out = null;
+    for (let k = 1; k < w.length; k++) {
+      const t = w[k].text, m = /^(?:--target-directory=|-t(?=.))(.+)$/.exec(t);
+      if (INTO.has(prog) && !git && (t === "-t" || t === "--target-directory")) target = w[++k] || null;
+      else if (INTO.has(prog) && !git && m) target = { ...w[k], text: m[1] };
+      else if (prog === "sort" && (t === "-o" || t === "--output")) out = w[++k] || null;
+      else if (prog === "sort" && /^(-o|--output=)./.test(t)) out = { ...w[k], text: t.replace(/^(-o|--output=)/, "") };
+      else if (!t.startsWith("-")) named.push(w[k]);
+    }
+    if (out) files.push(...all(out, dir));
+    if (INTO.has(prog)) {
+      const to = target || (named.length > 1 ? named.pop() : null), at = to ? all(to, dir)[0] : "";
+      for (const x of named) for (const from of all(x, dir)) {
+        if (prog === "mv") { files.push(from); folders.push(from); }
+        if (at) into.push(/(^|\/)\.?$/.test(x.text) ? { from, to: at } : { from, to: at + "/" + from.split("/").pop() }, { from, to: at });
+      }
+    } else if (prog === "rm" || prog === "rmdir" || git) for (const x of named) for (const p of all(x, dir)) { files.push(p); folders.push(p); }
+    else if (["sed", "perl", "ruby"].includes(prog) ? w.some((x) => /^-[a-zA-Z0-9]*i|^--in-place/.test(x.text)) : Object.hasOwn(CHANGE_ARGS, prog) || prog === "touch") for (const x of named) files.push(...all(x, dir));
+  }
+  return { files, folders, into };
+}
 /** Whether a command sets HOME itself, so a ~ in it can't be placed (readCommand leaves such a ~ unplaced). */
 export const setsHome = (command) => SETS_HOME.test(String(command ?? ""));
 /** Claude Code's words for a command that changes folder more than once (see bashDecision). */

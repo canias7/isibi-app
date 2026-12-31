@@ -88,7 +88,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs";
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
-import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
+import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets, psPlaces } from "./coder-psparse.mjs";
 import { isAbsolute, join as joinPath, posix as pathPosix, win32 as pathWin } from "node:path";
 import { samePageOnce } from "./gloopy-check.mjs";
 import { statSync, readFileSync } from "node:fs";
@@ -108,7 +108,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, alsoChanges, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -937,6 +937,17 @@ export function psChangePaths(parsed, command, abs) {
   }
   for (const m of String(command || "").matchAll(PS_DOTNET_WRITE)) for (const q of m[2].matchAll(/(['"])([^'"]+)\1/g)) add(q[2]);
   return out;
+}
+/** The same for the scripts of guard hooks, with what alsoChanges tells of a Bash command: { files, folders, into }. `expand`: the files a wildcard stands for (2026-12-31). */
+export function psAlsoChanges(parsed, command, abs, expand = null) {
+  const each = (w) => { const t = String(w).replace(/^['"]|['"]$/g, ""), p = t && !/[$`]/.test(t) ? abs(t) : ""; if (!p || !/[*?[]/.test(p)) return p ? [p] : []; try { return (expand && expand(p)) || []; } catch { return []; } };
+  const files = psChangePaths(parsed, command, abs).flatMap(each), folders = [], into = [];
+  for (const c of parsed && parsed.valid ? psCommands(parsed) : []) {
+    const m = c.elementType === "CommandAst" ? psPlaces(c) : null; if (!m) continue;
+    for (const w of m.gone) { const p = each(w); files.push(...p); folders.push(...p); }
+    const to = m.to ? each(m.to)[0] : ""; if (to) for (const w of m.take) for (const from of each(w)) into.push({ from, to: to.replace(/\/+$/, "") + "/" + from.replace(/\/+$/, "").split("/").pop() }, { from, to });
+  }
+  return { files, folders, into };
 }
 /** A .NET call that writes, moves, copies or deletes a file: [IO.File]::WriteAllText('x', ...), [System.IO.File]::Delete("x"). */
 const PS_DOTNET_WRITE = /\[(?:System\.)?IO\.File\]::(Write\w*|Append\w*|Copy|Move|Delete|Replace|Create\w*|Open(?:Write)?|SetAttributes)\s*\(([^)]*)\)/gi;
@@ -5776,7 +5787,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
    * (In a Windows chat both sides are read in one spelling, /d/x, whether the call wrote D:\x, D:/x or a link's name, and on
    * Windows and a Mac in any letter case, as their disks take one; the name shown is Windows' own. FC33, 2026-12-22.)
    */
-  const hookScriptHit = (paths) => {
+  const hookScriptHit = (paths, more = null) => {
     if (!hookList.length) return "";
     const scripts = hookScriptPaths(hookList, { root: deps.root || "/", home: deps.home || "" });
     if (!scripts.length) return "";
@@ -5785,8 +5796,13 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     const both = (p) => { const r = (() => { try { return px(String(realPath(p) || "")); } catch { return ""; } })(); return [...new Set([fold(p), ...(r ? [fold(pathPosix.normalize(r))] : [])])]; };
     const known = new Set(scripts.flatMap(both));
     for (const p of Array.isArray(paths) ? paths : []) { const at = typeof p === "string" ? px(p) : ""; if (at && both(pathPosix.normalize(at)).some((x) => known.has(x))) return winShown(pathPosix.normalize(at), [deps.root]); }
+    // (A command's folders, moved or removed with all that is in them, and what it puts into a folder: alsoChanges. 2026-12-31.)
+    const within = (s, dir) => { for (const d of both(pathPosix.normalize(px(dir) || "/"))) for (const x of both(s)) if (d !== "/" && x.startsWith(d + "/")) return x.slice(d.length); return ""; };
+    for (const s of more ? scripts : []) if (more.folders.some((f) => within(s, f)) || more.into.some((m) => both(s).some((x) => both(pathPosix.normalize(px(m.to) || "/")).includes(x)) && !isFolder(m.to) || (within(s, m.to) && pathExists(m.from + within(s, m.to))))) return winShown(s, [deps.root]);
     return "";
   };
+  /** The guard script a command changes: by the files it names, or as alsoChanges reads it. */
+  const hookScriptOf = async (command, where0, ps, psAbs) => { const more = ps ? psAlsoChanges(await psParse(command), command, psAbs, (p) => expandGlob(p)) : alsoChanges(command, { cwd: where0 || deps.root || "/", home: deps.home || "", expand: (p) => expandGlob(p) }); return hookScriptHit(ps ? more.files : [...commandChanges(command, where0), ...more.files], more); };
   /** The full paths a command changes, as the permission check reads it (redirections and tee, and the file commands). */
   const commandChanges = (command, where0) => {
     try {
@@ -9842,7 +9858,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // where the page or a rule would let it run; never sent to the checker for it. (It took the place of the switch
         // "Check edits to safety hook scripts in Auto", hookScriptCheck, which still decides where the page sends no lists.)
         if (!ask && !github && !c.rerun && specialOf("hookScripts")) {
-          const hs = hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0));
+          const hs = await hookScriptOf(command, where0, c.ps, psAbs);
           if (hs && specialOf("hookScripts") === "deny") { refuse(hookScriptDeniedWhy(hs)); continue; }
           if (hs) ask = { kind: "hookscript", paths: [hs], allow: [allowRunText(command)], why: hookScriptAskWhy(hs), note: "it changes your hook script " + hs, github: hookScriptAskWhy(hs) };
         }
@@ -9948,7 +9964,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // (A COMMAND THAT CHANGES A SCRIPT A PERMISSION HOOK RUNS, in Auto: checked even where the owner's rules or a hook's allow
         // would have let it run unchecked; Claude Code 2.1.346, safety item 3 of 2026-12-15. Bash only: a PowerShell command's
         // writes are not read this way.)
-        const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
+        const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? await hookScriptOf(command, where0, c.ps, psAbs) : "";
         // (PLAN WITH ITS CHECKER ON, the owner 2026-12-16, "put a switch on the settings, but as default the safety check";
         // Claude Code's useAutoModeDuringPlan: "the classifier reviews shell commands other than some critical-path removals
         // instead of prompting you"): a command Plan would ask about, because the Manual list says Ask for it (an ordinary
