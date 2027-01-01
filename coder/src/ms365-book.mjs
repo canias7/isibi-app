@@ -2,7 +2,7 @@
 // looks, charts and notes share. A part of the file that isn't asked for stays as it is, byte for byte; a sheet's rows are kept as text and only the touched
 // ones are taken apart (a big sheet would not fit in memory as a tree), and everything around them is a small tree (ms365-xml.mjs).
 // A workbook made in a way that isn't known here (signed, shared with tracked changes, the "strict" kind) is not changed at all.
-import { openBook, sheetOf, attr, rangeOf, rangeName, colName, relsOf } from "./ms365-office.mjs";
+import { openBook, sheetOf, attr, unx, rangeOf, rangeName, colName, relsOf } from "./ms365-office.mjs";
 import { rezip, cant } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, nodes, get, set, place, drop, textOf, escXml } from "./ms365-xml.mjs";
 
@@ -96,6 +96,8 @@ export function setCellAttr(x, k, v) { x.head = x.head.replace(new RegExp("(^|\\
 export const full = (x) => /<v\b|<is\b|<f\b/.test(x.body);
 export const formulaOf = (x) => { const m = /<f\b([^>]*?)(?:\/>|>([^<]*)<\/f>)/.exec(x.body); return m ? { head: m[1], text: m[2] || "", raw: m[0] } : null; };
 
+/** Whether a part may name a sheet. (Programs write the same sign in several ways, &apos; or &#233;: then it is looked at, whatever it says.) */
+export function mayName(xml, name) { if (/&(?:apos|quot|#)/.test(xml)) return true; const x = xml.toLowerCase(); return [name, name.replace(/'/g, "''")].some((n) => x.includes(escXml(n).toLowerCase())); }
 /** The ranges of an sqref ("A1:B2 D4"), and back. */
 export const areas = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).map((x) => rangeOf(x) || wide(x)).filter(Boolean);
 const wide = (x) => { let m = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i.exec(x); if (m) return rangeOf(m[1] + "1:" + m[2] + "1048576"); m = /^\$?(\d+):\$?(\d+)$/.exec(x); return m ? rangeOf("A" + m[1] + ":XFD" + m[2]) : null; };
@@ -110,6 +112,21 @@ export async function tablesOf(e, sheet) {
   const out = []; for (const r of await e.rels(sheet.path)) if (r.type === "table" && e.has(r.to)) { const t = parse(await e.text(r.to)), node = kid(t, "table"), range = node && rangeOf(get(node, "ref")); if (range) out.push({ path: r.to, rel: r.id, t, node, range, name: get(node, "displayName") || get(node, "name"), top: get(node, "headerRowCount") !== "0", sum: Number(get(node, "totalsRowCount")) > 0, put: () => e.put(r.to, write(t)) }); }
   return out;
 }
+/** Every table of the workbook as its formulas name it: [{ name, cols: [titles] }]. */
+export async function tableNames(e, all) { const out = []; for (const x of all) if (!x.chart) for (const t of await tablesOf(e, x)) out.push({ name: t.name, cols: kidsOf(kid(t.node, "tableColumns"), "tableColumn").map((c) => unx(get(c, "name"))) }); return out; }
+/** The pivot tables of a sheet: [{ name, range }]. What is in them is written by Excel, and written again whenever it works them out. */
+export async function pivotsOf(e, sheet) { const out = []; for (const r of await e.rels(sheet.path)) if (r.type === "pivotTable" && e.has(r.to)) { const p = kid(parse(await e.text(r.to)), "pivotTableDefinition"), l = kid(p, "location"), range = l && rangeOf(get(l, "ref")); if (range) out.push({ name: get(p, "name"), range }); } return out; }
+export async function noPivot(e, sheet, r) { const p = (await pivotsOf(e, sheet)).find((x) => meets(x.range, r)); if (p) throw cant("the pivot table “" + p.name + "” is there (" + rangeName(p.range) + "), and Excel writes it itself"); }
+/** The mark of a cell whose formula gives several cells (cm="1"), and the part of the workbook that says what it means. Without it Excel shows only the first. */
+export async function manyMark(e) {
+  const r = (await e.rels(e.book.main)).find((x) => x.type === "sheetMetadata"), DYN = "XLDAPR", piece = (x) => nodes(parse(x))[0], type = () => piece("<metadataType name=\"" + DYN + "\" minSupportedVersion=\"120000\" copy=\"1\" pasteAll=\"1\" pasteValues=\"1\" merge=\"1\" splitFirst=\"1\" rowColShift=\"1\" clearFormats=\"1\" clearComments=\"1\" assign=\"1\" coerce=\"1\" cellMeta=\"1\"/>"), future = () => piece("<futureMetadata name=\"" + DYN + "\" count=\"1\"><bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\"><xda:dynamicArrayProperties xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\" fDynamic=\"1\" fCollapsed=\"0\"/></ext></extLst></bk></futureMetadata>"), ORDER = ["metadataTypes", "metadataStrings", "mdxMetadata", "futureMetadata", "cellMetadata", "valueMetadata", "extLst"];
+  const t = r && e.has(r.to) ? parse(await e.text(r.to)) : parse("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<metadata xmlns=\"" + MAIN + "\"></metadata>"), m = kid(t, "metadata"); if (!m) throw cant(ODD);
+  const box = (is) => kid(m, is) || place(m, el(is), ORDER), add = (b, k) => { b.kids.push(k); b.self = false; set(b, "count", nodes(b).length); }, types = box("metadataTypes"), at = () => kidsOf(types, "metadataType").findIndex((x) => get(x, "name") === DYN); if (at() < 0) add(types, type());
+  const no = String(at() + 1); if (!kidsOf(m, "futureMetadata").some((x) => get(x, "name") === DYN)) place(m, future(), ORDER); const cells = box("cellMetadata"), l = kidsOf(cells, "bk"), i = l.findIndex((b) => kidsOf(b, "rc").some((x) => get(x, "t") === no)); if (i >= 0) return i + 1;
+  add(cells, el("bk", {}, [el("rc", { t: no, v: 0 })])); if (r && e.has(r.to)) e.put(r.to, write(t)); else { const p = e.has("xl/metadata.xml") ? e.free("xl/metadata") : "xl/metadata.xml"; await e.add(p, write(t), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"); await e.link(e.book.main, "sheetMetadata", p); } return l.length + 1;
+}
+/** As much of a range as has something in it: A1:C1048576 means what is there, not a million empty rows. */
+export function inUse(s, r) { let r2 = 0, c2 = 0; for (const x of s.list()) if (x.n >= r.r1 && x.n <= r.r2) for (const y of cellsIn(x, false)) if (y.c >= r.c1 && y.c <= r.c2 && full(y)) { r2 = x.n; c2 = Math.max(c2, y.c); } return r2 ? { ...r, r2, c2 } : r; }
 /** The merged cells of a sheet. */
 export const mergedOf = (s) => kidsOf(kid(s.ws, "mergeCells"), "mergeCell").map((node) => ({ node, range: rangeOf(get(node, "ref")) })).filter((x) => x.range);
 /** The sheet a tool means, opened for a change. */

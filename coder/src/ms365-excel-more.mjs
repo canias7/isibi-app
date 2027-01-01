@@ -7,17 +7,19 @@ import { Say } from "./own-words.mjs";
 import { part, quoted } from "./ms365-graph.mjs";
 import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared } from "./ms365-files.mjs";
 import { zoneOf } from "./ms365-time.mjs";
-import { sheetOf, rangeOf, rangeName, colName, colNumber, cellsOf, openBook, COLS_MAX, ROWS_MAX } from "./ms365-office.mjs";
-import { bookAt, at, sheetsOf, bare, usedOf, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
+import { sheetOf, rangeOf, rangeName, colName, colNumber, cellsOf, openBook, dayLook, COLS_MAX, ROWS_MAX } from "./ms365-office.mjs";
+import { bookAt, at, sheetsOf, bare, usedOf, onSheet, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
 import { newBook, sheetName, addSheet, changeSheet, deleteSheet, copySheet } from "./ms365-book-sheets.mjs";
 import { shift } from "./ms365-book-shift.mjs";
 import { colour, numberCode, area, formatCells, setSizes, mergeCells, lose, freeze, addRule, deleteRules, limitCells, protect } from "./ms365-book-looks.mjs";
-import { clearCells, replaceWords, seeker, sortRows, filterRows, makeTable, tableName, note } from "./ms365-book-cells.mjs";
+import { clearCells, replaceWords, PLAIN, seeker, sortRows, filterRows, makeTable, tableName, note } from "./ms365-book-cells.mjs";
 import { KINDS, placeOf, makeChart, changeChart, deleteChart, besides } from "./ms365-book-charts.mjs";
 
 const q = (s) => "“" + s + "”", on = (sheet, f) => " of the sheet " + q(sheet) + " in " + q(f.path), LOOK = 20_000, REPLACE = 100_000;
 /** One of a workbook's own things asked through Excel at Microsoft: a part of the sheet by its cells. */
 const cells = (api, sheet, range) => at(api, sheet) + "/range(address=" + part(quoted(range)) + ")";
+/** What takes several calls at Microsoft: when a later one fails, it is said what the ones before did. → go(call), one after the other; `said()`: what was done. */
+function steps(said, some = false) { return async (call) => { try { const x = await call; some = true; return x; } catch (e) { const s = some && e instanceof Say ? said() : ""; throw s ? new Say(s + " Then it stopped: " + e.message) : e; } }; }
 const named = async (g, api, sheet) => sheetOf(await sheetsOf(g, api), sheet).name, NONE = { as: "none" };
 /** "5:7" or "B:D" as numbers. */
 function span(text, rows) { const m = (rows ? /^\$?(\d{1,7})(?::\$?(\d{1,7}))?$/ : /^\$?([a-z]{1,3})(?::\$?([a-z]{1,3}))?$/i).exec(String(text).trim()), v = (x) => (rows ? Number(x) : colNumber(x)), a = m ? v(m[1]) : 0, b = m ? v(m[2] || m[1]) : 0; if (!a || b < a || b > (rows ? ROWS_MAX : COLS_MAX)) throw new Say("Not done: " + (rows ? "\"rows\" is like 5 or 5:7." : "\"columns\" is like B or B:D.")); return [a, b]; }
@@ -64,21 +66,21 @@ async function find(g, a) {
   return n ? q(a.find) + " is in " + n + (n === 1 ? " cell of " : " cells of ") + q(f.path) + (n > 200 ? " (the first 200)" : "") + ":\n\n" + out.join("\n\n") : q(a.find) + " isn’t in " + q(f.path) + (a.sheet ? ", sheet " + q(on1[0].name) : "") + ".";
 }
 /** At Microsoft: what a sheet has is read, and only the cells that change are written. */
-async function replaceAt(g, api, sheet, look) {
-  const used = await usedOf(g, api, sheet), done = []; let formulas = 0; if (!used) return { done, formulas }; const w = used.c2 - used.c1 + 1, step = Math.max(1, Math.floor(5000 / w)); if (w * (used.r2 - used.r1 + 1) > REPLACE) throw new Say("Not done: the sheet " + q(sheet) + " has more than " + REPLACE.toLocaleString("en-US") + " cells. Change it on the computer.");
+async function replaceAt(g, api, sheet, look, done = []) {
+  const used = await usedOf(g, api, sheet); let formulas = 0; if (!used) return { done, formulas }; const w = used.c2 - used.c1 + 1, step = Math.max(1, Math.floor(5000 / w)); if (w * (used.r2 - used.r1 + 1) > REPLACE) throw new Say("Not done: the sheet " + q(sheet) + " has more than " + REPLACE.toLocaleString("en-US") + " cells. Change it on the computer.");
   for (let r1 = used.r1; r1 <= used.r2; r1 += step) {
-    const r = { ...used, r1, r2: Math.min(used.r2, r1 + step - 1) }, x = await g.get(cells(api, sheet, rangeName(r)), { $select: "values,formulas,text" }), was = done.length;
-    const now = x.values.map((l, i) => l.map((v, k) => { const fx = x.formulas[i][k]; if (typeof fx === "string" && /^=./.test(fx)) { if (look.hit(fx)) formulas++; return null; } const num = typeof v === "number"; if (num ? !look.same(v) || !look.hit(String(x.text[i][k])) : typeof v !== "string" || !look.hit(v)) return null; done.push(colName(r.c1 + k) + (r.r1 + i)); const t = num ? look.to : look.swap(v); return t === "" ? "" : (num || look.all) && Number.isFinite(Number(t)) ? Number(t) : "'" + t; }));
-    if (done.length > was) await g.patch(cells(api, sheet, rangeName(r)), { values: now });
+    const r = { ...used, r1, r2: Math.min(used.r2, r1 + step - 1) }, x = await g.get(cells(api, sheet, rangeName(r)), { $select: "values,formulas,numberFormat" }), hits = [];
+    const now = x.values.map((l, i) => l.map((v, k) => { const fx = x.formulas[i][k]; if (typeof fx === "string" && /^=./.test(fx)) { if (look.hit(fx)) formulas++; return null; } const num = typeof v === "number"; if (num ? !look.same(v) || dayLook(String(x.numberFormat[i][k])) : typeof v !== "string" || !look.hit(v)) return null; hits.push(colName(r.c1 + k) + (r.r1 + i)); const t = num ? look.to : look.swap(v); return t === "" ? "" : (num || look.all) && PLAIN.test(t) ? Number(t) : "'" + t; }));
+    if (hits.length) { await g.patch(cells(api, sheet, rangeName(r)), { values: now }); done.push(...hits); }
   } return { done, formulas };
 }
 async function replace(g, a) {
   if (typeof a.replace_with !== "string") throw new Say("Not done: say what comes in its place (\"replace_with\"); \"\" takes it out.");
-  const { f, api } = await bookAt(g, a.path), o = { find: a.find, to: a.replace_with, exact: !!a.match_case, whole: !!a.whole_cell }; let r;
-  if (api) { const all = await sheetsOf(g, api), look = { ...seeker(o), to: o.to }; r = { done: [], formulas: 0, titles: 0, left: [] }; for (const s of a.sheet ? [sheetOf(all, a.sheet)] : all) { const x = await replaceAt(g, api, s.name, look); if (x.done.length) r.done.push([s.name, x.done]); r.formulas += x.formulas; } }
+  const { f, api } = await bookAt(g, a.path), o = { find: a.find, to: a.replace_with, exact: !!a.match_case, whole: !!a.whole_cell }; let r; const where = () => r.done.filter(([, l]) => l.length).map(([s, l]) => q(s) + " " + l.slice(0, 50).join(", ") + (l.length > 50 ? " and " + (l.length - 50) + " more" : "")).join("; ");
+  if (api) { const all = await sheetsOf(g, api), look = { ...seeker(o), to: o.to }, go = steps(() => (where() ? "Only a part was replaced: " + where() + "." : ""), true); r = { done: [], formulas: 0, titles: 0, left: [] }; for (const s of a.sheet ? [sheetOf(all, a.sheet)] : all) { const l = []; r.done.push([s.name, l]); r.formulas += (await go(replaceAt(g, api, s.name, look, l))).formulas; } r.done = r.done.filter(([, l]) => l.length); }
   else { r = await replaceWords(await fileBytes(g, f, BOOK_MAX), { sheet: a.sheet || "", ...o }); if (r.done.length) await changed(g, f, () => r); }
-  const n = r.done.reduce((x, [, l]) => x + l.length, 0), rest = (r.formulas ? " " + r.formulas + (r.formulas === 1 ? " formula has" : " formulas have") + " it too; they were left as they are." : "") + (r.titles ? " " + r.titles + (r.titles === 1 ? " title" : " titles") + " of a table stayed: write those with excel_write." : "") + (r.left.length ? " Protected and left alone: " + r.left.map(q).join(", ") + "." : "");
-  return !n ? "Nothing was replaced in " + q(f.path) + ": " + q(a.find) + " isn’t in its cells." + rest : "Replaced in " + n + (n === 1 ? " cell" : " cells") + " of " + q(f.path) + ": " + r.done.map(([s, l]) => q(s) + " " + l.slice(0, 50).join(", ") + (l.length > 50 ? " and " + (l.length - 50) + " more" : "")).join("; ") + "." + rest;
+  const n = r.done.reduce((x, [, l]) => x + l.length, 0), rest = (r.formulas ? " " + r.formulas + (r.formulas === 1 ? " formula has" : " formulas have") + " it too; they were left as they are." : "") + (r.titles ? " " + r.titles + (r.titles === 1 ? " title" : " titles") + " of a table stayed, because formulas may use " + (r.titles === 1 ? "it" : "them") + ": Excel itself can change " + (r.titles === 1 ? "it." : "them.") : "") + (r.left.length ? " Protected and left alone: " + r.left.map(q).join(", ") + "." : "");
+  return !n ? "Nothing was replaced in " + q(f.path) + ": " + q(a.find) + " isn’t in its cells." + rest : "Replaced in " + n + (n === 1 ? " cell" : " cells") + " of " + q(f.path) + ": " + where() + "." + rest;
 }
 
 // ── CELLS, ROWS AND COLUMNS ──
@@ -134,10 +136,11 @@ async function format(g, a) {
   if (a.lines) how.lines = { where: a.lines, style: a.line_style || "thin", color: a.line_color ? colour(a.line_color, "\"line_color\"") || "000000" : "000000" }; if (!Object.keys(how).length) throw new Say("Not done: say how the cells should look.");
   if (!api) { const x = await changed(g, f, formatCells, { sheet: a.sheet, range: r, how }); return rangeName(r) + on(x.sheet, f) + " look as asked."; }
   const sheet = await named(g, api, a.sheet), me = cells(api, sheet, rangeName(r)), hash = (c) => "#" + c;
-  if (how.font) await g.patch(me + "/format/font", { ...(font.b === undefined ? {} : { bold: font.b }), ...(font.i === undefined ? {} : { italic: font.i }), ...(font.u === undefined ? {} : { underline: font.u ? "Single" : "None" }), ...(font.sz ? { size: font.sz } : {}), ...(font.color ? { color: hash(font.color) } : {}), ...(font.name ? { name: font.name } : {}) });
-  if (how.fill) await g.patch(me + "/format/fill", { color: hash(how.fill) }); else if (how.fill === "") await g.post(me + "/format/fill/clear", undefined, NONE);
-  if (how.align) await g.patch(me + "/format", { ...(align.horizontal ? { horizontalAlignment: big(align.horizontal) } : {}), ...(align.vertical ? { verticalAlignment: big(align.vertical) } : {}), ...(align.wrapText === undefined ? {} : { wrapText: !!align.wrapText }) }); if (how.number) await g.patch(me, { numberFormat: how.number });
-  if (how.lines) { const L = how.lines, [style, weight] = LINE[L.style], all = L.where === "all" || L.where === "none", sides = [...(L.where === "top" || L.where === "bottom" ? [EDGE[L.where]] : Object.values(EDGE)), ...(all && r.r2 > r.r1 ? ["InsideHorizontal"] : []), ...(all && r.c2 > r.c1 ? ["InsideVertical"] : [])]; for (const s of sides) await g.patch(me + "/format/borders/" + s, L.where === "none" ? { style: "None" } : { style, weight, color: hash(L.color) }); }
+  const go = steps(() => "Only some of the looks were changed.");
+  if (how.font) await go(g.patch(me + "/format/font", { ...(font.b === undefined ? {} : { bold: font.b }), ...(font.i === undefined ? {} : { italic: font.i }), ...(font.u === undefined ? {} : { underline: font.u ? "Single" : "None" }), ...(font.sz ? { size: font.sz } : {}), ...(font.color ? { color: hash(font.color) } : {}), ...(font.name ? { name: font.name } : {}) }));
+  if (how.fill) await go(g.patch(me + "/format/fill", { color: hash(how.fill) })); else if (how.fill === "") await go(g.post(me + "/format/fill/clear", undefined, NONE));
+  if (how.align) await go(g.patch(me + "/format", { ...(align.horizontal ? { horizontalAlignment: big(align.horizontal) } : {}), ...(align.vertical ? { verticalAlignment: big(align.vertical) } : {}), ...(align.wrapText === undefined ? {} : { wrapText: !!align.wrapText }) })); if (how.number) await go(g.patch(me, { numberFormat: how.number }));
+  if (how.lines) { const L = how.lines, [style, weight] = LINE[L.style], all = L.where === "all" || L.where === "none", sides = [...(L.where === "top" || L.where === "bottom" ? [EDGE[L.where]] : Object.values(EDGE)), ...(all && r.r2 > r.r1 ? ["InsideHorizontal"] : []), ...(all && r.c2 > r.c1 ? ["InsideVertical"] : [])]; for (const s of sides) await go(g.patch(me + "/format/borders/" + s, L.where === "none" ? { style: "None" } : { style, weight, color: hash(L.color) })); }
   return rangeName(r) + on(sheet, f) + " look as asked.";
 }
 async function size(g, a) {
@@ -156,21 +159,21 @@ async function freezeAt(g, a) { const { f } = await bookAt(g, a.path), rows = a.
 // ── TABLES AND CHARTS ──
 async function table(g, a) {
   const { f, api } = await bookAt(g, a.path), r = area(a.range), name = tableName(a.name); let x; if (!api) x = await changed(g, f, makeTable, { sheet: a.sheet, range: r, name });
-  else { const sheet = await named(g, api, a.sheet); if (r.r2 <= r.r1) throw new Say("Not done: a table needs a title row and at least one row below it."); const t = await g.post(at(api, sheet) + "/tables/add", { address: rangeName(r), hasHeaders: true }); if (name) await g.patch(at(api, sheet) + "/tables/" + part(t.id), { name }); x = { sheet, name: name || t.name }; }
+  else { const sheet = await named(g, api, a.sheet); if (r.r2 <= r.r1) throw new Say("Not done: a table needs a title row and at least one row below it."); let t; const go = steps(() => "The table was made, and is called " + q(t.name) + "."); t = await go(g.post(at(api, sheet) + "/tables/add", { address: onSheet(sheet, r), hasHeaders: true })); if (name) await go(g.patch(at(api, sheet) + "/tables/" + part(t.id), { name })); x = { sheet, name: name || t.name }; }
   return "Made a table of " + rangeName(r) + on(x.sheet, f) + ". It is called " + q(x.name) + (x.titles ? "; " + x.titles + (x.titles === 1 ? " title was" : " titles were") + " written for it, because each needs its own in words" : "") + ".";
 }
 const TYPE = { column: "ColumnClustered", bar: "BarClustered", line: "Line", pie: "Pie", area: "Area", scatter: "XYScatter" }, by = (a) => ({ seriesBy: { columns: "Columns", rows: "Rows" }[a.series_in] || "Auto" });
 const spot = (p) => { const x = rangeOf(p), one = x && x.c1 === x.c2 && x.r1 === x.r2; placeOf(p); return one ? { startCell: rangeName(x) } : { startCell: colName(x.c1) + x.r1, endCell: colName(x.c2) + x.r2 }; };
 async function chart(g, a) {
-  const { f, api } = await bookAt(g, a.path), r = area(a.range); if (!api) { const x = await changed(g, f, makeChart, { sheet: a.sheet, range: r, kind: a.kind, title: a.title || "", place: a.place || "", along: a.series_in || "" }); return "Made a " + a.kind + " chart from " + rangeName(r) + on(x.sheet, f) + ". It is called " + q(x.name) + " and is at " + x.place + "."; }
-  const sheet = await named(g, api, a.sheet), used = a.place ? null : await usedOf(g, api, sheet), to = placeOf(a.place || colName(Math.max(used ? used.c2 : 0, r.c2) + 2) + r.r1), c = await g.post(at(api, sheet) + "/charts/add", { type: TYPE[a.kind], sourceData: rangeName(r), ...by(a) }), me = at(api, sheet) + "/charts/" + part(c.name);
-  await g.post(me + "/setPosition", spot(rangeName(to)), NONE); await g.patch(me + "/title", a.title ? { text: a.title, visible: true } : { visible: false }); return "Made a " + a.kind + " chart from " + rangeName(r) + on(sheet, f) + ". It is called " + q(c.name) + " and is at " + rangeName(to) + ".";
+  const { f, api } = await bookAt(g, a.path), r = area(a.range); if (!api) { const x = await changed(g, f, makeChart, { sheet: a.sheet, range: r, kind: a.kind, title: a.title || "", place: a.place || "", along: a.series_in || "" }); return "Made a " + a.kind + " chart from " + x.range + on(x.sheet, f) + ". It is called " + q(x.name) + " and is at " + x.place + "."; }
+  const sheet = await named(g, api, a.sheet), used = a.place ? null : await usedOf(g, api, sheet), to = placeOf(a.place || colName(Math.max(used ? used.c2 : 0, r.c2) + 2) + r.r1), c = await g.post(at(api, sheet) + "/charts/add", { type: TYPE[a.kind], sourceData: onSheet(sheet, r), ...by(a) }), me = at(api, sheet) + "/charts/" + part(c.name);
+  const go = steps(() => "The chart was made, and is called " + q(c.name) + ".", true); await go(g.post(me + "/setPosition", spot(rangeName(to)), NONE)); await go(g.patch(me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); return "Made a " + a.kind + " chart from " + rangeName(r) + on(sheet, f) + ". It is called " + q(c.name) + " and is at " + rangeName(to) + ".";
 }
 /** A chart at Microsoft, by its name. */
 async function chartAt(g, api, sheet, name) { const l = (await g.list(at(api, sheet) + "/charts", { $select: "id,name" }, 200)).items, c = l.find((x) => x.name.toLowerCase() === name.trim().toLowerCase()); if (!c) throw new Say("There is no chart called " + q(name) + " on " + q(sheet) + "." + (l.length ? " There are: " + l.map((x) => q(x.name)).join(", ") + "." : " It has none.")); return { name: c.name, me: at(api, sheet) + "/charts/" + part(c.name) }; }
 async function chartChange(g, a) {
   if (a.title === undefined && !a.place && !a.range) throw new Say("Not done: say its new title, place or range."); const { f, api } = await bookAt(g, a.path), r = a.range ? area(a.range) : null; let x; if (!api) x = await changed(g, f, changeChart, { sheet: a.sheet, chart: a.chart, title: a.title ?? null, place: a.place || "", range: r, along: a.series_in || "" });
-  else { const sheet = await named(g, api, a.sheet), c = await chartAt(g, api, sheet, a.chart); if (r) await g.post(c.me + "/setData", { sourceData: rangeName(r), ...by(a) }, NONE); if (a.place) await g.post(c.me + "/setPosition", spot(a.place), NONE); if (a.title !== undefined) await g.patch(c.me + "/title", a.title ? { text: a.title, visible: true } : { visible: false }); x = { sheet, name: c.name }; }
+  else { const sheet = await named(g, api, a.sheet), c = await chartAt(g, api, sheet, a.chart); const go = steps(() => "A part of it was changed."); if (r) await go(g.post(c.me + "/setData", { sourceData: onSheet(sheet, r), ...by(a) }, NONE)); if (a.place) await go(g.post(c.me + "/setPosition", spot(a.place), NONE)); if (a.title !== undefined) await go(g.patch(c.me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); x = { sheet, name: c.name }; }
   return "Changed the chart " + q(x.name) + on(x.sheet, f) + ".";
 }
 async function chartDelete(g, a) { const { f, api } = await bookAt(g, a.path); let x; if (!api) x = await changed(g, f, deleteChart, { sheet: a.sheet, chart: a.chart }); else { const sheet = await named(g, api, a.sheet), c = await chartAt(g, api, sheet, a.chart); await g.del(c.me); x = { sheet, name: c.name }; } return "Deleted the chart " + q(x.name) + on(x.sheet, f) + "." + KEPT; }
