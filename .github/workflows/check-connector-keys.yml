@@ -1,0 +1,36 @@
+# Are Go Farther's own keys for its connectors right? (Microsoft 365 for now; see "Connectors of our own" in coder/README.md.)
+# It asks Microsoft to take a made-up sign-in with our key: a wrong or ended key is refused before the sign-in is looked at, so the
+# answer tells which of the two was wrong. Nobody is signed in, nothing is changed or deployed, and no key is ever shown.
+name: check connector keys
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/check-connector-keys.yml"]
+permissions: {}
+jobs:
+  microsoft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ask Microsoft
+        env:
+          ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          KEY: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+        run: |
+          cat > "$RUNNER_TEMP/ask.mjs" <<'JS'
+          const id = (process.env.ID || "").trim(), key = (process.env.KEY || "").trim(), uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+          const end = (ok, words) => { console.log(ok ? words : "::error::" + words); process.exit(ok ? 0 : 1); };
+          if (!id || !key) end(false, "Not set: " + [!id && "MICROSOFT_CLIENT_ID", !key && "MICROSOFT_CLIENT_SECRET"].filter(Boolean).join(", "));
+          if (!uuid.test(id)) end(false, "MICROSOFT_CLIENT_ID is not an application (client) ID.");
+          if (uuid.test(key)) end(false, "MICROSOFT_CLIENT_SECRET is the secret's ID. It has to be its Value.");
+          const form = { client_id: id, client_secret: key, grant_type: "authorization_code", code: "M.C507_BL2.2.U.0a0a0a0a-1111-2222-3333-444444444444", code_verifier: "a".repeat(50), redirect_uri: "https://coder.gofarther.dev/api/coder/connectors/callback" };
+          const r = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", { method: "POST", body: new URLSearchParams(form), signal: AbortSignal.timeout(30_000) });
+          const j = await r.json().catch(() => ({})), code = (/AADSTS\d+/.exec(String(j.error_description || "")) || [""])[0], said = [r.status, String(j.error || "").replace(/[^a-z_]/g, "").slice(0, 40), code].filter(Boolean).join(" ");
+          if (code === "AADSTS7000215") end(false, "Microsoft says the secret is wrong (" + said + "). Copy its Value, not its ID.");
+          if (code === "AADSTS7000222") end(false, "Microsoft says the secret has ended (" + said + "). Make a new one.");
+          if (j.error === "invalid_client" || j.error === "unauthorized_client") end(false, "Microsoft does not take the app or its secret (" + said + ").");
+          if (j.error === "invalid_grant") end(true, "The key is right: Microsoft took it, and refused only the made-up sign-in (" + said + ").");
+          end(false, "Microsoft answered something else (" + said + ").");
+          JS
+          node "$RUNNER_TEMP/ask.mjs"
