@@ -378,7 +378,6 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-bg-copy { color: #a9a9a9 }
 .cd-bg-copy:hover { color: #ededed }
 .cd-bg-copy.is-ok { color: #95e4ac }
-.cd-bg-outlines { color: #ededed; border: 1px solid #4f4f4f }
 .cd-bg-outnote { color: #a9a9a9 }
 .cd-bg-file { color: #a9a9a9 }
 .cd-bg-file code { color: #c9c9c9 }
