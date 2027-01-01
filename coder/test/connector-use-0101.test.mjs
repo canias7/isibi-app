@@ -48,3 +48,10 @@ test("U2 a card's heading is the thing's own name: a guest's, a status's and one
   // (As it was: its own, on top, in a wrapper, or in the thing the tool is for.)
   for (const [l, a] of [["Notes: Create pages", { parent: { page_id: "p1" }, pages: [{ properties: { title: "Plan" }, content: "Hello" }] }], ["Notes: Create page", { title: "Plan", icon: "x" }], ["Notes: createPage", { space: "s", data: { name: "Plan" } }], ["Notes: Make it", { thing: { title: "Plan", icon: "x" } }]]) assert.equal(card(l, a).head, "Plan", l);
 });
+test("U3 a tool that reads or makes says both on its card, and a day there is not is shown as it is sent", () => {
+  assert.equal(card("People: Get or create contact", { email: "a@example.com" }).q, "Read or create contact in People?");
+  assert.equal(card("People: get_contact", { id: "1" }).q, "Read this contact in People?");
+  const when = (start) => card("Calendar: Move event", { start, id: "1" }).rows[0];
+  assert.equal(when("2027-04-31T10:00:00Z"), "Start: 2027-04-31T10:00:00Z"); assert.equal(when("2027-02-29T10:00:00+02:00"), "Start: 2027-02-29T10:00:00+02:00");
+  assert.match(when("2028-02-29T10:00:00Z"), /Feb 29, 2028.*\(your time\)$/); assert.match(when("2027-01-01T01:00:00+09:00"), /\(your time\)$/);
+});

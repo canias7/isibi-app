@@ -66,7 +66,7 @@
     let w = all.filter((x) => !own.has(x)); const v = Object.hasOwn(SAME, w[0] || '') ? SAME[w[0]] : w[0] || '', of = w.slice(1).filter((x, i) => !(i === 0 && /^(?:an?|the|this|new)$/.test(x))), name = 'Use “' + cut(cap(raw), 60) + '” in ' + app + '?';
     if (!raw || !/^[a-z][a-z ]*$/.test(w.join(' '))) return name;
     const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = up(of.join(' ')), last = of[of.length - 1] || '';
-    if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) && !of.some((x) => /^(?:of|in|on|from|for)$/.test(x)) ? ' this ' : ' ') + what + ' in ' + app + '?';
+    if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) && !of.some((x) => /^(?:of|in|on|from|for|or|and)$/.test(x)) ? ' this ' : ' ') + what + ' in ' + app + '?';
     if (!DO.includes(v) || !of.length) return name;
     if (/^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(last)) return name; // ("Deploy to vercel": the app's own name was taken out behind it)
     if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or|all|every|each|my|your)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
@@ -75,8 +75,9 @@
     return (v === 'create' && INTO.test(last) ? 'Add ' : cap(v) + ' ') + it + (['add', 'append', 'insert', 'upload', 'import'].includes(v) || (v === 'create' && INTO.test(last)) ? ' to ' : ['delete', 'remove'].includes(v) ? ' from ' : ' in ') + app + '?';
   }
   const label = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()), WRAP = /^(?:properties|fields|data|args|arguments|input|params|parameters|attributes|payload)$/i, TITLE = /^(?:title|subject|name|summary|headline)$/i, BODY = /^(?:body|text|content|message|description|markdown|html|comment|note|notes)$/i;
-  /** A moment written for computers ("2026-12-31T15:00:00Z") in the person's own time; one with no zone of its own is not one, and stays. */
-  const moment = (t) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/.test(t)) return t; const d = new Date(t); return Number.isFinite(d.getTime()) ? d.toLocaleString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (your time)' : t; };
+  /** A moment written for computers ("2026-12-31T15:00:00Z") in the person's own time; one with no zone of its own is not one, and stays, and so
+      does a day there is not ("2027-04-31" was shown as May 1). */
+  const moment = (t) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/.test(t)) return t; const d = new Date(t), day = new Date(t.slice(0, 10) + 'T00:00:00Z'); return Number.isFinite(d.getTime()) && Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === t.slice(0, 10) ? d.toLocaleString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (your time)' : t; };
   /**
    * WHAT A LONG ID IS CALLED (2026-12-30: "Project id: <20 letters>" told nobody which project): the name this connector itself gave for that very id,
    * earlier in this chat, or "". Only from an answer of a tool for that kind of thing ("list_projects" for a project's id), never from what a query or a
