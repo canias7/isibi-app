@@ -7623,7 +7623,9 @@
   // (With the environment's saved copy, the reference app's own steps for it, in its words: its start-up log says "Restored saved
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
-  const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
+  /** How long something has been going on, on every clock of a chat: "42s", "6m 12s", "1h 5m" (2026-12-31: the answer's own read "372s"). */
+  const sinceClock = (at) => { const s = Math.max(0, Math.floor((Date.now() - (Number(at) || Date.now())) / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
+  const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + sinceClock(from) + '</span>';
   const appAsks = (lastUser) => S.events.slice(lastUser + 1).some((e) => e && e.type === 'elicit' && e.pid && !cardAns(e));
   /** When this answer began, for its clock. */
   function turnFrom(lastUser) {
@@ -7768,7 +7770,7 @@
   function metaTick() {
     stepTick();
     if (!S.root || !S.root.isConnected) return;
-    S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
+    S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = sinceClock(n.dataset.workFrom); if (n.textContent !== t) n.textContent = t; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
@@ -8699,7 +8701,7 @@
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
-    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
+    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : (S.queue || []).length ? 'Waiting for its computer' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
       (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
         : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
@@ -11196,7 +11198,7 @@
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
   }
-  const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
+  const bgClock = (b) => sinceClock(b.at);
   // (A helper's card names its type, Explore, general-purpose or your own; a fork's says Fork; the Background window, 2026-12-15.
   // A connector's task reads "Connector task": owner, 2026-12-15.)
   const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');

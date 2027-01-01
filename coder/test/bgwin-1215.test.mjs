@@ -21,7 +21,7 @@ function bgHTMLWith(list, st = {}) {
   const start = page.indexOf("  const bgList = () =>");
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
 }
 const P = { id: "p1" };
 const LIST = () => [
