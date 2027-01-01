@@ -318,9 +318,9 @@
         w.box.addEventListener('input', () => { w.err(''); asked(w.box, null, ''); }); // (What was wrong is being put right.)
         w.box.onsubmit = async (e) => {
           e.preventDefault(); if (going) return; const stop = (t, at) => { w.err(t); const b = at && $(at); if (b) b.focus(); return null; }, b = send(who.value(), stop, $, w); if (!b) return;
-          const go = $('[type="submit"]'), was = go.textContent; going = true; w.err(''); go.disabled = true; if (b.look) go.textContent = 'Checking…';
+          const go = $('[type="submit"]'), was = go.textContent, on = D.activeElement === go; going = true; w.err(''); go.disabled = true; if (b.look) go.textContent = 'Checking…';
           const had = tasks().map((y) => y.id), had0 = !(ws || []).length, r = b.look ? await wpost(b.look) : await post(b.task); going = false; if (r.status === 200) { if (b.look && !x && had0 && b.look.notifyOn) setTimeout(() => offer(devs), 0); if (b.task) seen(tasks().find((y) => (x ? y.id === x.id : !had.includes(y.id)))); tell.textContent = x ? 'Saved' : 'Created'; return w.close(); }
-          go.disabled = false; go.textContent = was; if (r.data && r.data.question && $('#mtsWhen')) return asked(w.box, $('#mtsWhen'), say(r, '')); w.err(say(r, 'That did not work. Try again.'));
+          go.disabled = false; go.textContent = was; if (on && !D.activeElement.matches('input, select, textarea')) go.focus(); if (r.data && r.data.question && $('#mtsWhen')) return asked(w.box, $('#mtsWhen'), say(r, '')); w.err(say(r, 'That did not work. Try again.'));
         };
         return { ...w, $ };
       }

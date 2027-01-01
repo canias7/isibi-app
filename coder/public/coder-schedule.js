@@ -264,8 +264,8 @@
         w.box.onsubmit = async (e) => {
           e.preventDefault(); if (going) return; const v = { name: $('#cdsName').value.trim(), words: $('#cdsWords').value.trim(), model: $('#cdsModel').value, effort: $('#cdsEffort').value, mode: $('#cdsMode').value, repo: con.shown().includes('github') || (con.shown() === 'all' && $('#cdsRepo')) ? $('#cdsRepo').value : '', con };
           if (!v.words) return stop('Say what it should do.', '#cdsWords'); if (v.name.length > (o.nameMost || NAME)) return stop(tooLong(v.name, o.nameMost || NAME), '#cdsName'); if (o.most && v.words.length > o.most) return stop(tooLong(v.words, o.most), '#cdsWords');
-          const b = o.read(v, stop, $); if (!b) return; const go = $('[type="submit"]'), was = go.textContent; going = true; w.err(''); go.disabled = true; if (o.reads) go.textContent = 'Checking…';
-          const r = await b(); going = false; if (r.status === 200) return; go.disabled = false; go.textContent = was; const t = say(r, FAIL); if (o.reads && r.status === 400) asked(w.box, $('#cdsWords'), t); else w.err(t);
+          const b = o.read(v, stop, $); if (!b) return; const go = $('[type="submit"]'), was = go.textContent, on = D.activeElement === go; going = true; w.err(''); go.disabled = true; if (o.reads) go.textContent = 'Checking…';
+          const r = await b(); going = false; if (r.status === 200) return; go.disabled = false; go.textContent = was; if (on && !D.activeElement.matches('input, select, textarea')) go.focus(); const t = say(r, FAIL); if (o.reads && r.status === 400) asked(w.box, $('#cdsWords'), t); else w.err(t);
         };
         fill($('#cdsRepo')); $(o.fixed ? '#cdsWords' : '#cdsName').focus(); return { ...w, $, con };
       }

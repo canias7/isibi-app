@@ -36,3 +36,10 @@ test("SP3 on a phone, where one day is shown, a search also finds what is on the
     await p.fill("#cdsFind", "invoi"); assert.deepEqual(await rows(), ["Invoices"]); assert.match(await p.innerText(".cds"), /On other days/); await p.fill("#cdsFind", "brief"); assert.deepEqual(await rows(), ["Briefing"]); assert.doesNotMatch(await p.innerText(".cds"), /On other days/); await p.fill("#cdsFind", ""); assert.deepEqual(await rows(), ["Briefing"]);
   } finally { await x.end(); }
 });
+
+test("SP4 after a save that was refused the keyboard is still on the button; pressed again, it asks again (it was on the X, which shut the window with all that was typed)", async () => {
+  for (const mate of [false, true]) {
+    const x = await open({ at: mate ? "/gloopy/schedule" : "/schedule", wait: false, answer: (k, b, u) => { if (!/(schedules|watches)$/.test(u.pathname)) return undefined; if (b && Object.keys(b).length) return [500, { error: "It could not be kept." }]; return /watches$/.test(u.pathname) ? { ok: true, watches: [], apps: {}, connectors: [] } : mate ? { ok: true, schedules: [], log: [] } : { ok: true, cloud: true, trigger_max: 50, triggers: [], alerts: [], alert_connectors: [], crons: [], wake: null }; } }), { p } = x;
+    try { await p.waitForSelector("#mtsNew"); await p.waitForFunction(() => !document.querySelector(".mts-wait")); await p.click("#mtsNew"); if (!mate) await p.fill("#cdsName", "A task"); await p.fill(mate ? "#glsTask" : "#cdsWords", "Do it."); await p.focus('.mts-form [type="submit"]'); await p.keyboard.press("Enter"); assert.equal(await said(p), "It could not be kept."); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => document.activeElement.type), "submit"); await p.keyboard.press("Enter"); await p.waitForTimeout(300); assert.equal(await p.locator(".mts-form").count(), 1); } finally { await x.end(); }
+  }
+});
