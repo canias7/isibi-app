@@ -6,7 +6,7 @@ import { Say } from "./own-words.mjs";
 import { colName, rangeOf, rangeName, unesc as unq, ROWS_MAX, COLS_MAX } from "./ms365-office.mjs";
 import { cant, inside } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, nodes, deep, get, set, drop, textOf, setText } from "./ms365-xml.mjs";
-import { edit, pick, openSheet, cellsIn, cellAt, cellAttr, setCellAttr, formulaOf, full, mergedOf, tablesOf, areas, areasText, mayName } from "./ms365-book.mjs";
+import { edit, pick, openSheet, cellsIn, cellAt, cellAttr, setCellAttr, formulaOf, full, settle, mergedOf, tablesOf, areas, areasText, mayName } from "./ms365-book.mjs";
 import { everyFormula } from "./ms365-book-sheets.mjs";
 import { withRefs, offset, pieces } from "./ms365-formula.mjs";
 
@@ -15,8 +15,8 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase(), ODD_PARTS = { scenar
 /** Where things are afterwards. `v`: a row or a column. */
 function mover({ at, n, del, max }) {
   const pt = (v) => (!del ? (v >= at ? v + n : v) : v < at ? v : v >= at + n ? v - n : null);
-  /** A stretch: what is left of it, or null. One that reaches the sheet's end still does. */
-  const span = (a, b) => { const x = del && a >= at && a < at + n ? at : pt(a), y = b === max ? max : del && b >= at && b < at + n ? at - 1 : pt(b); return x === null || y === null || x > y || x > max ? null : [x, Math.min(y, max)]; };
+  /** A stretch: what is left of it, or null. One that reaches the sheet's end still does (a single cell there is a place like any other). */
+  const span = (a, b) => { const x = del && a >= at && a < at + n ? at : pt(a), y = b === max && a < b ? max : del && b >= at && b < at + n ? at - 1 : pt(b); return x === null || y === null || x > y || x > max ? null : [x, Math.min(y, max)]; };
   return { pt, span };
 }
 /**
@@ -64,7 +64,7 @@ export async function shift(bytes, { sheet: which = "", axis, at, n, del = false
         if (t === "array" && home) { const a = rangeOf((/\bref="([^"]*)"/.exec(f.head) || [])[1]); if (a) { const whole = a[A[0]] === a[A[1]]; if (!whole && (del ? cut(a) && !(a[A[0]] >= at && a[A[1]] < at + n) : at > a[A[0]] && at <= a[A[1]])) stop("one formula fills " + rangeName(a) + ", which would be cut in two"); const b = moved(a); if (!b) continue; head = head.replace(/\bref="[^"]*"/, "ref=\"" + rangeName(b) + "\""); } }
         const now = follow(text, x.name, () => "the sheet “" + x.name + "” (" + colName(c.c) + r.n + ")"); if (now === text && head === f.head) continue;
         r.raw = null; touched = true; c.body = c.body.replace(f.raw, () => "<f" + head.replace(/\s+$/, "") + (now ? ">" + q(now) + "</f>" : "/>"));
-      }
+      } settle(r);
     }
     if (!home) { if (rest(o, x.name, false) || touched) o.put(); }
   }
@@ -113,7 +113,7 @@ export async function shift(bytes, { sheet: which = "", axis, at, n, del = false
     s.rows = l.filter((r) => pt(r.n) !== null); for (const r of s.rows) { const m = pt(r.n); if (m === r.n) continue; r.n = m; r.raw = null; r.head = r.head.replace(/(^|\s)r="\d+"/, "$1r=\"" + m + "\""); if (!r.cells) r.body = r.body.replace(/(<c\b[^>]*?\sr="[A-Z]+)\d+"/g, "$1" + m + "\""); }
     if (!del && (looks.length || own)) { const i = s.rows.findIndex((r) => r.n >= at + n), made = Array.from({ length: n }, (_, j) => ({ n: at + j, head: " r=\"" + (at + j) + "\"" + own, body: "", raw: null, cells: looks.map((c) => ({ ...c })) })); s.rows.splice(i < 0 ? s.rows.length : i, 0, ...made); }
   } else {
-    for (const r of l) { const cells = cellsIn(r, false); if (!cells.length || cells[cells.length - 1].c < (del ? at : at - 1)) continue; const left = !del && cells.find((c) => c.c === at - 1), out = []; for (const c of cells) { const m = pt(c.c); if (m === null) continue; if (m > max) { if (full(c)) throw new Say("Not done: there is something in the last columns of the sheet, which would fall off."); continue; } out.push(m === c.c ? c : { ...c, c: m }); } const st = left && look(left); if (st) out.splice(out.findIndex((c) => c.c >= at + n) < 0 ? out.length : out.findIndex((c) => c.c >= at + n), 0, ...Array.from({ length: n }, (_, j) => ({ ...st, c: at + j }))); r.cells = out; r.raw = null; }
+    for (const r of l) { const cells = cellsIn(r, false); if (!cells.length || cells[cells.length - 1].c < (del ? at : at - 1)) continue; const left = !del && cells.find((c) => c.c === at - 1), out = []; for (const c of cells) { const m = pt(c.c); if (m === null) continue; if (m > max) { if (full(c)) throw new Say("Not done: there is something in the last columns of the sheet, which would fall off."); continue; } out.push(m === c.c ? c : { ...c, c: m }); } const st = left && look(left); if (st) out.splice(out.findIndex((c) => c.c >= at + n) < 0 ? out.length : out.findIndex((c) => c.c >= at + n), 0, ...Array.from({ length: n }, (_, j) => ({ ...st, c: at + j }))); r.cells = out; r.raw = null; settle(r); }
     const cols = kid(ws, "cols"); for (const c of kidsOf(cols, "col")) { const a = Number(get(c, "min")), b = Number(get(c, "max")); let x = span(a, b); if (!x) { drop(cols, c); continue; } if (!del && b === at - 1) x = [a, Math.min(max, b + n)]; set(c, "min", x[0]); set(c, "max", x[1]); } if (cols && !kidsOf(cols, "col").length) drop(ws, cols);
   }
   for (const [r, c, v, words] of fill) { const x = cellAt(s.row(r, true), c); const i = inside(words ? v : { f: v }); setCellAttr(x, "t", i.t); x.body = i.body; }
@@ -121,7 +121,7 @@ export async function shift(bytes, { sheet: which = "", axis, at, n, del = false
   // ── NOTES, PICTURES, CHARTS, NAMES ──
   for (const r of rels) {
     if (r.out || !e.has(r.to)) continue;
-    if (r.type === "comments" || r.type === "threadedComment") { const t = parse(await e.text(r.to)); for (const box of [kid(kid(t, "comments"), "commentList"), kid(t, "ThreadedComments")]) for (const c of box ? nodes(box) : []) { const p = rangeOf(get(c, "ref")), x = p && moved(p); if (!x) drop(box, c); else set(c, "ref", rangeName(x)); } e.put(r.to, write(t)); }
+    if (r.type === "comments" || r.type === "threadedComment") { const t = parse(await e.text(r.to)); for (const box of [kid(kid(t, "comments"), "commentList"), kid(t, "ThreadedComments")]) for (const c of box ? nodes(box) : []) { const p = rangeOf(get(c, "ref")), x = p && moved(p); if (p && !x && !del) throw new Say("Not done: there is a note in the last " + what + " of the sheet, which would fall off."); if (!x) drop(box, c); else set(c, "ref", rangeName(x)); } e.put(r.to, write(t)); }
     if (r.type === "vmlDrawing" && kid(ws, "legacyDrawing") && /(?::id)\s*=\s*"([^"]*)"/.exec(kid(ws, "legacyDrawing").head)?.[1] === r.id) {
       const x = await e.text(r.to); e.put(r.to, x.replace(SHAPE, (sh) => { if (!/ObjectType="Note"/.test(sh)) { stop("the sheet “" + sheet.name + "” has buttons or boxes"); return sh; } const tag = rows ? "Row" : "Column", m = noteAt(sh, tag); if (!m) return sh; const v = pt(m.n + 1); if (v === null) return ""; const by = v - 1 - m.n; return !by ? sh : sh.replace(m.all, () => m.open + (v - 1) + m.end).replace(/(<(?:\w+:)?Anchor>)([^<]*)(<\/(?:\w+:)?Anchor>)/, (_, a, b, c) => { const p = b.split(",").map((y) => Number(y)); if (p.length === 8) { p[rows ? 2 : 0] += by; p[rows ? 6 : 4] += by; } return a + p.join(", ") + c; }); }));
     }

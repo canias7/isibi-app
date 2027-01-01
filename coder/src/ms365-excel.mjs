@@ -37,7 +37,7 @@ export async function usedOf(g, api, sheet) {
 const sizeSaid = (r) => (r ? "used from " + rangeName({ ...r, c2: r.c1, r2: r.r1 }) + " to " + colName(r.c2) + r.r2 : "empty");
 async function sheets(g, a) {
   const { f, api } = await bookAt(g, a.path), out = []; if (api) for (const s of await sheetsOf(g, api)) out.push([s, sizeSaid(out.length < 20 ? await usedOf(g, api, s.name) : null), out.length < 20]);
-  else { const book = await openBook(await fileBytes(g, f, BOOK_MAX)); for (const s of book.sheets) { if (s.chart) { out.push([s, "only a chart", true]); continue; } const c = await cellsOf(book, s), cs = c.cells; out.push([s, sizeSaid(cs.length ? { c1: cs.reduce((n, x) => Math.min(n, x.c), Infinity), r1: cs[0].r, c2: c.cols, r2: c.rows } : null), true]); } }
+  else { const book = await openBook(await fileBytes(g, f, BOOK_MAX)); for (const s of book.sheets) { if (s.chart) { out.push([s, "only a chart", true]); continue; } const c = await cellsOf(book, s, null, { most: 0 }); out.push([s, sizeSaid(c.rows ? { c1: c.c1, r1: c.r1, c2: c.cols, r2: c.rows } : null), true]); } }
   return "“" + f.path + "” has " + out.length + (out.length === 1 ? " sheet" : " sheets") + ":\n" + out.map(([s, size, known]) => "- “" + s.name + "”" + (s.hidden ? ", hidden" : "") + (known ? ", " + size : "")).join("\n");
 }
 /** As much of a range as is shown at once. */
@@ -54,7 +54,7 @@ async function read(g, a) {
     name = sheetOf(await sheetsOf(g, api), a.sheet).name; all = want || (await usedOf(g, api, name)); if (!all) return "The sheet “" + name + "” is empty."; if (all.c2 - all.c1 >= CELLS) throw new Say("Not done: that is too wide. Ask for fewer columns."); r = fitted(all);
     const x = await g.get(at(api, name) + "/range(address=" + part(quoted(rangeName(r))) + ")", { $select: "address,text,formulas" }); rows = x.text || []; for (const [i, l] of (x.formulas || []).entries()) for (const [k, v] of l.entries()) if (typeof v === "string" && /^=./.test(v)) forms.push([colName(r.c1 + k) + (r.r1 + i), v]);
   } else {
-    const book = await openBook(await fileBytes(g, f, BOOK_MAX)), s = sheetOf(book.sheets, a.sheet), c = await cellsOf(book, s, want); name = s.name; old = /<calcPr\b[^>]*fullCalcOnLoad="(?:1|true)"/.test(book.book);
+    const book = await openBook(await fileBytes(g, f, BOOK_MAX)), s = sheetOf(book.sheets, a.sheet), c = await cellsOf(book, s, want, { most: CELLS }); name = s.name; old = /<calcPr\b[^>]*fullCalcOnLoad="(?:1|true)"/.test(book.book);
     if (!want && !c.cells.length) return "The sheet “" + name + "” is empty."; all = want || { c1: 1, r1: 1, c2: c.cols, r2: c.rows }; if (all.c2 - all.c1 >= CELLS) throw new Say("Not done: that is too wide. Ask for fewer columns."); r = fitted(all); const to = Math.min(r.r2, Math.max(r.r1, c.rows));
     rows = Array.from({ length: to - r.r1 + 1 }, () => Array.from({ length: r.c2 - r.c1 + 1 }, () => "")); for (const x of c.cells) if (x.r >= r.r1 && x.r <= to && x.c >= r.c1 && x.c <= r.c2) { rows[x.r - r.r1][x.c - r.c1] = x.v; if (x.f) forms.push([colName(x.c) + x.r, x.f === "=" ? "(the same formula as beside it)" : x.f]); }
   }

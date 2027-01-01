@@ -90,6 +90,8 @@ export const rangeName = ({ c1, r1, c2, r2 }) => colName(c1) + r1 + (c1 === c2 &
 /** What a way to show numbers shows: "date", "time", "both", "hours" (more than a day of them counted on, like 30:15) or "" (anything else). */
 export function dayLook(code) { if (/\[(?:h+|m+|s+)\]/i.test(code)) return "hours"; const f = code.replace(/"[^"]*"|\\.|\[[^\]]*\]|_./g, ""), d = /[yd]/i.test(f) || (/m/i.test(f) && !/[hs]/i.test(f)), t = /[hs]/i.test(f); return /general/i.test(f) ? "" : d && t ? "both" : d ? "date" : t ? "time" : ""; }
 const DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
+/** The workbook's list of texts: { at(i): the XML of one }. (As places in the list: a workbook can have half a million of them, and as many objects would not fit in memory.) */
+export function sharedTexts(xml) { const from = [], re = /<si\b[^>]*?\/>|<si\b[^>]*>[\s\S]*?<\/si>/g; for (let m; (m = re.exec(xml));) from.push(m.index, re.lastIndex); return { at: (i) => (i >= 0 && i * 2 < from.length ? xml.slice(from[i * 2], from[i * 2 + 1]).replace(/^<si\b[^>]*>|<\/si>$/g, "") : "") }; }
 /** An Excel workbook opened: { parts, main, book (its XML), rels, sheets: [{ name, path, hidden }], strings(), styles(), day0 }. */
 export async function openBook(b) {
   const parts = officeParts(b), root = [...(await relsOf(parts, "")).values()].find((r) => r.type === "officeDocument"), main = root && parts.has(root.to) ? root.to : "xl/workbook.xml", book = await parts.text(main);
@@ -98,7 +100,7 @@ export async function openBook(b) {
   let strings = null, styles = null; const of = (type) => ([...rels.values()].find((r) => r.type === type) || {}).to || "";
   return {
     parts, main, book, rels, sheets, day0: /<workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(book) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30),
-    async strings() { if (!strings) strings = [...(await parts.text(of("sharedStrings"))).matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((m) => inText(m[1] || "")); return strings; },
+    async strings() { if (!strings) { const l = sharedTexts(await parts.text(of("sharedStrings"))); strings = (i) => inText(l.at(i)); } return strings; },
     /** For each style number: what it shows (dayLook). */
     async styles() {
       if (styles) return styles;
@@ -116,22 +118,22 @@ export function sheetOf(sheets, name) {
   const real = sheets.filter((s) => !s.chart), want = String(name || "").trim().toLowerCase(), s = want ? real.find((x) => x.name.toLowerCase() === want) : real.find((x) => !x.hidden) || real[0];
   if (!s) throw new Say("There is no sheet called “" + String(name).slice(0, 60) + "”. There are: " + real.map((x) => "“" + x.name + "”").join(", ") + "."); return s;
 }
-/** A sheet's cells: [{ r, c, v (what it shows), f (its formula) }] and its size. Empty ones are left out. */
-export async function cellsOf(book, sheet, within = null) {
-  const xml = await book.parts.text(sheet.path), strings = await book.strings(), styles = await book.styles(), out = []; let rows = 0, cols = 0, r = 0;
+/** A sheet's cells: [{ r, c, v (what it shows), f (its formula) }], and where they begin and end. Empty ones are left out. `most`: only the first so many; `see(cell)`: each is given to it instead. */
+export async function cellsOf(book, sheet, within = null, { most = Infinity, see = null } = {}) {
+  const xml = await book.parts.text(sheet.path), strings = await book.strings(), styles = await book.styles(), out = []; let rows = 0, cols = 0, r = 0, r1 = 0, c1 = Infinity;
   for (const m of xml.slice(Math.max(0, xml.indexOf("<sheetData"))).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     r = Number(attr(m[1], "r")) || r + 1; let c = 0;
     for (const x of (m[2] || "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const at = rangeOf(attr(x[1], "r")); c = at ? at.c1 : c + 1;
       const f = /<f\b[^>]*?(?:\/>|>([^<]*)<\/f>)/.exec(x[2] || ""), raw = (/<v(?:\s[^>]*)?>([^<]*)<\/v>/.exec(x[2] || "") || [])[1], t = attr(x[1], "t"); if (raw === undefined && !f && t !== "inlineStr") continue;
-      let v = raw === undefined ? (t === "inlineStr" ? inText(x[2]) : "") : t === "s" ? strings[Number(raw)] ?? "" : t === "b" ? (raw === "1" ? "TRUE" : "FALSE") : unesc(raw);
+      let v = raw === undefined ? (t === "inlineStr" ? inText(x[2]) : "") : t === "s" ? strings(Number(raw)) : t === "b" ? (raw === "1" ? "TRUE" : "FALSE") : unesc(raw);
       if (raw !== undefined && (!t || t === "n") && raw.trim() && Number.isFinite(Number(raw))) v = numberSaid(Number(raw), styles[Number(attr(x[1], "s")) || 0], book.day0); else if (t === "d") v = isoSaid(v);
       if (v === "" && !f) continue;
-      rows = Math.max(rows, r); cols = Math.max(cols, c);
-      if (!within || (r >= within.r1 && r <= within.r2 && c >= within.c1 && c <= within.c2)) out.push({ r, c, v, ...(f ? { f: "=" + formulaOut(unesc(f[1] || "")), shared: !f[1] } : {}) });
+      rows = Math.max(rows, r); cols = Math.max(cols, c); r1 = r1 || r; c1 = Math.min(c1, c); if (out.length >= most || (within && !(r >= within.r1 && r <= within.r2 && c >= within.c1 && c <= within.c2))) continue;
+      const one = { r, c, v, ...(f ? { f: "=" + formulaOut(unesc(f[1] || "")), shared: !f[1] } : {}) }; if (see) see(one); else out.push(one);
     }
   }
-  return { cells: out, rows, cols };
+  return { cells: out, rows, cols, r1, c1 };
 }
 /** A number as it is said: a day or a time where the cell shows one; else with the 15 digits Excel has (0.3, not 0.30000000000000004). */
 export const numberSaid = (n, kind, day0) => (kind ? dateSaid(n, kind, day0) : String(Number(n.toPrecision(15))));
@@ -147,7 +149,7 @@ export function tableText(rows, r1, c1) {
 async function xlsx(b) {
   const book = await openBook(b), out = [];
   for (const s of book.sheets.filter((x) => !x.chart)) {
-    const { cells, rows, cols } = await cellsOf(book, s), to = Math.min(rows, 2000), grid = Array.from({ length: to }, () => []);
+    const { cells, rows, cols } = await cellsOf(book, s, { r1: 1, r2: 2000, c1: 1, c2: 100 }), to = Math.min(rows, 2000), grid = Array.from({ length: to }, () => []);
     for (const x of cells) if (x.r <= to) grid[x.r - 1][x.c - 1] = x.v || x.f || ""; // (a formula nobody worked out yet is shown as it is)
     out.push("## Sheet “" + s.name + "”" + (s.hidden ? " (hidden)" : "") + (rows ? "\n" + tableText(grid.map((r) => Array.from({ length: Math.min(cols, 100) }, (_, i) => r[i] ?? "")), 1, 1) + (rows > to ? "\n(" + (rows - to) + " more rows. Read them with excel_read.)" : "") : "\n(empty)"));
   }

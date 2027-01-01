@@ -125,8 +125,8 @@ export async function deleteSheet(bytes, { sheet: which, check = false }) {
 
 // ── A COPY ──
 const guid = () => "{" + crypto.randomUUID().toUpperCase() + "}";
-/** What a part points to, written anew: [{ id, full, to, out }]. */
-const relsXml = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map((r) => "<Relationship Id=\"" + escAttr(r.id) + "\" Type=\"" + escAttr(r.full) + "\" Target=\"" + escAttr(r.out ? r.to : "/" + r.to) + "\"" + (r.out ? " TargetMode=\"External\"" : "") + "/>").join("") + "</Relationships>";
+/** What a part points to, written anew: [{ id, full, to, out, mode }]. */
+const relsXml = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map((r) => "<Relationship Id=\"" + escAttr(r.id) + "\" Type=\"" + escAttr(r.full) + "\" Target=\"" + escAttr(r.out ? r.to : "/" + r.to) + "\"" + (r.mode ? " TargetMode=\"" + escAttr(r.mode) + "\"" : "") + "/>").join("") + "</Relationships>";
 const relsAt = (n) => n.replace(/([^/]*)$/, "_rels/$1.rels");
 const TAKEN = { drawing: 1, chart: 1, chartUserShapes: 1, chartStyle: 1, chartColorStyle: 1, themeOverride: 1, comments: 1, vmlDrawing: 1, threadedComment: 1, table: 1, printerSettings: 1, chartEx: 1 }, KEPT = { image: 1, hyperlink: 1 };
 /** A part with what hangs on it, copied under free names. `say`: what changes in the words of each. */

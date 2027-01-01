@@ -62,7 +62,7 @@ async function sheetDelete(g, a) {
 // ── WORDS FOUND AND REPLACED ──
 async function find(g, a) {
   const { f } = await bookAt(g, a.path), book = await openBook(await fileBytes(g, f, BOOK_MAX)), on1 = a.sheet ? [sheetOf(book.sheets, a.sheet)] : book.sheets.filter((s) => !s.chart), look = seeker({ find: a.find, exact: a.match_case, whole: a.whole_cell }), out = []; let n = 0;
-  for (const s of on1) { const hits = []; for (const c of (await cellsOf(book, s)).cells) { const inF = c.f && c.f !== "=" && look.hit(c.f); if (!look.hit(String(c.v)) && !inF) continue; n++; if (n <= 200) hits.push("- " + colName(c.c) + c.r + ": " + String(c.v).replace(/\s+/g, " ").slice(0, 160) + (inF ? " (formula " + c.f.slice(0, 160) + ")" : "")); } if (hits.length) out.push("Sheet " + q(s.name) + ":\n" + hits.join("\n")); }
+  for (const s of on1) { const hits = []; await cellsOf(book, s, null, { see: (c) => { const inF = c.f && c.f !== "=" && look.hit(c.f); if (!look.hit(String(c.v)) && !inF) return; n++; if (n <= 200) hits.push("- " + colName(c.c) + c.r + ": " + String(c.v).replace(/\s+/g, " ").slice(0, 160) + (inF ? " (formula " + c.f.slice(0, 160) + ")" : "")); } }); if (hits.length) out.push("Sheet " + q(s.name) + ":\n" + hits.join("\n")); }
   return n ? q(a.find) + " is in " + n + (n === 1 ? " cell of " : " cells of ") + q(f.path) + (n > 200 ? " (the first 200)" : "") + ":\n\n" + out.join("\n\n") : q(a.find) + " isn’t in " + q(f.path) + (a.sheet ? ", sheet " + q(on1[0].name) : "") + ".";
 }
 /** At Microsoft: what a sheet has is read, and only the cells that change are written. */

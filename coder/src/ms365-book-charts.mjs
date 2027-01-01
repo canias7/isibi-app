@@ -2,10 +2,10 @@
 // that hangs on the sheet's drawing. What a chart made elsewhere looks like stays: only its title, its place or the cells it shows are written anew.
 // And what a sheet has besides its cells, as words, for the tool that only looks.
 import { Say } from "./own-words.mjs";
-import { colName, rangeOf, rangeName, dateSaid } from "./ms365-office.mjs";
+import { colName, rangeOf, rangeName, dateSaid, ROWS_MAX, COLS_MAX } from "./ms365-office.mjs";
 import { cant } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, nodes, deep, get, set, drop, textOf, setText, escXml, escAttr } from "./ms365-xml.mjs";
-import { edit, pick, cellsIn, full, inUse, mergedOf, tablesOf, areas, areasText, REL } from "./ms365-book.mjs";
+import { edit, pick, cellsIn, inUse, settle, mergedOf, tablesOf, areas, areasText, REL } from "./ms365-book.mjs";
 import { reader } from "./ms365-book-cells.mjs";
 import { sheetText } from "./ms365-formula.mjs";
 
@@ -54,11 +54,13 @@ export async function chartsOf(e, sheet) {
 /** A place for a chart: "H2" (the usual size) or "H2:O17". */
 export function placeOf(text) { const r = rangeOf(text); if (!r) throw new Say("Not done: \"place\" is the cell of its top left corner, like H2, or all of it, like H2:O17."); return r.c1 === r.c2 && r.r1 === r.r2 ? { ...r, c2: r.c1 + 7, r2: r.r1 + 14 } : r; }
 const corner = (is, c, r) => "<xdr:" + is + "><xdr:col>" + c + "</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>" + r + "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:" + is + ">";
-async function gridOf(e, s) { const read = await reader(e), rows = new Map(); return (r, c) => { if (!rows.has(r)) { const row = s.row(r); rows.set(r, new Map(row ? cellsIn(row, false).map((x) => [x.c, x]) : [])); } const x = rows.get(r).get(c); return x ? read(x) : { t: "", v: "", shown: "" }; }; }
-/** Where the used cells of a sheet end. */
-const edge = (s) => { let c = 0; for (const r of s.list()) for (const x of cellsIn(r, false)) if (full(x) && x.c > c) c = x.c; return c; };
+/** The cells of a range, each read once: (row, column) → what it is. */
+async function gridOf(e, s, r) {
+  const read = await reader(e), rows = new Map(), none = { t: "", v: "", shown: "" }; for (const row of s.list()) { if (row.n < r.r1 || row.n > r.r2) continue; const l = []; for (const x of cellsIn(row, false)) if (x.c >= r.c1 && x.c <= r.c2) l[x.c - r.c1] = { ...read(x), inner: undefined }; settle(row); rows.set(row.n, l); }
+  return (n, c) => (rows.get(n) || [])[c - r.c1] || none;
+}
 export async function makeChart(bytes, { sheet: which = "", range: all, kind, title = "", place = "", along = "" }) {
-  const e = await edit(bytes), { s, sheet } = await pick(e, which), r = inUse(s, all), series = seriesOf(r, sheet.name, await gridOf(e, s), kind, along), have = await chartsOf(e, sheet), at = place ? placeOf(place) : placeOf(colName(Math.max(edge(s), r.c2) + 2) + Math.max(1, r.r1));
+  const e = await edit(bytes), { s, sheet } = await pick(e, which), r = inUse(s, all), series = seriesOf(r, sheet.name, await gridOf(e, s, r), kind, along), have = await chartsOf(e, sheet), at = place ? placeOf(place) : placeOf(colName(Math.min(COLS_MAX - 8, Math.max((inUse(s, { c1: 1, r1: 1, c2: COLS_MAX, r2: ROWS_MAX }, true) || r).c2, r.c2) + 2)) + Math.max(1, r.r1));
   let no = 1; while (have.some((x) => x.name.toLowerCase() === "chart " + no)) no++; const name = "Chart " + no, path = e.free("xl/charts/chart"); await e.add(path, chartXml(kind, series, title, await themed(e)), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
   const d = (await e.rels(sheet.path)).find((x) => x.type === "drawing"); let dp = d && d.to; if (!dp) { dp = e.free("xl/drawings/drawing"); await e.add(dp, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<xdr:wsDr xmlns:xdr=\"" + XDR + "\" xmlns:a=\"" + A + "\"/>", "application/vnd.openxmlformats-officedocument.drawing+xml"); s.place(el("drawing", { "xmlns:r": REL, "r:id": await e.link(sheet.path, "drawing", dp) })); s.put(); }
   const id = await e.link(dp, "chart", path), t = parse(await e.text(dp)), box = nodes(t)[0], n = Math.max(1, ...deep(box, "cNvPr").map((x) => Number(get(x, "id")) || 0)) + 1;
@@ -72,7 +74,7 @@ export async function changeChart(bytes, { sheet: which = "", chart, title = nul
   const e = await edit(bytes), { s, sheet } = await pick(e, which), c = named(await chartsOf(e, sheet), chart, sheet.name); if (!c.ch || !c.plot) throw cant("“" + c.name + "” is a kind of chart that isn’t known here");
   if (title !== null) { const old = kid(c.ch, "title"); if (old) drop(c.ch, old); if (title) c.ch.kids.unshift(nodes(parse(titleXml(title)))[0]); let a = kid(c.ch, "autoTitleDeleted"); if (!a) { a = el(c.plot.name.slice(0, -"plotArea".length) + "autoTitleDeleted", { val: 0 }); c.ch.kids.splice(c.ch.kids.indexOf(c.plot), 0, a); } set(a, "val", title ? 0 : 1); c.put(); }
   if (range) {
-    if (c.types.length !== 1 || !KINDS.includes(c.kind)) throw cant("“" + c.name + "” is a kind of chart whose cells can’t be changed here"); const theme = await themed(e), t = c.types[0], old = kidsOf(t, "ser"), made = seriesOf(inUse(s, range), sheet.name, await gridOf(e, s), c.kind, along).map((x, i) => nodes(parse(serXml(x, i, c.kind, theme)))[0]), at = old.length ? t.kids.indexOf(old[0]) : t.kids.findIndex((x) => /^(?:dLbls|gapWidth|marker|axId|firstSliceAng)$/.test(x.is));
+    if (c.types.length !== 1 || !KINDS.includes(c.kind)) throw cant("“" + c.name + "” is a kind of chart whose cells can’t be changed here"); const theme = await themed(e), t = c.types[0], old = kidsOf(t, "ser"), all = inUse(s, range), made = seriesOf(all, sheet.name, await gridOf(e, s, all), c.kind, along).map((x, i) => nodes(parse(serXml(x, i, c.kind, theme)))[0]), at = old.length ? t.kids.indexOf(old[0]) : t.kids.findIndex((x) => /^(?:dLbls|gapWidth|marker|axId|firstSliceAng)$/.test(x.is));
     // (The colours and lines each one had stay with it.)
     for (const [i, m] of made.entries()) for (const [is, before] of [["spPr", /^(?:idx|order|tx)$/], ["marker", /^(?:idx|order|tx|spPr)$/]]) { const k = old[i] && kid(old[i], is), x = kid(m, is); if (!k) continue; if (x) drop(m, x); const j = m.kids.findIndex((y) => !before.test(y.is)); m.kids.splice(j < 0 ? m.kids.length : j, 0, k); }
     for (const o of old) drop(t, o); t.kids.splice(at < 0 ? t.kids.length : at, 0, ...made); if (made.length > 1 && !kid(c.ch, "legend")) c.ch.kids.splice(c.ch.kids.indexOf(c.plot) + 1, 0, nodes(parse("<c:legend xmlns:c=\"" + C + "\"><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend>"))[0]); c.put();

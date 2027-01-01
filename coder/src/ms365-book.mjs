@@ -37,8 +37,8 @@ export async function edit(bytes) {
       if (!e.has(n)) return; const t = parse(await e.text("[Content_Types].xml")), types = kid(t, "Types"), o = kidsOf(types, "Override").find((x) => get(x, "PartName").toLowerCase() === "/" + n.toLowerCase()); if (o) { drop(types, o); e.put("[Content_Types].xml", write(t)); }
       changed.set(n, null); if (e.has(relsName(n))) changed.set(relsName(n), null);
     },
-    /** What a part points to: [{ id, type, to, out (an address outside the file) }]. */
-    async rels(n) { const t = e.has(relsName(n)) ? kid(parse(await e.text(relsName(n))), "Relationships") : null; return kidsOf(t, "Relationship").map((r) => { const out = /external/i.test(get(r, "TargetMode")), to = get(r, "Target"); return { id: get(r, "Id"), type: get(r, "Type").split("/").pop(), full: get(r, "Type"), to: out ? to : inside(n, to), out }; }); },
+    /** What a part points to: [{ id, type, to, out (an address outside the file, or a place in the workbook: no part), mode }]. */
+    async rels(n) { const t = e.has(relsName(n)) ? kid(parse(await e.text(relsName(n))), "Relationships") : null; return kidsOf(t, "Relationship").map((r) => { const out = /external/i.test(get(r, "TargetMode")), to = get(r, "Target"); return { id: get(r, "Id"), type: get(r, "Type").split("/").pop(), full: get(r, "Type"), to: out || to.startsWith("#") ? to : inside(n, to), out: out || to.startsWith("#"), mode: get(r, "TargetMode") }; }); },
     async link(n, type, to, full = REL + "/" + type) {
       const have = e.has(relsName(n)) ? parse(await e.text(relsName(n))) : parse("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>"), r = kid(have, "Relationships"), ids = new Set(kidsOf(r, "Relationship").map((x) => get(x, "Id"))); let i = 1; while (ids.has("rId" + i)) i++;
       r.kids.push(el("Relationship", { Id: "rId" + i, Type: full, Target: "/" + to })); r.self = false; e.put(relsName(n), write(have)); return "rId" + i;
@@ -72,14 +72,14 @@ export async function openSheet(e, sheet, { locked = false } = {}) {
     /** The rows, as [{ n, head, body, raw }]; a changed one has `raw` null. */
     list() { if (!s.rows) s.rows = rowsIn(s.data); return s.rows; },
     row(n, make = false) { const l = s.list(); let a = 0, b = l.length; while (a < b) { const k = (a + b) >> 1; if (l[k].n < n) a = k + 1; else b = k; } if (l[a] && l[a].n === n) return l[a]; if (!make) return null; const r = { n, head: " r=\"" + n + "\"", body: "", raw: null, cells: [] }; l.splice(a, 0, r); return r; },
-    put() { if (s.rows) s.data = s.rows.map(rowText).join(""); const at = s.data ? s.head + s.data + "</sheetData>" : "<sheetData/>"; e.put(sheet.path, t.kids.map((k) => (k === ws ? write(ws).replace("<sheetData/>", () => at) : write(k))).join("")); },
+    put() { if (s.rows) { s.data = s.rows.map(rowText).join(""); s.rows = null; } const at = s.data ? s.head + s.data + "</sheetData>" : "<sheetData/>"; e.put(sheet.path, t.kids.map((k) => (k === ws ? write(ws).replace("<sheetData/>", () => at) : write(k))).join("")); },
     place: (k) => place(ws, k, SHEET_ORDER),
   };
   return s;
 }
 const ROW = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, CELL = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
 function rowsIn(data) {
-  const l = [...data.matchAll(ROW)].map((m) => ({ n: Number(attr(m[1], "r")), head: m[1], body: m[2] || "", raw: m[0], cells: null }));
+  const l = []; ROW.lastIndex = 0; for (let m; (m = ROW.exec(data));) l.push({ n: Number(attr(m[1], "r")), head: m[1], body: m[2] || "", raw: m[0], cells: null });
   if (l.some((r, i) => !(r.n > (i ? l[i - 1].n : 0))) || l.reduce((n, r) => n + r.raw.length, 0) !== data.replace(/>\s+<row\b/g, "><row").trim().length) throw cant(ODD); return l;
 }
 /** A row's cells: [{ c, head (its attributes but the address), body }]. Asked for them, the row is written anew later. */
@@ -89,6 +89,9 @@ export function cellsIn(r, touch = true) {
 }
 const cellText = (n) => (x) => "<c r=\"" + colName(x.c) + n + "\"" + (x.head ? (/^\s/.test(x.head) ? "" : " ") + x.head : "") + (x.body ? ">" + x.body + "</c>" : "/>");
 function rowText(r) { if (r.raw !== null) return r.raw; const cells = r.cells ? r.cells.map(cellText(r.n)).join("") : r.body, head = r.head.replace(/\sspans="[^"]*"/, "").replace(/\/?\s*$/, ""); return cells ? "<row" + head + ">" + cells + "</row>" : "<row" + head + "/>"; }
+export const cellsText = (cells, n) => cells.map(cellText(n)).join("");
+/** A row that is done with becomes text again: the cells of a big sheet taken apart all at once don't fit in memory. (Its cells are asked for anew when they are needed again.) */
+export function settle(r) { if (r.cells && r.raw === null) { const t = rowText(r); r.body = cellsText(r.cells, r.n); r.raw = t; } r.cells = null; }
 /** A cell of a row, made when it isn't there. */
 export function cellAt(r, c, make = true) { const l = cellsIn(r, make), i = l.findIndex((x) => x.c >= c); if (i >= 0 && l[i].c === c) return l[i]; if (!make) return null; const x = { c, head: "", body: "" }; if (i < 0) l.push(x); else l.splice(i, 0, x); return x; }
 export const cellAttr = (x, k) => attr(x.head, k);
@@ -125,8 +128,11 @@ export async function manyMark(e) {
   const no = String(at() + 1); if (!kidsOf(m, "futureMetadata").some((x) => get(x, "name") === DYN)) place(m, future(), ORDER); const cells = box("cellMetadata"), l = kidsOf(cells, "bk"), i = l.findIndex((b) => kidsOf(b, "rc").some((x) => get(x, "t") === no)); if (i >= 0) return i + 1;
   add(cells, el("bk", {}, [el("rc", { t: no, v: 0 })])); if (r && e.has(r.to)) e.put(r.to, write(t)); else { const p = e.has("xl/metadata.xml") ? e.free("xl/metadata") : "xl/metadata.xml"; await e.add(p, write(t), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"); await e.link(e.book.main, "sheetMetadata", p); } return l.length + 1;
 }
-/** As much of a range as has something in it: A1:C1048576 means what is there, not a million empty rows. */
-export function inUse(s, r) { let r2 = 0, c2 = 0; for (const x of s.list()) if (x.n >= r.r1 && x.n <= r.r2) for (const y of cellsIn(x, false)) if (y.c >= r.c1 && y.c <= r.c2 && full(y)) { r2 = x.n; c2 = Math.max(c2, y.c); } return r2 ? { ...r, r2, c2 } : r; }
+/** As much of a range as has something in it: A1:C1048576 means what is there, not a million empty rows. `all`: from the first cell that has something, or null. */
+export function inUse(s, r, all = false) {
+  let r1 = 0, r2 = 0, c1 = Infinity, c2 = 0; for (const x of s.list()) { if (x.n < r.r1 || x.n > r.r2) continue; for (const y of cellsIn(x, false)) if (y.c >= r.c1 && y.c <= r.c2 && full(y)) { r1 = r1 || x.n; r2 = x.n; c1 = Math.min(c1, y.c); c2 = Math.max(c2, y.c); } settle(x); }
+  return all ? (r2 ? { r1, r2, c1, c2 } : null) : r2 ? { ...r, r2, c2 } : r;
+}
 /** The merged cells of a sheet. */
 export const mergedOf = (s) => kidsOf(kid(s.ws, "mergeCells"), "mergeCell").map((node) => ({ node, range: rangeOf(get(node, "ref")) })).filter((x) => x.range);
 /** The sheet a tool means, opened for a change. */

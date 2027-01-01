@@ -3,6 +3,8 @@
 // was held against the official schemas and Excel's own rules by hand, over about a thousand workbooks.)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { microsoft, account, put, toolsOf } from "./fixtures/graph-rig.mjs";
 import { partsOf, zipOf } from "./fixtures/office-files.mjs";
 import { newBook } from "../src/ms365-book-sheets.mjs";
@@ -120,4 +122,16 @@ test("XA10 a chart is where it was asked to be, whatever it hangs on, and made o
   const x = await rig(); assert.match(ok(await x.call("excel_add_chart", { range: "A1:B1048576", kind: "column", place: "H2:O17" })), /from A1:B4 .*at H2:O17/); assert.ok((await x.parts())["xl/charts/chart1.xml"].length < 6000); assert.match(ok(await x.call("excel_details")), /“Chart 1” \(column\), at H2:O17, from Sales!\$B\$1, Sales!\$A\$2:\$A\$4/);
   // openpyxl hangs a chart on one cell and says its size in the drawing.
   const one = (p) => ({ ...p, "xl/drawings/drawing1.xml": p["xl/drawings/drawing1.xml"].replace(/<xdr:to>[\s\S]*?<\/xdr:to>/, "<xdr:ext cx=\"5400000\" cy=\"2700000\"/>").replace(/twoCellAnchor/g, "oneCellAnchor").replace(" editAs=\"oneCell\"", "") }), parts = one(await x.parts()), w = await rig({ cut: () => parts }); ok(await w.call("excel_change_chart", { chart: "Chart 1", place: "J3:P20" })); const d = (await w.parts())["xl/drawings/drawing1.xml"]; assert.match(d, /<xdr:twoCellAnchor[^>]*><xdr:from><xdr:col>9<[\s\S]*<\/xdr:from><xdr:to[^>]*><xdr:col>16<[\s\S]*<\/xdr:twoCellAnchor>/); assert.ok(!/<xdr:ext /.test(d)); assert.match(ok(await w.call("excel_details")), /at J3:P20/);
+});
+
+test("XA11 a big sheet, 60,000 rows of words and formulas, is read, sorted, filtered and moved within a Worker's memory", () => {
+  const r = spawnSync(process.execPath, ["--max-old-space-size=110", fileURLToPath(new URL("./fixtures/excel-big.mjs", import.meta.url))], { encoding: "utf8", timeout: 110_000 }); assert.equal(r.status, 0, (r.stderr || "").slice(0, 600)); const l = r.stdout.trim().split("\n"); assert.equal(l.length, 8, r.stdout); for (const x of l) assert.doesNotMatch(x, /^\w+: NOT/);
+  assert.match(l[3], /Sorted A1:F60000/); assert.match(l[6], /30015 rows are shown, 29984 hidden/); assert.match(l[7], /Made a line chart from D1:E60000/);
+});
+
+test("XA12 a note in the sheet's very last cell moves as one cell, and a picture's link to a place in the workbook stays one in a copy", async () => {
+  const x = await rig({ rows: [["a"]] }); ok(await x.call("excel_write_note", { cell: "XFD1048576", text: "end" })); const vml = async (w) => Object.entries(await w.parts()).find(([k]) => /\.vml$/.test(k))[1], notes = async (w) => Object.entries(await w.parts()).find(([k]) => /comments\d*\.xml$/.test(k))[1];
+  assert.match(await vml(x), /<x:Anchor>16380, 15, 10485\d\d, 10, 16382, 31, 1048575, 9</); no(await x.call("excel_insert", { rows: "3" }), /note in the last rows/); no(await x.call("excel_insert", { columns: "C" }), /note in the last columns/); ok(await x.call("excel_delete_rows", { rows: "3:4" })); assert.match(await notes(x), /ref="XFD1048574"/); assert.match(await vml(x), /<x:Row>1048573</);
+  const D = "xl/drawings/drawing1.xml", y = await rig({ cut: (p) => ({ ...p, [S1]: p[S1].replace("</worksheet>", "<drawing xmlns:r=\"" + REL + "\" r:id=\"rId1\"/></worksheet>"), [SR]: link("drawing", "/" + D), [D]: "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\"/>", "xl/drawings/_rels/drawing1.xml.rels": link("hyperlink", "#Sales!A1"), [CT]: p[CT].replace("</Types>", "<Override PartName=\"/" + D + "\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/></Types>") }) });
+  ok(await y.call("excel_copy_sheet", { sheet: "Sales" })); const r = (await y.parts())["xl/drawings/_rels/drawing2.xml.rels"]; assert.match(r, /Target="#Sales!A1"/); assert.doesNotMatch(r, /External/);
 });
