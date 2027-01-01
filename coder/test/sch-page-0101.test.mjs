@@ -2,6 +2,7 @@
 // by the real Worker where the server matters (fixtures/alerts-rig.mjs); GitHub, the connector and the AI are stand-ins. No network, no model.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
 import { alertsRig, LIN } from "./fixtures/alerts-rig.mjs";
 import { rig as mateRig } from "./fixtures/mate-rig.mjs";
@@ -71,4 +72,12 @@ test("SP7 what became of a run reads and looks the same in Coder's Schedule and 
     await ready(c.p); await c.p.click('.mts-it[data-id="t"]'); const task = await got(c.p); await c.p.click(".mts-open .gls-x"); await c.p.click('[data-mts-top="alerts"]'); await c.p.click('li[data-id="a"] [data-open]'); const alert = await got(c.p);
     await m.p.waitForSelector('.mts-it[data-id="t"]'); await m.p.click('.mts-it[data-id="t"]'); const mate = await got(m.p); assert.deepEqual(task.map((r) => r[0]), ["Failed", "Needs your answer", "Done"]); assert.deepEqual(alert, task); assert.deepEqual(mate, task);
   } finally { await c.end(); await m.end(); }
+});
+
+test("SP8 the guide says of an alert's More options what is in them: Stop after, and Keep going after the first time", async () => {
+  const x = await open({ at: "/gloopy/schedule", wait: false, answer: (k, b, u) => (/watches$/.test(u.pathname) ? { ok: true, watches: [], apps: {}, connectors: [] } : /schedules$/.test(u.pathname) ? { ok: true, schedules: [], log: [] } : undefined) }), { p } = x;
+  try {
+    await p.waitForSelector("#mtsNew"); await p.click('[data-mts-top="alerts"]'); await p.click("#mtsNew"); await p.click(".mts-more"); assert.deepEqual(await p.$$eval("#mtsMore :is(select, input)", (l) => l.map((e) => e.id)), ["glwStop", "glwAgain"]);
+    const guide = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), said = /<b>More options<\/b> has ([^.]+)\./.exec(guide)[1]; assert.equal(said, "when it stops, and whether it goes on after the first time");
+  } finally { await x.end(); }
 });
