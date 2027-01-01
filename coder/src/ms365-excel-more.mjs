@@ -101,6 +101,12 @@ async function sort(g, a) {
   if (api) { sheet = await named(g, api, a.sheet); await g.post(cells(api, sheet, rangeName(r)) + "/sort/apply", { fields: by.map((x) => ({ key: x.c - r.c1, sortOn: "Value", ascending: !x.down })), matchCase: false, hasHeaders: titles, orientation: "Rows" }, NONE); } else sheet = (await changed(g, f, sortRows, { sheet: a.sheet, range: r, by, titles })).sheet;
   return "Sorted " + rangeName(r) + on(sheet, f) + " by " + by.map((x) => "column " + colName(x.c) + (x.down ? ", highest first" : "")).join(", then ") + (titles ? ". Its first row stayed on top." : ".");
 }
+/** A filter has one place for each column: what is said of one in several pieces is put together, and what doesn't go together is said, never left out. */
+function joined(where) {
+  const by = new Map(), no = () => new Say("Not done: one column is filtered by one thing: \"is\", \"contains\" or \"empty\", or by \"over\" and \"under\" together.");
+  for (const x of where) { const o = by.get(x.c) || { column: x.column, c: x.c }; by.set(x.c, o); for (const k of ["is", "contains", "over", "under", "empty"]) if (x[k] !== undefined) { if (o[k] !== undefined) throw no(); o[k] = x[k]; } }
+  for (const o of by.values()) { const has = (k) => o[k] !== undefined, n = [has("is"), has("contains"), has("over") || has("under")].filter(Boolean).length; if (o.empty === false && n) delete o.empty; if (n + (has("empty") ? 1 : 0) > 1) throw no(); } return [...by.values()];
+}
 /** What a table at Microsoft is filtered with, or null when its filter can't say it. */
 function criteria(x) {
   const num = (v) => (typeof v === "number" ? v : /^-?\d+(?:\.\d+)?$/.test(String(v).trim()) ? Number(v) : null), two = (c, o) => ({ filterOn: "Custom", criterion1: c[0], ...(c[1] ? { criterion2: c[1], operator: o } : {}) });
@@ -108,7 +114,7 @@ function criteria(x) {
   if (x.contains) return two(["=*" + x.contains.replace(/[*?~]/g, "~$&") + "*"]); if (x.empty !== undefined) return two([x.empty ? "=" : "<>"]); const c = [["over", ">"], ["under", "<"]].filter(([k]) => x[k] !== undefined).map(([k, s]) => [s, num(x[k])]); return !c.length || c.some(([, v]) => v === null) ? null : two(c.map(([s, v]) => s + v), "And");
 }
 async function filter(g, a) {
-  const { f, api } = await bookAt(g, a.path), r = a.range ? area(a.range) : null, where = (a.where || []).map((x) => ({ ...x, c: column(x.column, r) })); if (!a.off && !where.length && !r) throw new Say("Not done: say what the rows that stay have (\"where\"), or \"off\".");
+  const { f, api } = await bookAt(g, a.path), r = a.range ? area(a.range) : null, where = joined((a.where || []).map((x) => ({ ...x, c: column(x.column, r) }))); if (!a.off && !where.length && !r) throw new Say("Not done: say what the rows that stay have (\"where\"), or \"off\".");
   if (api) {
     const sheet = await named(g, api, a.sheet), crit = where.map(criteria), c = where[0] && where[0].c, hit = [];
     for (const t of (await g.list(at(api, sheet) + "/tables", { $select: "id,name" }, 50)).items) { const x = rangeOf(bare((await g.get(at(api, sheet) + "/tables/" + part(t.id) + "/range", { $select: "address" })).address)); if (x && (r ? r.c1 >= x.c1 && r.c2 <= x.c2 && r.r1 >= x.r1 && r.r2 <= x.r2 : !c || (c >= x.c1 && c <= x.c2))) hit.push({ ...t, x }); }
