@@ -121,3 +121,9 @@ test("SP12 the card that asks for a schedule says when it runs in the same words
     const after = await mate({ every: "day", time: "08:00" }, [(w) => ({ type: "user", at: T + 4000, text: "Allowed: " + w }), () => ({ type: "done", at: T + 5000, text: "Done." })]); assert.match(after, /Run “News 08:00” every day at 8:00 AM/); assert.doesNotMatch(after, /at 08:00|\(UTC\)/);
   } finally { await b.close(); }
 });
+
+test("SP13 a Mate's offer to do something regularly says its hour as the browser's clock does: 9 AM, or 9:00 where a day has 24 hours", async () => {
+  const { openChat } = await import("./fixtures/phone-chat.mjs"), { T } = await import("./fixtures/ask-cards.mjs"), { chromium } = await import("./phone-site.mjs"), b = await chromium.launch(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const ev = [{ type: "user", text: "Find flights", at: T }, { type: "routine", at: T + 1000, id: "rabcdefghij", name: "Prices", task: "Look up prices.", when: "every Monday at 09:00 (" + zone + ")" }, { type: "done", text: "It is $183.", at: T + 2000 }];
+  try { for (const [locale, says] of [["en-US", /^Do this every Monday at 9\sAM\?$/], ["de-DE", /^Do this every Monday at 0?9:00\?$/], ["en-GB", /^Do this every Monday at 0?9:00\?$/]]) { const c = await openChat({ newContext: (o) => b.newContext({ ...o, locale }) }, "mate", ev, { site: { width: 1000, height: 700, touch: false, ua: undefined } }); assert.match(await c.p.innerText(".mg-routine .cd-secret-t"), says, locale); await c.end(); } } finally { await b.close(); }
+});
