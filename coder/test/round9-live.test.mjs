@@ -89,7 +89,7 @@ test("R9b Enter on a command's whole name runs it (/autocompact alone says the w
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     assert.equal(await page.inputValue("#cdIn"), "");
-    assert.match(await page.textContent("#cdLog"), /Auto-compact window: auto/);
+    assert.match(await page.textContent("#cdLog"), /Coder chooses by itself when to sum this chat up/);
     for (const c of ["/review", "/init", "/compact"]) {
       await page.click("#cdIn");
       await page.keyboard.type(c);
