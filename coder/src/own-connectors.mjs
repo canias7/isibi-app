@@ -25,7 +25,7 @@ import { CATALOG } from "./coder-catalog.mjs";
 // disconnected while the others stay. Microsoft adds what is asked now to what the person gave the app before ("incremental consent"), and may give a sign-in
 // more than it asked for: a connector still has only its own tools (ms365.mjs).
 // (Every permission is the person's own to give: none needs an admin by itself. "Files.ReadWrite" beside "….All" in Excel: Microsoft's pages name only
-// that one for its workbook calls.)
+// that one for its workbook calls. "Files.Read" in Outlook: only to take a file of their own OneDrive along with a mail.)
 const GRAPH = "https://graph.microsoft.com/v1.0", LOGIN = "https://login.microsoftonline.com/", SUITE = "Microsoft 365";
 const microsoft = (slug, name, logo, about, scopes, more = {}) => ({
   group: "Docs", company: SUITE, suite: SUITE, name, url: "https://gofarther.dev/connectors/" + slug, logo, about, find: "Office 365", ...more,
@@ -43,7 +43,7 @@ const microsoft = (slug, name, logo, about, scopes, more = {}) => ({
 });
 
 export const OWN = Object.freeze([
-  microsoft("outlook", "Outlook", "outlook.svg", "Your mail, its rules and your contacts.", ["Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite", "Contacts.ReadWrite"], { find: "Office 365 Hotmail email", also: ["Hotmail"] }),
+  microsoft("outlook", "Outlook", "outlook.svg", "Your mail, its rules and your contacts.", ["Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite", "Contacts.ReadWrite", "Files.Read"], { find: "Office 365 Hotmail email", also: ["Hotmail"] }),
   microsoft("outlook-calendar", "Outlook Calendar", "outlook.svg", "Your events, invites and free time.", ["Calendars.ReadWrite", "Calendars.ReadWrite.Shared"], { find: "Office 365 Hotmail events meetings" }),
   microsoft("excel", "Excel", "excel.svg", "Make, read and change workbooks.", ["Files.ReadWrite", "Files.ReadWrite.All"], { find: "Office 365 spreadsheets sheets" }),
   microsoft("onedrive", "OneDrive", "onedrive.svg", "Your files, with Word and PowerPoint.", ["Files.ReadWrite.All"], { find: "Office 365 documents pdf", also: ["Microsoft Word", "Microsoft PowerPoint"] }),

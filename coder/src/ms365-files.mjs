@@ -49,8 +49,11 @@ async function sharedAt(g, path) {
 }
 /** What is at this path, or shared with them: { id, at (its address at Graph), name, path, size, eTag, folder, type, download, shared }. A Say when nothing is. */
 export async function fileAt(g, path) {
-  if (SHARED.test(path) || /^https?:\/\//i.test(String(path).trim())) return sharedAt(g, path); const p = pathParts(path), x = await itemAt(g, p); if (!x) throw new Say("There is no “" + shown(p) + "” in their OneDrive. Look for it first."); return fileOut(x, p);
+  if (isShared(path)) return sharedAt(g, path); const p = pathParts(path), x = await itemAt(g, p); if (!x) throw new Say("There is no “" + shown(p) + "” in their OneDrive. Look for it first."); return fileOut(x, p);
 }
+/** A file of their own OneDrive by its path, for a connector that only takes one along (Outlook, with Files.Read): null when nothing is there. No link and nothing others shared: Microsoft opens those with Files.ReadWrite at least. */
+export async function ownFile(g, path) { const p = pathParts(path), x = await itemAt(g, p); return x && fileOut(x, p); }
+export const isShared = (path) => SHARED.test(path) || /^https?:\/\//i.test(String(path).trim());
 /** For what stays with a file's owner. */
 const own = (f, what) => { if (f.shared) throw new Say("Not done: “" + f.name + "” is somebody else’s file, so " + what + " stays with them. Read and change it here, or keep a copy in their own OneDrive."); return f; };
 /** A file's bytes. */

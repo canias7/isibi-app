@@ -3917,7 +3917,7 @@ that takes only an app registered with it by hand. Go Farther has its own app th
 
 | Connector | Tools | It asks for |
 |---|---|---|
-| Outlook | 28: mail, rules, out of office, flags, categories, mail folders, contacts | `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite`, `Contacts.ReadWrite` |
+| Outlook | 28: mail, rules, out of office, flags, categories, mail folders, contacts | `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite`, `Contacts.ReadWrite`, `Files.Read` |
 | Outlook Calendar | 9: events, invites and free time, in all calendars | `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared` |
 | Excel | 32: workbooks | `Files.ReadWrite`, `Files.ReadWrite.All` |
 | OneDrive | 11: files, Word, PowerPoint, PDF copies, what others shared | `Files.ReadWrite.All` |
@@ -3928,8 +3928,11 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 `/api/coder/connectors/callback` of each copy of the site that uses it. A company's administrator approves that list once, for all six.
 - Each signs in for itself: Microsoft adds what is asked to what the person gave the app before. One can be disconnected, or have another account, without
   the others. What a sign-in may do beyond what its connector asked for changes nothing: a connector has its own tools only. No tool needs or names another
-  connector's (`MM1`, `MM1b` and `MG9` in the tests); so Excel finds and makes workbooks itself, and Outlook attaches a text it writes or another mail's
-  file, and for a file in OneDrive sends a link.
+  connector's (`MM1`, `MM1b` and `MG9` in the tests); so Excel finds and makes workbooks itself, and Outlook has `Files.Read`, only to
+  take a file of the person's own OneDrive along with a mail, by its path. It can't look for one, change one, or open a sharing link (Microsoft asks
+  `Files.ReadWrite` at least for those): what others shared goes as a link in the words.
+- Files that go with a mail, 25 MB at most in all, are looked at and read before a draft is begun, so nothing is sent without one of them. Each stands on
+  the card by its path, and by its size when the AI was given it; a size is checked. Sending a draft takes the names of its files, and checks them too.
 - `suite` in an entry is the name several stand under: in Discover they stand together there, after a small heading (`public/mate-connectors.js`), and
   `find` has more words they are found by. Once connected each stands in Yours by its own name.
 - A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).

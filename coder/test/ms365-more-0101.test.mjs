@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { microsoft, account, addr, toolsOf, idIn, put } from "./fixtures/graph-rig.mjs";
 import { partsOf } from "./fixtures/office-files.mjs";
 import { graph } from "../src/ms365-graph.mjs";
+import { MICROSOFT } from "../src/ms365.mjs";
 
 const mail = (id, subject, o = {}) => ({ id, folder: "inbox", subject, from: addr("bo@shop.test", "Bo Lee"), toRecipients: [addr("ana@contoso.test", "Ana")], ccRecipients: [], bccRecipients: [], receivedDateTime: "2026-12-28T10:05:00Z", isRead: true, isDraft: false, attachments: [], body: { contentType: "HTML", content: "<p>Hi Ana</p>" }, ...o });
 const rig = (kind = "work", more = {}) => { const me = account(kind === "work" ? "ana@contoso.test" : "ana@outlook.test", { name: "Ana", kind, ...more }), w = microsoft(me); return { me, w, call: toolsOf(w) }; };
@@ -108,6 +109,8 @@ test("XL14 Excel by itself, without OneDrive: workbooks found by their name, in 
 test("MG9 each connector's sign-in gives only its own things, and a permission that is missing is said in plain words", async () => {
   const { w, me, call } = shared(), xs = call.made, by = (n) => xs.find((x) => x.k.name === n); assert.deepEqual(xs.map((x) => x.k.name), ["Outlook", "Outlook Calendar", "Excel", "OneDrive", "OneNote", "Microsoft To Do"]);
   const only = { Outlook: "/me/contacts", "Outlook Calendar": "/me/calendars", Excel: "/me/drive/root/children", OneDrive: "/me/drive/root/children", OneNote: "/me/onenote/notebooks", "Microsoft To Do": "/me/todo/lists" };
-  for (const x of xs) for (const [n, at] of Object.entries(only)) { const r = await graph(x.token, { fetchFn: w.fetchFn }).get(at).then(() => "yes", (e) => e.status); assert.equal(r, only[x.k.name] === at ? "yes" : 403, x.k.name + " " + at); void n; }
+  for (const x of xs) for (const [n, at] of Object.entries(only)) { const r = await graph(x.token, { fetchFn: w.fetchFn }).get(at).then(() => "yes", (e) => e.status); assert.equal(r, only[x.k.name] === at || (x.k.name === "Outlook" && n === "OneDrive") || (x.k.name === "Outlook" && n === "Excel") ? "yes" : 403, x.k.name + " " + at); }
+  // (Outlook may read their own files, to take one along: it can't change one, nor open what others shared, and has no tool that looks for any.)
+  { const g = graph(by("Outlook").token, { fetchFn: w.fetchFn }), no = (p) => p.then(() => "yes", (e) => e.status); put(me, "/a.txt", "x"); const f = await g.get("/me/drive/root:/a.txt"); assert.deepEqual([await no(g.patch("/me/drive/items/" + f.id, { name: "b.txt" })), await no(g.del("/me/drive/items/" + f.id)), await no(g.get("/shares/u!aHR0cHM6Ly94LnRlc3Qv/driveItem"))], [403, 403, 403]); assert.ok(me.files.has("a.txt")); assert.deepEqual(MICROSOFT.outlook.tools.filter((t) => /file|onedrive|drive/i.test(t.name + t.title)).map((t) => t.name), []); }
   w.scopes.set(by("Outlook").token, new Set(["User.Read", "Mail.ReadWrite"])); me.mails.push(mail("m1", "One")); assert.match(await ok(call("search_mail", {})), /“One”/); await bad(call("list_mail_rules"), /connecting it again under Connectors asks for it/); await bad(call("search_contacts", { query: "bo" }), /connecting it again/);
 });

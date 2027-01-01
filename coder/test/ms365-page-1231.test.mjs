@@ -11,6 +11,9 @@ import { microsoft, account, KEYS } from "./fixtures/graph-rig.mjs";
 import { OWN, approvalWords } from "../src/own-connectors.mjs";
 import { MICROSOFT } from "../src/ms365.mjs";
 import { shop, open as team, done as teamDone } from "./team-page-kit.mjs";
+import { openChat } from "./fixtures/phone-chat.mjs";
+import { chatOf } from "./fixtures/ask-cards.mjs";
+import { connInput } from "../container/coder-agent.mjs";
 const T = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 180_000 }, f);
 after(async () => { await done(); await teamDone(); });
 const SHOT = process.env.MS365_SHOT || "", SIX = ["Excel", "Microsoft To Do", "OneDrive", "OneNote", "Outlook", "Outlook Calendar"], READY = /is connected|the connector is ready/; if (SHOT) mkdirSync(SHOT, { recursive: true });
@@ -81,4 +84,15 @@ T("MP6 in a team's list of what its people can use: none without the keys; with 
       await p.fill("#tmAppQ", "excel"); await p.waitForFunction(() => document.querySelectorAll('[data-sw^="app:"]').length === 1); if (where === "phone") { await p.click('[data-sw$="/connectors/excel"]'); await x.see("1 switched off", ".tm-page"); const d = (await s.ana.get("/team/" + s.t.id + "/shared")).d; assert.deepEqual(d.apps.filter((a) => !a.on).map((a) => a.name), ["Excel"], "one off leaves the other five"); } assert.deepEqual(x.errors, []); await x.ctx.close();
     }
   } finally { s.w.end(); }
+});
+
+T("MP7 the card before a mail with files goes names each of them, its path and its size, for a Mate and in Coder, on a computer and a phone; so does the one before a draft is sent", async () => {
+  const b = await chromium.launch(); try {
+    const mail = { to: ["bo@shop.test"], subject: "Offer for March", body: "Hi Bo,\n\nHere is everything.\n\nAna", attachments: [{ file: "/Invoices/March.pdf", size: "1.2 MB" }, { file: "/Offers/Prices.xlsx", size: "12 KB" }] }, draft = { id: "AAMkAGI2", subject: "Offer for March", to: ["bo@shop.test"], attachments: ["March.pdf (1.2 MB)", "Prices.xlsx (12 KB)"] };
+    for (const [who, phone, title, args] of [["mate", false, "Send mail", mail], ["mate", true, "Send mail", mail], ["coder", false, "Send mail", mail], ["mate", true, "Send a draft", draft]]) {
+      assert.ok(toolsOf("Outlook").some((t) => t.title === title)); const use = "Use Outlook: " + title, e = who === "mate" ? { type: "approval", id: "ap1", kind: "connector", site: "Outlook", step: use, logo: "outlook.svg", request: true, why: "", detail: connInput(args, { whole: true }), at: Date.now() } : { type: "permission", pid: "p1", tool: "connector", hookTool: "mcp__outlook__send_mail", what: use, logo: "outlook.svg", input: connInput(args), why: "", at: Date.now() };
+      const c = chatOf(who, "It is ready.", e), x = await openChat(b, who, c.events, { ...c.o, site: phone ? {} : { width: 1180, height: 800, touch: false, ua: undefined } }), sel = x.A + ".gf-askc.is-live"; await x.p.waitForSelector(sel); const t = (await x.p.innerText(sel)).replace(/\s+/g, " ");
+      assert.match(t, /Outlook/); assert.match(t, /bo@shop\.test/); for (const w of title === "Send mail" ? ["/Invoices/March.pdf", "1.2 MB", "/Offers/Prices.xlsx", "12 KB"] : ["March.pdf (1.2 MB)", "Prices.xlsx (12 KB)"]) assert.ok(t.includes(w), w + " in " + t); await shot(x, "card-" + (title === "Send mail" ? who : "draft") + (phone ? "-phone" : "")); await x.end();
+    }
+  } finally { await b.close(); }
 });

@@ -54,7 +54,7 @@ test("OW2 a team's admin sees it in the list of what the team may use only with 
 });
 
 /** What each asks Microsoft for, beside offline_access and User.Read. */
-const ASKS = { Outlook: "Contacts.ReadWrite Mail.ReadWrite Mail.Send MailboxSettings.ReadWrite", "Outlook Calendar": "Calendars.ReadWrite Calendars.ReadWrite.Shared", Excel: "Files.ReadWrite Files.ReadWrite.All", OneDrive: "Files.ReadWrite.All", OneNote: "Notes.ReadWrite", "Microsoft To Do": "Tasks.ReadWrite" };
+const ASKS = { Outlook: "Contacts.ReadWrite Files.Read Mail.ReadWrite Mail.Send MailboxSettings.ReadWrite", "Outlook Calendar": "Calendars.ReadWrite Calendars.ReadWrite.Shared", Excel: "Files.ReadWrite Files.ReadWrite.All", OneDrive: "Files.ReadWrite.All", OneNote: "Notes.ReadWrite", "Microsoft To Do": "Tasks.ReadWrite" };
 test("OW3 each one's sign-in asks Microsoft for what its own tools need and no more, for every kind of account, with a proof; our secret is in no address and in nothing that is kept", async () => {
   const me = ME(), x = rig(microsoft(me)), d = await begin(x), u = new URL(d.signIn), s = u.searchParams;
   assert.equal(u.origin + u.pathname, "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"); assert.equal(s.get("response_type"), "code"); assert.equal(s.get("code_challenge_method"), "S256"); assert.ok(s.get("code_challenge")); assert.equal(s.get("prompt"), "select_account");
@@ -83,7 +83,7 @@ test("OW5 each company names itself by its own id, and that is taken; another se
 });
 
 test("OW6 a sign-in is renewed by itself and the new one is kept; one Microsoft ended asks for a new sign-in", async () => {
-  const me = ME(), x = rig(microsoft(me)), c = await signIn(x); x.w.end(); const r = await call(x, c.id, "list_mail_folders"); assert.match(r.text, /Inbox/); const one = x.w.asked[1]; assert.equal(one.grant_type, "refresh_token"); assert.equal(one.refresh_token, "M.R3_1"); assert.equal(one.resource, undefined); assert.equal(one.client_secret, "made-up-secret");
+  const me = ME(), x = rig(microsoft(me)), c = await signIn(x); x.w.end(); const r = await call(x, c.id, "list_mail_folders"); assert.match(r.text, /Inbox/); const one = x.w.asked[1]; assert.equal(one.grant_type, "refresh_token"); assert.equal(one.refresh_token, "M.R3_1"); assert.equal(one.resource, undefined); assert.equal(one.scope, undefined, "what was given at the sign-in, and nothing that came to our list later: that would end it"); assert.equal(one.client_secret, "made-up-secret");
   x.w.end(); assert.match((await call(x, c.id, "list_mail_folders")).text, /Inbox/); assert.equal(x.w.asked[2].refresh_token, "M.R3_2", "the newest one"); x.w.end(); x.w.tokenError = { error: "invalid_grant", error_description: "AADSTS700082: The refresh token has expired due to inactivity." }; x.w.fresh.clear(); const no = await call(x, c.id, "list_mail_folders"); assert.ok(no.isError); assert.match(no.text, /[Ss]ign/); assert.equal((await list(x.b))[0].status, "auth");
   // Signed in again it goes on, as the same account.
   x.w.tokenError = null;

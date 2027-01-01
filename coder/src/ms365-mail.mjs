@@ -1,4 +1,5 @@
-// OUTLOOK MAIL (2026-12-31): looked for, read, written, sent, answered and put away. Needs Mail.ReadWrite, and Mail.Send for the three that send.
+// OUTLOOK MAIL (2026-12-31): looked for, read, written, sent, answered and put away. Needs Mail.ReadWrite, Mail.Send for the four that send, and
+// Files.Read only to take a file of their own OneDrive along (2027-01-01).
 //
 // WHAT THE PERSON SEES ON A CARD IS WHAT HAPPENS: whom a reply or a forward goes to is given with it and set exactly so, and a tool that acts on a mail by
 // its id is given the mail's subject too, which is checked first. Nothing is ever deleted for good: "delete" moves to Deleted Items.
@@ -6,7 +7,7 @@
 import { Say, cutText } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
 import { zoneOf, when, dayOf, said, saidDay, msOf, iso } from "./ms365-time.mjs";
-import { showFile, b64of, mb } from "./ms365-files.mjs";
+import { showFile, ownFile, isShared, fileBytes, b64of, mb } from "./ms365-files.mjs";
 
 export const KEEP = "IdType=\"ImmutableId\"", TEXT = { headers: { prefer: KEEP + ", outlook.body-content-type=\"text\"" } }, ID = { headers: { prefer: KEEP } };
 const LIST = "id,subject,from,toRecipients,receivedDateTime,isRead,isDraft,hasAttachments,importance,bodyPreview,flag,categories";
@@ -112,34 +113,63 @@ export function above(words, body) {
   const m = /<body\b[^>]*>/i.exec(old), at = m ? m.index + m[0].length : 0;
   return { contentType: "HTML", content: old.slice(0, at) + asHtml(words) + "<br>" + old.slice(at) };
 }
-/** What goes with a mail: a text file written here, or an attachment of another mail. (Files of their OneDrive belong to OneDrive's own sign-in since 2027-01-01, which Outlook doesn't have: those go as a link.) */
-async function attach(g, draft, list) {
-  const files = []; let all = 0;
-  for (const x of list) {
-    let f; if (x.mail_id || x.attachment) { if (!x.mail_id || !x.attachment || x.text !== undefined || x.name !== undefined) throw new Say("Not done: an attachment is either \"name\" and \"text\", or \"mail_id\" and \"attachment\"."); f = await attachment(g, x.mail_id, x.attachment, ATTACH_ALL); if (!f.bytes) throw new Say("Not done: “" + x.attachment + "” is no file that can go along. Pass that mail on with forward_mail."); }
-    else { const name = String(x.name || "").trim(); if (!name || typeof x.text !== "string") throw new Say("Not done: an attachment is either \"name\" and \"text\", or \"mail_id\" and \"attachment\"."); if (/[\\/:*?"<>|\u0000-\u001f]/.test(name) || !/\.(?:txt|md|csv|tsv|json|html?|xml|ics|vcf|log|ya?ml)$/i.test(name)) throw new Say("Not done: “" + name.slice(0, 80) + "” can’t be written as text. That works for names like list.csv, notes.txt or page.html; another file goes as a link to it."); f = { name, bytes: new TextEncoder().encode(x.text) }; }
-    all += f.bytes.length; files.push(f); if (all > ATTACH_ALL) throw new Say("The files are too big for a mail (at most " + mb(ATTACH_ALL) + " in all). Send a link to them instead.");
+const sized = (f) => "“" + f.name + "” (" + mb(f.size) + ")", withThem = (l) => (l && l.length ? ", with " + l.map(sized).join(", ") : "");
+/** A size as it was said ("1.2 MB"), beside the real one. About the same is the same: it was rounded, 1 KB is 1,000 or 1,024, and a file in a mail counts a little more there. */
+function sameSize(said, real) {
+  const m = /^\s*([\d.,]+)\s*(bytes?|b|ki?b|mi?b)\s*$/i.exec(said), n = m ? Number(m[1].replace(/,(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) * ({ k: 1000, m: 1_000_000 }[m[2][0].toLowerCase()] || 1) : NaN;
+  return Math.abs(n - real) <= Math.max(real * 0.1, 2000);
+}
+const checkSize = (x, f) => { if (x.size !== undefined && !sameSize(x.size, f.size)) throw new Say(sized(f) + " isn’t “" + String(x.size).slice(0, 30) + "”, so look whether it is the right file."); return f; };
+const ONE_OF = "Not done: an attachment is one of these: \"file\", a path in OneDrive; \"name\" and \"text\"; or \"mail_id\" and \"attachment\".", TOO_BIG = (n) => "Not done, nothing was sent: the files are " + mb(n) + " in all, and a mail takes at most " + mb(ATTACH_ALL) + ". Put a link to them in the words instead.";
+const NO_FILES = "Not done, nothing was sent: Microsoft doesn’t let Outlook read files of this OneDrive. If that permission wasn’t given when Outlook was connected, connecting it again under Connectors asks for it (a work account’s company may have switched it off). Until then put a link to the file in the words.";
+/**
+ * WHAT GOES WITH A MAIL: files of their own OneDrive by their path (with Files.Read, since 2027-01-01), text files written here, attachments of other mails.
+ * All of it is looked at, and then read, before a draft is begun: nothing is written or sent without one of them. `before`: bytes that go along already.
+ * → { said: [{ name, size }], put(draft's id) }
+ */
+async function attach(g, list, before = 0) {
+  const own = [], files = []; let all = before; const more = (n) => { all += n; if (all > ATTACH_ALL) throw new Say(TOO_BIG(all)); };
+  for (const [i, x] of list.entries()) {
+    const has = (...k) => k.some((y) => x[y] !== undefined), kinds = [has("file"), has("name", "text"), has("mail_id", "attachment")]; if (kinds.filter(Boolean).length !== 1 || (kinds[1] && has("size"))) throw new Say(ONE_OF);
+    if (kinds[0]) own.push([i, x]); else if (kinds[2]) { if (!x.mail_id || !x.attachment) throw new Say(ONE_OF); }
+    else { const name = String(x.name || "").trim(); if (!name || typeof x.text !== "string") throw new Say(ONE_OF); if (/[\\/:*?"<>|\u0000-\u001f]/.test(name) || !/\.(?:txt|md|csv|tsv|json|html?|xml|ics|vcf|log|ya?ml)$/i.test(name)) throw new Say("Not done: “" + name.slice(0, 80) + "” can’t be written as text. That works for names like list.csv, notes.txt or page.html."); const bytes = new TextEncoder().encode(x.text); files[i] = { name, size: bytes.length, bytes }; }
   }
-  return async () => {
+  // (Every wrong one is said at once, each with why.)
+  let lost = false; const r = await each(own, async ([, x]) => {
+    const path = String(x.file).trim(); if (isShared(path)) throw new Say("that is a link or somebody else’s file, and Microsoft gives Outlook only their own OneDrive, by its path. Put the link in the words instead.");
+    let f; try { f = await ownFile(g, path); } catch (e) { if (e instanceof Say && e.status === 403) return { shut: true }; if (e instanceof Say) throw new Say(e.message.replace(/^Not done: /, "")); throw e; }
+    if (!f) { lost = true; throw new Say("there is no such file in their OneDrive."); } if (f.folder) throw new Say("that is a folder. Only files can go with a mail."); return checkSize(x, f);
+  });
+  if (r.some((x) => x.ok && x.ok.shut)) throw new Say(NO_FILES); const bad = r.map((x, i) => [String(own[i][1].file).slice(0, 200), x.no]).filter(([, no]) => no);
+  if (bad.length) throw new Say("Not done, nothing was sent. " + (bad.length === 1 ? "This can’t go along:" : "These can’t go along:") + "\n" + bad.map(([p, no]) => "- “" + p + "”: " + no).join("\n") + (lost ? "\nLook for it with OneDrive’s own tools, if OneDrive is connected. If not, ask for its exact path, like /Invoices/March.pdf." : ""));
+  own.forEach(([i], k) => { files[i] = r[k].ok; }); for (const f of files) if (f) more(f.size);
+  for (const [i, x] of list.entries()) {
+    if (x.mail_id) { const f = await attachment(g, x.mail_id, x.attachment, ATTACH_ALL); if (!f.bytes) throw new Say("Not done: “" + x.attachment + "” is no file that can go along. Pass that mail on with forward_mail."); files[i] = checkSize(x, { ...f, size: f.bytes.length }); more(f.bytes.length); }
+    else if (!files[i].bytes) { const f = files[i]; try { f.bytes = await fileBytes(g, f, ATTACH_ALL); } catch (e) { if (e instanceof Say) throw new Say(e.status === 403 ? NO_FILES : "Not done, nothing was sent: “" + f.path + "” could not be read. " + e.message); throw e; } more(f.bytes.length - f.size); f.size = f.bytes.length; }
+  }
+  return { said: files, put: async (draft) => {
+    const at = "/me/messages/" + part(draft) + "/attachments", whole = (name, bytes) => g.post(at, { "@odata.type": "#microsoft.graph.fileAttachment", name, contentBytes: b64of(bytes) }, ID);
     for (const { name, bytes } of files) {
-      const at = "/me/messages/" + part(draft()) + "/attachments"; if (bytes.length <= ATTACH_ONE) { await g.post(at, { "@odata.type": "#microsoft.graph.fileAttachment", name, contentBytes: b64of(bytes) }, ID); continue; }
-      const s = await g.post(at + "/createUploadSession", { AttachmentItem: { attachmentType: "file", name, size: bytes.length } }, ID);
+      if (bytes.length <= ATTACH_ONE) { await whole(name, bytes); continue; }
+      // (In pieces from 3 MB on. Whether that is 3,000,000 or 3 × 1,024 × 1,024 Microsoft doesn't say; one it finds too small for pieces goes whole.)
+      let s; try { s = await g.post(at + "/createUploadSession", { AttachmentItem: { attachmentType: "file", name, size: bytes.length } }, ID); } catch (e) { if (!(e instanceof Say) || e.code !== "ErrorAttachmentSizeShouldNotBeLessThanMinimumSize") throw e; await whole(name, bytes); continue; }
       for (let i = 0; i < bytes.length; i += PIECE) await g.send(s.uploadUrl, bytes.subarray(i, i + PIECE), i, bytes.length);
     }
-  };
+  } };
 }
-/** A draft, with its words, people and files: { id, to, subject }. What was begun and failed is put in Deleted Items, so no half a mail is left to be sent by mistake. */
+/** A draft, with its words, people and files: { id, subject, …, files: [{ name, size }] }. What was begun and failed is put in Deleted Items, so no half a mail is left to be sent by mistake. */
 async function draftOf(g, a) {
   const to = recipients(a.to, "to"), cc = recipients(a.cc, "cc"), bcc = recipients(a.bcc, "bcc"), who = { ...(a.to || !(a.reply_to || a.forward_of) ? { toRecipients: to } : {}), ...(a.cc || a.reply_to || a.forward_of ? { ccRecipients: cc } : {}), ...(a.bcc ? { bccRecipients: bcc } : {}) };
-  let d = null; const files = a.attachments && a.attachments.length ? await attach(g, () => d.id, a.attachments) : null;
-  const from = a.reply_to || a.forward_of;
+  const from = a.reply_to || a.forward_of, some = a.attachments && a.attachments.length ? a.attachments : null; let d;
+  // (A mail that is passed on brings its own files: they count too.)
+  const files = some ? await attach(g, some, a.forward_of ? (await attachmentsOf(g, a.forward_of)).reduce((n, f) => n + (f.size || 0), 0) : 0) : null;
   if (from) d = await g.post("/me/messages/" + part(from) + (a.reply_to ? "/createReply" : "/createForward"), {}, ID);
   else d = await g.post("/me/messages", { subject: a.subject || "", body: { contentType: "Text", content: a.body }, ...who }, ID);
   try {
     if (from) d = { ...d, ...(await g.patch("/me/messages/" + part(d.id), { ...who, ...(a.subject ? { subject: a.subject } : {}), body: above(a.body, d.body) }, ID)) };
-    if (files) await files();
+    if (files) await files.put(d.id);
   } catch (e) { await g.post("/me/messages/" + part(d.id) + "/move", { destinationId: "deleteditems" }, ID).catch(() => {}); throw e; }
-  return d;
+  return { ...d, files: files ? files.said : [] };
 }
 const SENT_LOST = "Microsoft’s answer was lost, so the mail may have been sent. Look in Sent Items (search_mail with folder “Sent Items”) before sending it again.";
 const sending = async (run) => { try { return await run(); } catch (e) { if (e instanceof Say && /may have been done/.test(e.message)) throw new Say(SENT_LOST); throw e; } };
@@ -148,17 +178,17 @@ const toWhom = (a) => [...(a.to || []), ...(a.cc || []), ...(a.bcc || [])].join(
 const someone = (a) => { if (![a.to, a.cc, a.bcc].some((l) => l && l.length)) throw new Say("Not done: say whom it goes to, in \"to\"."); };
 async function draft(g, a) {
   if (a.reply_to && a.forward_of) throw new Say("Not done: a draft is either a reply or a forward, not both.");
-  const d = await draftOf(g, a); return "The draft is in Drafts, not sent. Subject: “" + (d.subject || NO_SUBJECT) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
+  const d = await draftOf(g, a); return "The draft is in Drafts, not sent. Subject: “" + (d.subject || NO_SUBJECT) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
 }
 async function send(g, a) {
-  someone(a);
-  if (a.attachments && a.attachments.length) { const d = await draftOf(g, a); await sendDraft(g, d.id); }
+  someone(a); let files = [];
+  if (a.attachments && a.attachments.length) { const d = await draftOf(g, a); files = d.files; await sendDraft(g, d.id); }
   else await sending(() => g.post("/me/sendMail", { message: { subject: a.subject, body: { contentType: "Text", content: a.body }, toRecipients: recipients(a.to, "to"), ccRecipients: recipients(a.cc, "cc"), bccRecipients: recipients(a.bcc, "bcc") }, saveToSentItems: true }));
-  return "Sent to " + toWhom(a) + ": “" + a.subject + "”. It is in Sent Items.";
+  return "Sent to " + toWhom(a) + ": “" + a.subject + "”" + withThem(files) + ". It is in Sent Items.";
 }
 // (The mail that is answered or passed on goes along whole, so which one it is stands on the card too, and is checked.)
-async function reply(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", reply_to: a.id }); await sendDraft(g, d.id); return "The reply was sent to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”."; }
-async function forward(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", forward_of: a.id }); await sendDraft(g, d.id); return "Forwarded to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”."; }
+async function reply(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", reply_to: a.id }); await sendDraft(g, d.id); return "The reply was sent to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
+async function forward(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", forward_of: a.id }); await sendDraft(g, d.id); return "Forwarded to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
 
 // ── BY ITS ID, AND CHECKED ──
 const flat = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -172,7 +202,10 @@ async function sendIt(g, a) {
   if (!m.isDraft) throw new Say("Not done: that mail isn’t a draft, it was sent already.");
   if (!real.length) throw new Say("Not done: the draft goes to nobody yet. Write a new one with \"to\".");
   if (set(real) !== set(recipients(a.to, "to"))) throw new Say("Not done: the draft goes to " + people(real) + ", which isn’t what \"to\" says. Give everybody it goes to, Cc and Bcc too.");
-  await sendDraft(g, a.id); return "Sent to " + people(real) + ": “" + (m.subject || NO_SUBJECT) + "”.";
+  // (Its files stand on the card too: a draft may have been written without one.)
+  const files = (await attachmentsOf(g, a.id)).filter((f) => !f.isInline), given = (a.attachments || []).map((t) => /^(.*?)\s*(?:\(([^()]*)\))?$/.exec(String(t).trim())), left = [...files], fits = given.every((y) => { const i = left.findIndex((f) => flat(f.name) === flat(y[0]) || (flat(f.name) === flat(y[1]) && sameSize(y[2] || "", f.size))); return i >= 0 && left.splice(i, 1); });
+  if (!fits || left.length) throw new Say("Not done: " + (files.length ? "these files go with the draft, so give exactly them in \"attachments\": " + files.map((f) => "“" + f.name + " (" + mb(f.size) + ")”").join(", ") + "." : "the draft has no files with it."));
+  await sendDraft(g, a.id); return "Sent to " + people(real) + ": “" + (m.subject || NO_SUBJECT) + "”" + withThem(files) + ".";
 }
 export async function acted(list, done, fn) {
   const r = await each(list, fn), bad = r.map((x, i) => [x, list[i]]).filter(([x]) => x.no), n = list.length - bad.length;
@@ -187,7 +220,7 @@ const bin = (g, a) => acted(a.mails, (n) => mails(n) + " moved to Deleted Items,
 // ── THE TOOLS ──
 export const str = (description, more = {}) => ({ type: "string", description, ...more }), addresses = (description) => ({ type: "array", items: { type: "string" }, maxItems: TO_MAX, description });
 export const TZ = str("The person's time zone, like Europe/Lisbon."), THESE = { type: "array", minItems: 1, maxItems: 50, items: { type: "object", properties: { id: str("The mail's id."), subject: str("Its subject, as it was given. It is checked.") }, required: ["id", "subject"] }, description: "The mails." };
-const FILES = { type: "array", maxItems: 20, items: { type: "object", properties: { name: str("For a text file written here: its name, like list.csv."), text: str("And its text.", { maxLength: 1_000_000 }), mail_id: str("For an attachment of another mail: that mail's id."), attachment: str("And the attachment's name or id.") } }, description: "What goes with it. Any other file, like one in OneDrive: put a link to it in the words." };
+const FILES = { type: "array", maxItems: 20, items: { type: "object", properties: { file: str("For a file of their own OneDrive: its exact path, like /Invoices/March.pdf. No link."), size: str("With \"file\" or \"attachment\": its size as it was given to you, like 1.2 MB. Leave it out if you don't know it. It is checked."), name: str("For a text file written here: its name, like list.csv."), text: str("And its text.", { maxLength: 1_000_000 }), mail_id: str("For an attachment of another mail: that mail's id."), attachment: str("And the attachment's name or id.") } }, description: "The files that go with it, 25 MB at most in all. What others shared, or is bigger, goes as a link in the words." };
 const BODY = str("The mail's words, as plain text.", { maxLength: BODY_MAX });
 export const MAIL = [
   { name: "search_mail", title: "Search mail", read: true, run: search, description: "Looks for mail in Outlook, newest first: by words, who it is from or to, its subject, a folder, unread, attachments and days. With none of the words it lists the Inbox. Gives each mail's id, which the other mail tools take.",
@@ -196,10 +229,10 @@ export const MAIL = [
   { name: "read_mail", title: "Read mail", read: true, run: read, description: "One mail in full, as text, with its people and its attachments' names. It stays unread if it was.", input: { properties: { id: str("The mail's id, from search_mail."), time_zone: TZ, from_character: { type: "integer", minimum: 0, maximum: 100_000_000, description: "For a long mail: go on from here." } }, required: ["id"] } },
   { name: "get_mail_attachment", title: "Get a mail attachment", read: true, run: getAttachment, description: "An attachment of a mail: the words of a Word, Excel, PowerPoint or text file, a picture, or the file itself.", input: { properties: { id: str("The mail's id."), attachment: str("The attachment's name or id, from read_mail."), as_file: { type: "boolean", description: "true: the file itself, to keep or send on." }, from_character: { type: "integer", minimum: 0, maximum: 100_000_000, description: "For a long file: go on from here." } }, required: ["id", "attachment"] } },
   { name: "draft_mail", title: "Write a draft", run: draft, description: "Writes a mail and leaves it in Drafts. Nothing is sent. Also a draft that answers a mail (reply_to) or passes one on (forward_of).", input: { properties: { to: addresses("Whom it is for, as email addresses."), cc: addresses("Cc."), bcc: addresses("Bcc."), subject: str("Its subject. A reply or a forward has one already.", { maxLength: 255 }), body: BODY, reply_to: str("The id of the mail it answers."), forward_of: str("The id of the mail it passes on."), attachments: FILES }, required: ["body"] } },
-  { name: "send_draft", title: "Send a draft", run: sendIt, description: "Sends a draft that is in Drafts, as it is there now.", input: { properties: { id: str("The draft's id."), subject: str("Its subject. It is checked."), to: addresses("Everybody it goes to, Cc and Bcc too. It is checked.") }, required: ["id", "subject", "to"] } },
+  { name: "send_draft", title: "Send a draft", run: sendIt, description: "Sends a draft that is in Drafts, as it is there now.", input: { properties: { id: str("The draft's id."), subject: str("Its subject. It is checked."), to: addresses("Everybody it goes to, Cc and Bcc too. It is checked."), attachments: { type: "array", maxItems: 50, items: { type: "string" }, description: "When files go with it: each one's name and size, like March.pdf (1.2 MB). It is checked." } }, required: ["id", "subject", "to"] } },
   { name: "send_mail", title: "Send mail", run: send, description: "Sends a new mail from the person's Outlook.", input: { properties: { to: addresses("Whom it goes to, as email addresses."), cc: addresses("Cc."), bcc: addresses("Bcc."), subject: str("Its subject.", { maxLength: 255 }), body: BODY, attachments: FILES }, required: ["to", "subject", "body"] } },
   { name: "reply_to_mail", title: "Reply to mail", run: reply, description: "Answers a mail, with the mail it answers below. It goes to exactly the people given: for a reply to all, give everybody.", input: { properties: { id: str("The id of the mail it answers."), subject: str("The subject of that mail, as it was given. It is checked."), to: addresses("Whom the reply goes to, as email addresses: usually who sent the mail."), cc: addresses("Cc."), body: BODY, attachments: FILES }, required: ["id", "subject", "to", "body"] } },
-  { name: "forward_mail", title: "Forward and send mail", run: forward, description: "Passes a mail on, with its attachments.", input: { properties: { id: str("The id of the mail."), subject: str("The subject of that mail, as it was given. It is checked."), to: addresses("Whom it goes to, as email addresses."), cc: addresses("Cc."), body: str("What to write above it.", { maxLength: BODY_MAX }) }, required: ["id", "subject", "to", "body"] } },
+  { name: "forward_mail", title: "Forward and send mail", run: forward, description: "Passes a mail on, with its own attachments.", input: { properties: { id: str("The id of the mail."), subject: str("The subject of that mail, as it was given. It is checked."), to: addresses("Whom it goes to, as email addresses."), cc: addresses("Cc."), body: str("What to write above it.", { maxLength: BODY_MAX }), attachments: { ...FILES, description: "More files to go with it, 25 MB at most with its own." } }, required: ["id", "subject", "to", "body"] } },
   { name: "move_mail", title: "Move mail", run: move, description: "Moves mails to another folder.", input: { properties: { mails: THESE, folder: str("The folder, like Archive or Clients/Acme.") }, required: ["mails", "folder"] } },
   { name: "mark_mail", title: "Mark mail as read or unread", run: mark, description: "Marks mails as read or unread.", input: { properties: { mails: THESE, read: { type: "boolean", description: "true: read. false: unread." } }, required: ["mails", "read"] } },
   { name: "delete_mail", title: "Delete mail", del: true, run: bin, description: "Moves mails to Deleted Items, where they can be taken back from.", input: { properties: { mails: THESE }, required: ["mails"] } },
