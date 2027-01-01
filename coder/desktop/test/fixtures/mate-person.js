@@ -124,7 +124,7 @@ exports.stopped = async (c) => {
   await send("start-server"); const server = await pid("server.txt"); await idle("Server is up.");
   await send("long-check"); const check = await pid("check.txt");
   await js("document.querySelector('#gfGloopyApp #cdStop').click(), true"); await until(() => !alive(check), "its command ended"); await wait(5000);
-  out.server = alive(server); out.said = await js("(document.querySelector('#gfGloopyApp').innerText.match(/^\\s*Stopped\\.?\\s*$/gm) || []).length");
+  out.server = alive(server); out.said = await js("(document.querySelector('#gfGloopyApp').innerText.match(/^\\s*Stopped\\.?(?:\\s*Resume)?\\s*$/gm) || []).length");
   await send("still-there"); await idle("Yes, here."); out.after = alive(server);
   out.gone = await js("window.gfLocalGloopys.remove('" + c.money + "')"); await until(() => !alive(server), "deleted, it ended"); out.end = alive(server);
 };
