@@ -266,7 +266,7 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const { page, errors, posts, saved } = await openPage(browser, { events });
     await page.waitForSelector("#gfApp .cpx-card .cpx-row", { timeout: 15000 });
     const cards = page.locator("#gfApp .cpx-card");
-    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill"]);
+    assert.deepEqual(await cards.locator(".gf-askc-q").allInnerTexts(), ["Add any of these plugins?", "Add any of these skills?", "Save Release notes as a skill?"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
     // (What everybody has since 2026-12-27, Go Farther's own, has nothing to add on a card from before.)
     assert.deepEqual([await cards.nth(0).locator('.cpx-on').allInnerTexts(), await cards.nth(1).locator('.cpx-on').allInnerTexts()], [["Added"], ["Added"]]);

@@ -120,7 +120,7 @@ function bgHTMLWith(list, st = {}) {
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + "const UI_X = '<svg></svg>', GLS = () => false;\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
 }
 const LIST = () => [{ id: "job1", desc: "npm run dev", at: Date.now() - 396000 }, { id: "job2", desc: "tail -f server.log", at: Date.now(), monitor: true }, { id: "h1", desc: "Check the payment tests", helper: "agent", at: Date.now() - 134000 }, { id: "h2", desc: "Review", helper: "workflow", at: Date.now(), ended: "failed" }];
 
@@ -137,38 +137,37 @@ test("BH5 the status line: only a blue link, \"N running tasks\", counting comma
 test("BH5b the Background window: each kind's cards with icon, name, type and time or status; Stop while running; View transcript for helpers", () => {
   const html = bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all" });
   assert.match(html, /role="dialog"[^>]*aria-label="Background"/);
-  assert.match(html, /data-bg-close="1" aria-label="Close">&#10005;<\/button><div class="cd-bgp-title">Background<\/div>/);
+  assert.match(html, /<h2 class="cd-bgp-title">Background<\/h2><button type="button" class="mks-r" data-bg-close="1" aria-label="Close">/);
   assert.doesNotMatch(html, /data-bg-sec=/, "no Running or Finished headings: the Show menu instead");
   const cardsOf = (kind) => bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all", bgKind: kind }).split(/<div id="cdbg-[^"]+" class="cd-bgp-card">/).slice(1); // (each card has its task's id: bg-window-1230)
   const cmd = cardsOf("commands"), mon = cardsOf("monitors"), hel = cardsOf("helpers"), wf = cardsOf("workflows");
-  assert.match(cmd[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*m5 7 5\.5 5L5 17[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
-  assert.match(mon[0], /cd-bgp-type">Monitor</);
+  assert.match(cmd[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*m5 7 5\.5 5L5 17[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Command<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
+  assert.match(mon[0], /cd-bgp-type">Watching</);
   assert.match(hel[0], /cd-bgp-icon" aria-hidden="true"><svg [\s\S]*cx="9\.3"[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
   for (const c of [cmd[0], mon[0], hel[0]]) assert.match(c, /class="cd-bgp-stop" data-bg-stop="/);
-  assert.match(wf[0], /cd-bgp-type">Workflow<\/span><span class="cd-bgp-when">Failed</);
+  assert.match(wf[0], /cd-bgp-type">Team of helpers<\/span><span class="cd-bgp-when">Failed</);
   assert.ok(!wf[0].includes("data-bg-stop") && wf[0].includes("View transcript"));
   assert.ok(!cmd[0].includes("View transcript"));
   assert.match(cmd[0], /data-bg-out="job1" aria-expanded="false">View output</);
   assert.equal(bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "running", bgKind: "workflows" }).split('<div class="cd-bgp-card">').length - 1, 0, "Show: Running leaves the failed workflow out");
 });
 
-test("BH5c the transcript: titled Helper or Workflow; the prompt with Show more / Show less; Tool calls (N), a tool and its argument a line", () => {
+test("BH5c the transcript: titled Helper or Helper team; what it was asked with Show more / Show less; Steps (N), a tool and its argument a line", () => {
   const tr = { id: "h1", loaded: true, prompt: "x".repeat(400), steps: [{ tool: "bash", arg: "npm test" }, { tool: "read", arg: "src/a.js" }], count: 2, helper: "agent", more: false };
   let html = bgHTMLWith(LIST(), { bgPanel: { tr: "h1" }, bgTr: tr });
-  assert.match(html, /<div class="cd-bgp-title">Helper<\/div>/);
-  assert.match(html, /<div class="cd-bgp-h">Prompt<\/div><div class="cd-bgp-white"><div class="cd-bgp-prompt cut">/);
+  assert.match(html, /data-bg-back="1" aria-label="Back to Background"><svg [\s\S]*?<\/button><h2 class="cd-bgp-title">Helper<\/h2>/);
+  assert.match(html, /<div class="cd-bgp-h">What it was asked<\/div><div class="cd-bgp-white"><div class="cd-bgp-prompt cut">/);
   assert.match(html, /data-bg-more="1">Show more</);
-  assert.match(html, /<div class="cd-bgp-h">Tool calls \(2\)<\/div>/);
+  assert.match(html, /<div class="cd-bgp-h">Steps \(2\)<\/div>/);
   assert.match(html, /<div class="cd-bgp-step"><b>bash<\/b> <code>npm test<\/code><\/div><div class="cd-bgp-step"><b>read<\/b> <code>src\/a\.js<\/code><\/div>/);
   assert.ok(!/claude/i.test(html), "no Claude names in the page");
   html = bgHTMLWith(LIST(), { bgPanel: { tr: "h1" }, bgTr: { ...tr, more: true } });
   assert.match(html, /cd-bgp-prompt">/); assert.match(html, />Show less</);
-  assert.match(bgHTMLWith(LIST(), { bgPanel: { tr: "h2" }, bgTr: { ...tr, id: "h2", helper: "workflow" } }), /cd-bgp-title">Workflow</);
-  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, "");
-  assert.match(css, /#gfApp \.cd-bgp \{[^}]*width: 460px/);
-  assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/, "the Background window is wider: bgwin-1215");
-  assert.match(css, /#gfApp \.cd-bgp-card \{[^}]*background: #f0f0f0/);
-  assert.match(css, /@media \(max-width: 640px\) \{\n  #gfApp \.cd-bgp \{[^}]*bottom: 0;/);
+  assert.match(bgHTMLWith(LIST(), { bgPanel: { tr: "h2" }, bgTr: { ...tr, id: "h2", helper: "workflow" } }), /cd-bgp-title">Helper team</);
+  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  assert.match(css, /\.cd-bgp \{[^}]*width: 760px/, "as wide as Background, which it is a page of");
+  assert.match(css, /\.cd-bgp-card \{[^}]*background: var\(--mks-in\)/);
+  assert.match(css, /@media \(max-width: 760px\) \{\n  :is\(#gfApp, #gfGloopyApp\) \.cd-bgp \{[^}]*bottom: 0;/);
 });
 
 test("BH5d the machine gives a helper's prompt and steps; the Worker passes them on", async () => {

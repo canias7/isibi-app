@@ -69,10 +69,10 @@ for (const [where, o] of WAYS.slice(1)) test("SC7 a picture or a file in the box
     const api = (k) => (/^PUT .*\/files$/.test(k) ? { ok: true, file: { id: "f1", name: "prices.csv", size: 3 } } : undefined), c = await openChat(await browser(), who, [u("See this", { thumbs: [PIC] }), end("Thanks")], { ...o, api });
     await c.p.evaluate(async ([A, pic]) => { const f = document.querySelector(A + "#cdFile"), d = new DataTransfer(); d.items.add(new File(["a,b"], "prices.csv", { type: "text/csv" })); d.items.add(new File([await (await fetch(pic)).blob().catch(() => new Blob())], "a.png", { type: "image/png" })); f.files = d.files; f.dispatchEvent(new Event("change", { bubbles: true })); }, [c.A, PIC]).catch(() => {});
     await c.p.waitForSelector(c.A + "#cdForm .cd-file-chip[data-peek]");
-    seen[who] = []; for (const [q, words] of [[c.A + "#cdForm .cd-file-chip[data-peek]", /^prices\.csv/], [c.A + ".cd-thumbs img", /^Image/]]) {
-      await c.p.click(q); await c.p.waitForSelector("#cdPeek", { state: "visible", timeout: 5000 }); assert.match(await c.p.textContent("#cdPeek .cd-peek-t"), words);
-      seen[who].push(await c.p.evaluate(() => { const r = document.querySelector("#cdPeek").getBoundingClientRect(), k = document.querySelector(".cd-peek-card").getBoundingClientRect(), s = getComputedStyle(document.querySelector(".cd-peek-card")); return { all: [r.x, r.y, r.width, r.height], card: [k.x, k.y, k.width, k.height].map(Math.round), ground: s.backgroundColor, top: document.elementFromPoint(k.x + k.width / 2, k.y + 20).closest("#cdPeek") !== null }; }));
-      await c.p.keyboard.press("Escape"); await c.p.waitForSelector("#cdPeek", { state: "detached" });
+    seen[who] = []; for (const [q, words, win, card, name] of [[c.A + "#cdForm .cd-file-chip[data-peek]", /^prices\.csv/, "#cdPeek", ".cd-peek-card", ".cd-peek-t"], [c.A + ".cd-thumbs img", /^Image · 1×1$/, "#phPhoto", "#phPhoto img", ".phv-n"]]) {
+      await c.p.click(q); await c.p.waitForSelector(win, { state: "visible", timeout: 5000 }); await c.p.waitForTimeout(400); assert.match(await c.p.textContent(win + " " + name), words);
+      seen[who].push(await c.p.evaluate(([win, card]) => { const r = document.querySelector(win).getBoundingClientRect(), k = document.querySelector(card).getBoundingClientRect(), s = getComputedStyle(document.querySelector(card)); return { all: [r.x, r.y, r.width, r.height], card: [k.x, k.y, k.width, k.height].map(Math.round), ground: s.backgroundColor, top: document.elementFromPoint(innerWidth / 2, 20).closest(win) !== null }; }, [win, card]));
+      await c.p.keyboard.press("Escape"); await c.p.waitForSelector(win, { state: "detached" });
     }
     await c.end();
   }
@@ -98,15 +98,15 @@ for (const [where, o] of WAYS) test("SC14 the red line over the box starts where
   }
 });
 
-for (const [where, o] of WAYS) test("SC11 an answered question's Show opens it in a window as wide as it was meant, with its x in the corner, and a long one scrolls, with both: " + where, skip, async () => {
+for (const [where, o] of WAYS) test("SC11 an answered question's Show opens it in New skill's window, with its X in the corner, and a long one scrolls inside it, with both: " + where, skip, async () => {
   const many = [1, 2, 3, 4].map((k) => ({ header: "Part " + k, text: "Which of these do you want for part " + k + "?", options: [1, 2, 3, 4, 5, 6].map((i) => ({ label: "Choice " + i, description: "What it means when you take this one, in a line that is long enough to go over the end of the row on a phone." })) })), seen = {};
   for (const who of WHO) {
     const q = { type: "question", at: T - 5e3, questions: many, ...(who === "coder" ? { pid: "p1" } : {}) }, c = await openChat(await browser(), who, [u("Go", { at: T - 9e3 }), q, ...(who === "coder" ? [{ type: "permanswer", pid: "p1", choice: "answers", picks: many.map(() => ({ options: [0] })), at: T - 4e3 }] : [u("Choice 1", { at: T - 4e3 })]), end("Thanks")], o);
     await c.p.click(c.A + "[data-qline-show]"); await c.p.waitForSelector(".cd-qpop-box"); await c.p.waitForFunction(() => !document.getAnimations().some((x) => x.playState === "running" && x.effect.target && x.effect.target.closest(".cd-qpop")));
-    seen[who] = await c.p.evaluate(() => { const b = document.querySelector(".cd-qpop-box"), x = b.querySelector(".cd-qpop-x"), r = b.getBoundingClientRect(), k = x.getBoundingClientRect(); return { in: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, w: r.width, wide: r.width === Math.min(620, innerWidth - 32), long: b.scrollHeight > b.clientHeight, scrolls: getComputedStyle(b).overflowY, x: [Math.round(r.right - k.right) < 30, Math.round(k.top - r.top)], line: getComputedStyle(x).borderTopWidth }; });
-    await c.p.click(".cd-qpop-x"); await c.p.waitForSelector(".cd-qpop", { state: "detached" }); await c.end();
+    seen[who] = await c.p.evaluate(() => { const b = document.querySelector(".cd-qpop-box"), x = b.querySelector(".mks-r[data-x]"), f = b.querySelector(".mks-form"), r = b.getBoundingClientRect(), k = x.getBoundingClientRect(); return { in: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, w: r.width, wide: r.width === Math.min(500, innerWidth), long: f.scrollHeight > f.clientHeight, scrolls: getComputedStyle(f).overflowY, x: [Math.round(r.right - k.right) < 30, k.width, k.height] }; });
+    await c.p.click(".cd-qpop [data-x]"); await c.p.waitForSelector(".cd-qpop", { state: "detached" }); await c.end();
   }
-  assert.deepEqual(seen.mate, seen.coder); assert.deepEqual({ ...seen.coder, w: 0 }, { in: true, w: 0, wide: true, long: true, scrolls: "auto", x: [true, 8], line: "0px" });
+  assert.deepEqual(seen.mate, seen.coder); assert.deepEqual({ ...seen.coder, w: 0 }, { in: true, w: 0, wide: true, long: true, scrolls: "auto", x: [true, 38, 38] });
 });
 
 test("SC16 the card behind Show marks what was picked, and has your own words and notes, with both: one question, several, and one answered in your own words", skip, async () => {

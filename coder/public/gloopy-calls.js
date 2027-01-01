@@ -47,6 +47,8 @@
     const mateName = () => { const p = window.GloopyView && window.GloopyView._state && window.GloopyView._state.project; return (p && p.name) || 'Mate'; };
     const words = (x) => (x.lines || []).map((l) => (l.who === 'keys' ? '<p class="is-keys">Pressed ' + esc(l.text) + '</p>' : '<p><b>' + esc(l.who === 'mate' ? mateName() : l.who === 'them' ? x.title : l.who) + '</b> ' + esc(l.text) + '</p>')).join('');
     const btn = (what, label, kind, u) => '<button type="button" class="' + kind + '" data-line-do="' + what + '"' + (u.busy ? ' disabled' : '') + '>' + label + '</button>';
+    // (As on every gray card, ask-card.css: the white one, then the black one last. 2026-12-31.)
+    const row = (h) => '<div class="gf-askc gls-cb"><div class="gf-askc-b">' + h + '</div></div>';
     function inside(e) {
       const x = seen.get(e.line), u = uiOf(e.line), isCall = e.kind !== 'meeting', title = (x && x.title) || e.title || (isCall ? 'Phone call' : 'Meeting');
       const head = '<small>' + (isCall ? 'Phone call' : 'Meeting' + (x && x.service ? ' · ' + esc(x.service) : '')) + '</small><b class="cd-secret-t">' + esc(title) + '</b>';
@@ -68,8 +70,8 @@
       }
       if (u.err) h += '<p class="gls-line-err" role="alert">' + esc(u.err) + '</p>';
       if (go && x.state !== 'ending' && !x.ending) {
-        if (u.take && x.state === 'on') h += '<form class="gls-line-take" data-line-take><label>Your phone number<input name="number" type="tel" autocomplete="tel" inputmode="tel" placeholder="+1 415 555 0132" value="' + esc(u.number === null ? mine : u.number) + '"' + (u.busy ? ' readonly' : '') + '></label><p class="gls-line-sub">Your phone rings, and you talk to them in its place.</p><div class="cd-secret-btns"><button type="submit" class="cd-card-yes" data-line-do="take"' + (u.busy ? ' disabled' : '') + '>' + (u.busy === 'take' ? 'Calling you…' : 'Call me') + '</button>' + btn('back', 'Back', 'cd-card-no', u) + '</div></form>';
-        else h += '<div class="cd-secret-btns">' + btn('end', u.busy === 'end' ? (isCall ? 'Hanging up…' : 'Leaving…') : isCall ? 'Hang up' : x.state === 'on' || x.state === 'waiting' ? 'Leave' : 'Cancel', isCall ? 'cd-card-yes' : 'cd-card-no', u) + (isCall && x.state === 'on' ? btn('ask', 'Take over', 'cd-card-no', u) : '') + '</div>';
+        if (u.take && x.state === 'on') h += '<form class="gls-line-take" data-line-take><label>Your phone number<input name="number" type="tel" autocomplete="tel" inputmode="tel" placeholder="+1 415 555 0132" value="' + esc(u.number === null ? mine : u.number) + '"' + (u.busy ? ' readonly' : '') + '></label><p class="gls-line-sub">Your phone rings, and you talk to them in its place.</p>' + row(btn('back', 'Back', 'gf-askc-no', u) + '<button type="submit" class="gf-askc-yes" data-line-do="take"' + (u.busy ? ' disabled' : '') + '>' + (u.busy === 'take' ? 'Calling you…' : 'Call me') + '</button>') + '</form>';
+        else h += row((isCall && x.state === 'on' ? btn('ask', 'Take over', 'gf-askc-no', u) : '') + btn('end', u.busy === 'end' ? (isCall ? 'Hanging up…' : 'Leaving…') : isCall ? 'Hang up' : x.state === 'on' || x.state === 'waiting' ? 'Leave' : 'Cancel', isCall ? 'gf-askc-yes' : 'gf-askc-no', u));
       }
       return h;
     }

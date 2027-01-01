@@ -211,25 +211,25 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     // (2026-12-09, the owner's option E: a run is one card, its phases as nodes; its chevron opens the same panel.)
     await page.waitForSelector("#gfApp .cd-wfc");
     assert.equal(await page.$$eval("#gfApp .cd-wfc", (x) => x.length), 1, "one card for the run's two notes");
-    assert.match(await page.textContent("#gfApp .cd-wfc-hd"), /^audit-routes\s*Workflow · 4 agents · \d+s · \d+ phases?›$/);
+    assert.match((await page.innerText("#gfApp .cd-wfc")).replace(/\s+/g, " "), /^Audit routes › Workflow · 4 helpers · \d+s · \d+ steps? /);
     assert.equal(await page.$("#gfApp .cd-wf"), null);
     await page.waitForSelector("#gfApp .cd-bgline", { timeout: 10000 });
     assert.match(await page.textContent("#gfApp .cd-bgline"), /^1 running task$/);
     assert.doesNotMatch(await page.textContent("#gfApp .cd-wfc"), /Claude|Anthropic/);
     await page.click("#gfApp .cd-wfc-chev");
     await page.waitForSelector("#gfApp .cd-bgp .cd-bgp-step");
-    assert.equal((await page.textContent("#gfApp .cd-bgp-title")).trim(), "Workflow");
-    assert.match(await page.textContent("#gfApp .cd-bgp-body"), /Tool calls \(4\).*src\/routes\/c\.ts \(running\)/s);
+    assert.equal((await page.textContent("#gfApp .cd-bgp-title")).trim(), "Helper team");
+    assert.match(await page.textContent("#gfApp .cd-bgp-body"), /Steps \(4\).*src\/routes\/c\.ts \(running\)/s);
     await page.click("#gfApp [data-bg-back]");
     // (Its Stop is the machine's own row's, by that row's id: one row for the run, never a second one from the chat's steps.)
     await page.waitForSelector('#gfApp .cd-bgp [data-bg-stop="bg1"]');
     assert.equal(await page.$("#gfApp .cd-bgp [data-wf-stop]"), null);
     assert.equal(await page.$$eval("#gfApp .cd-bgp .cd-bgp-stop", (x) => x.length), 1, "one row, one Stop");
-    assert.match(await page.textContent("#gfApp .cd-bgp"), /Workflow · audit-routes/);
+    assert.match(await page.textContent("#gfApp .cd-bgp"), /audit-routesTeam of helpers/);
     await page.click('#gfApp .cd-bgp [data-bg-stop="bg1"]');
     for (let i = 0; i < 50 && posts.length < 1; i++) await page.waitForTimeout(50);
     assert.deepEqual(posts, [{ id: "bg1" }]);
-    await page.click("#gfApp .cd-bgp-x");
+    await page.click("#gfApp .cd-bgp [data-bg-close]");
     events.push({ type: "note", text: "Workflow audit-routes", workflow: "wf-3", wfView: view("done", "skipped") });
     wfLive = false;
     await page.click("#gfRecents .gf-item");

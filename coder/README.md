@@ -850,7 +850,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
    - *Connectors' questions* (`src/coder-elicit.mjs`, `container/coder-elicit.mjs`;
      Claude Code's MCP elicitation, round 3): Coder declares form and url elicitation;
      a connector's question during a call shows a card (fields and Submit, or Open link
-     and "I'm done, continue"; Decline), the call waits for it; the answer goes back on
+     and "I'm done"; Decline), the call waits for it; the answer goes back on
      `/api/coder/mcp` (`{answer}`); nobody to answer means cancel; hooks
      `Elicitation` and `ElicitationResult`. Round 5: a question's
      `_meta["anthropic/permissionDisplay"]` titles its card; `roots/list` is answered
@@ -1404,6 +1404,9 @@ whole-screen tool.
   Who answers is picked by words in the name and the job, with no AI call.
 - **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
   member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+  While one works the group shows the line of a chat, "Thinking… 12s" (`think`, `coder.js`'s `thinkSince`), beside its face; the clock ticks by itself
+  (`since`, `stepTick`), so the group is not drawn again for it. One that waits has the gray ask card, "Travel asks you something", with the button to its chat
+  (`need`; 2026-12-31). The people's typing dots in Messages are still `mg-dotsb`.
 - **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
 - **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
   runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
@@ -1488,13 +1491,13 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
   A Mate that has one from before gets the tool with list and remove only (`eventsFor` in `container/gloopy-agent.mjs`).
 - An Ask or a Never saved earlier on a row that is gone still holds. That person, and only they, see it under "Set by you earlier" (`earlierRows`), and can
   only put it back (`canSet`). The team's shared permissions page does the same.
-- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js`) are made by code from what the browser and the call hold,
+- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js` as the gray ask card of `ask-card.js`, 2026-12-31) are made by code from what the browser and the call hold,
   never from what the AI says about them, and leave out what is not known. No card: the older one with the step's words. A file for a site is asked about
   once, at the page; the button of a password change they said yes to is not asked about again; their name and address are not asked about again for an
   order they said yes to. "Password changed" comes when the site's page took it; the page reads the password from the Vault (`projects/:id/password`)
   after `personCheck` in the desktop app (Touch ID on a Mac that has it).
 - A Word, Excel or PDF file made with a command goes by Commands, not by Write's Ask (`commandRows` with `docs`); by Write's Never still.
-- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command` for "Show the command".
+- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command`, the command itself, which the card shows in its box.
   A name worked out as the command runs is said to be unknown. **An upload** asks for `share` only when `ownDetails` (the file) or `detailsIn` (the form) finds the person's details, or the check says so.
 - **Whose account** (the close card): `signedAsOf` in `src/coder-routes.mjs` sends a site's username only when the last sign-in there was with a login of the Vault that is the only one for that site.
   `signins.json` keeps that login's id, never the username, and drops it when the person takes over the browser.
@@ -1539,7 +1542,9 @@ with the switches above and below; no switch of its own.
 - **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
   information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
 - **The bubble** (`.gls-coder` in `gloopys.css`): "Coder is building: …", its state with the step it is on, and "Open in Coder"; also Waiting (no
-  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it. A chat that waits for the person says
+  "Coder asks: …". The bubble is as wide as every gray card and its buttons are the ask card's own row (`ask-card.css`): the white ones, then the black
+  one last, in one row or each on a row of its own; "Open in Coder" is in that row (`go` of `gfAskCard.card`). Phone calls and meetings have the same card.
 - **Coder's cards in Gloopy's chat** (2026-12-25): a step, a plan or a question shows in the bubble as Coder's page reads it (`CoderView.cardFor`),
   and the person's answer goes to Coder's own `/answer`; Gloopy can't give one. A key and "Trust this folder?" open Coder instead.
 - **The result:** under "Coder finished …", the page Coder published (preview, address, Open, Copy link), always the newest version, or the last
@@ -3399,7 +3404,7 @@ auto-compact estimates, the whole from the last answer's real count), with the
 instruction files and memory by name and the connectors' tools; the Worker keeps it on
 the chat (`contextKept`, `meta.context`), `/clear` empties it, and the page draws a
 grid of 100 squares and the list (`contextHTML`), in a gray card with the rows, sizes and grays of
-the context window card and plain names for the parts (`CTX_SAY`, 2026-12-31). No AI call; it reads as of Coder's
+the card over the message box, with the same plain names for the parts in both (`ctxSays`, `CTX_T`, 2026-12-31). No AI call; it reads as of Coder's
 last answer.
 
 `/export [filename]` (batch 8, MISS-63) saves the chat as plain text, as Claude
@@ -3758,6 +3763,8 @@ the rest is only under `html.ph`. Coder's top is a Mate's (`headHTML`: `.cl-chip
 layer of its own so its menus still open over a pane; tests: `test/chat-top-1230.test.mjs`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
+What has no ground of its own (a line, and since 2026-12-31 what a Mate found or paid, a picture it made and the page Coder starts from) starts 14 px in, where the
+words in the bubbles start; a gray card starts at the bubble's edge. Tests: `test/cards-three-mates-1231.test.mjs`.
 Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STANDS" at the end of `chat-look.css`): the middle of the first line, worked
 out from its sizes (`--lv-y`); a block's top when there is no line. `withMe` in `coder.js` puts your picture before the bubble. A new kind of thing an
 answer can start with, if it is a line of words, needs its place there. Tests: `test/chat-logos-1230.test.mjs`.
@@ -3779,9 +3786,27 @@ browser would type, and a copy of the folder (a worktree) with work in it: Enter
 Coder's plan is one of them (`tool: "plan"`, `is-plan`, 2026-12-31): the plan in the box as an answer reads, as wide as one, cut with Show all when it is long, so
 its buttons stay in view; Edit plan turns the box into its text; what is written in the field goes with whichever button is pressed. It has no `cd-pl`, so Enter
 never approves it. A Mate's chat and Remote Control show it with the choices that chat gives, without the field and Edit plan.
+A Mate's lists are the card too (2026-12-31): the address for alerts (`.cd-hook`; "webhook", the header and GitHub's names under Details, and Copy beside the address and
+the key, which stays hidden when it is only copied), where it is signed in (`.cd-signins`) and its schedules (`.cd-scheds`). `.gf-askc-r` is a row with its own button.
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
+
+**The other cards in a chat** (2026-12-31) have that look as well, the same in Coder and in a Mate's chat. Tests: `test/cards-chat-1231.test.mjs` opens each one in
+both, beside the ask card, on a computer, a phone, a 320px phone and in the dark, and presses every button.
+- A question with choices (`.cd-ask`): its size, its round answer field, and Skip and Submit as its two buttons (`gf-askc-b`); its keys and choices are its own, so it
+  is never a `gf-askc` itself.
+- Something to add or save: connectors (`suggestHTML`), plugins, skills and a skill it wrote (`cardHTML` in `coder-plugins.js`). The title is what the card asks, with the
+  thing's name in everyday letters (`ToolWords.plainName`); its code name is the small line under it. One thing has its button beside Not now; several are rows in the
+  darker box (`.gf-askc-in.is-list`, a row `.gf-askc-it`, its small round button `.gf-askc-s`), and Not now stands under them.
+- A page (`.cd-pagecard`) and a file on the computer (`sentFilesHTML`, one card for each file): a file's gray card, as in a Mate's chat. Pictures and films stay as they are,
+  with no box.
+- News on a page (`noticeCardHTML`) and what was saved in memory are quiet gray lines; a page's address is behind its words, not written out.
+- A workflow (`wfCardHTML`): its phases are "steps" and its agents "helpers". The step it is at has a ring, a running helper's square blinks, and with three steps or more
+  the card is as wide as an answer. The code name is the title's tooltip.
+- A feedback report (`fbFieldsHTML`, typed or in Settings, Help): the fields of an app's form (`.cd-el-in`), round.
+- What is scheduled here (`/scheduled`, `.cd-cron`): the gray card of what is in the context and what its loops used.
+- A chat that is on another computer: its line starts where the answers' words do, as an archived chat's. The downloads in See changes are the small round button.
 
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by
@@ -3792,6 +3817,13 @@ a main button that deletes nothing is black there. One with a list or fields is 
 keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connectors and a chat's (/mcp), Help, the keyboard shortcuts, a new environment (cloud and
 computer) and /sandbox. The panels over the message box (`boxPanel` in `coder.js`, `.cd-btw`: /btw, /agents, /output-style) and the row of a running preview are the
 ask card's gray (`--ga-*`), as wide as the box; what only some want to read (tools, model, files) is under "Show details". Tests: `test/cards-two-win-1231.test.mjs`.
+
+The last windows that were their own are New skill's too (2026-12-31): a question you answered, New task and a task, New Mate and Change, New group, Share a Mate
+and adding one, Bring memory over, Add from GitHub, a team's security windows, Background (its X at the right; its kinds are called Helpers, Helper teams, Commands,
+Watching and Connectors) and a page in its own window (`.cd-pwin-host`; on a phone from the bottom). "Turn on notifications?", "<Mate> is added" and a page that asks
+for the camera are "Are you sure". A yes is red only where something is gone for good; where nothing is lost (Disconnect, Hand over, Leave, Remove a person, Restore,
+Trust folder, Cancel plan) it is black: `safe` in `askSure` and `gfDialog.ask`, `bad` in `ui.ask` and `T.sure`. The buttons of the pages are round. Tests:
+`test/windows-mates-1231.test.mjs`, `test/windows-coder-1231.test.mjs` (both hold a window against the real New skill, `test/fixtures/window-look.mjs`).
 
 **The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
 - "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
@@ -3849,8 +3881,9 @@ tells it of each call that failed or came (`gfNet`), and it asks the site's `/sw
 connected, then every 3 to 10 seconds while the line shows. Back again it says so for two seconds and what was missed is read (`online` for the page's
 own listeners, the lists, the open page, a chat that could not be opened). What waits to be sent is not touched. Tests: `test/phone-net-1230.test.mjs`.
 
-**A chat's pictures, full screen** (2026-12-30): `public/phone-photo.js` and `phone-photo.css`, on a phone upright or turned; a computer keeps its own
-small window. A press on a photo that was sent, a picture that was made, a screenshot in a tool line's sheet or a team chat's picture is taken before the
+**A chat's pictures, full screen** (2026-12-30; on a computer too since 2026-12-31): `public/phone-photo.js` and `phone-photo.css`, one look for Coder's and
+the Mates'. A phone shows it as before, upright or turned; on a computer (`.is-pc`) its name and size stand at the top, Download at the right, and a picture
+is never drawn larger than it is. A press on a photo that was sent, a picture that was made, a screenshot in a tool line's sheet or a team chat's picture is taken before the
 chat's own press; a new kind of picture is named in `PICS` there. Pinch, double tap, to the side, down to close; Back closes it (a step of its own in the
 history, so the file is loaded before the page's others that listen to `popstate`). Share or Save goes the way the page's other downloads go: the
 phone's sheet, Android's Downloads, or a file. Nothing of the app itself changed. Tests: `test/phone-photo-1230.test.mjs`, `test/messages-page.test.mjs`.
@@ -4215,7 +4248,8 @@ Built the way Claude Code does them, with Coder's names.
   (owner, 2026-12-15, "bro like this"; `test/switches-1215.test.mjs` SW1b,
   `test/qcard-1211.test.mjs` QC4).
 - *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
-  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
+  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it). The
+  page says it in plain words: steps folded, or every step in full (2026-12-31).
 
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 

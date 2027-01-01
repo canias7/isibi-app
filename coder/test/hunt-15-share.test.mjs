@@ -12,7 +12,7 @@ async function added(answer, init) {
   browser = browser || await pw.chromium.launch(); const g = gloopys(), x = await oneSite(browser, { dark: false, gloopy: {}, ...(init ? { init } : {}) }), { p } = x; p.setDefaultTimeout(10_000); g.link = { mate };
   g.answer = (m, path) => (/\/share\/[^/]+\/add$/.test(path) ? answer(g) : null);
   await g.route(p); await p.evaluate(() => sessionStorage.setItem("gf_mate_link", "mate-" + "a".repeat(22))); if (init) await p.evaluate(() => { window.gfRunsOn = { ...(window.gfRunsOn || {}), now: () => "local" }; }); await p.evaluate(() => window.GloopyView.attention()); await p.click('.gf-place[data-place="assistant"]');
-  await p.click('.msh-dlg [type="submit"]:has-text("Add")'); await p.waitForSelector(".gls-dlg.is-small"); const t = await p.innerText(".gls-dlg.is-small"); await x.ctx.close(); return t;
+  await p.click('.msh-dlg [type="submit"]:has-text("Add")'); await p.waitForSelector(".gls-dlg.is-ask"); const t = await p.innerText(".gls-dlg.is-ask"); await x.ctx.close(); return t;
 }
 test("HS1: a skill with no room for it is not told as one the person already has", { skip }, async () => {
   const t = await added((g) => ({ status: 200, body: { ok: true, project: g.chats[1], kept: ["minutes"], full: ["recipes"], late: 0 } }));

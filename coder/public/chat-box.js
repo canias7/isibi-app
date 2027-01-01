@@ -51,7 +51,7 @@
 
   // ── THE SHEET ── one list; each row opens its choices in the same sheet, and the choice leads back to the list.
   let view = '', q = '', of = '', was = '', parts = false;
-  const NAMES = { '': 'Chat settings', model: 'Model', effort: 'Effort', repo: 'Repo', add: 'Add another repo', from: 'Branch', branch: 'Branch', mode: 'Mode', env: 'Environment', context: 'Context' };
+  const NAMES = { '': 'Chat settings', model: 'Model', effort: 'Effort', repo: 'Repo', add: 'Add another repo', from: 'Branch', branch: 'Branch', mode: 'Mode', env: 'Environment', context: 'How full it is' };
   const UP = { add: 'repo', from: 'add' };
   const group = (h) => (h ? '<div class="cs-g">' + h + '</div>' : ''), say = (t, bad) => '<p class="cs-say"' + (bad ? ' role="alert"' : '') + '>' + esc(t) + '</p>';
   const row = (to, name, value, o = {}) => { const v = '<span class="cs-n">' + name + (o.note ? '<small' + (o.bad ? ' class="is-bad"' : '') + '>' + esc(o.note) + '</small>' : '') + '</span><span class="cs-v' + (o.warn ? ' is-warn' : '') + '">' + (o.icon || '') + '<span>' + esc(value) + '</span></span>'; return o.still ? '<div class="cs-o">' + v + '</div>' : '<button type="button" class="cs-o" data-to="' + to + '">' + v + IC.next + '</button>'; };
@@ -67,7 +67,7 @@
     '': (s) => group(row('model', 'Model', s.modelName) + row('effort', 'Effort', s.effortName) +
       (s.repo ? row('repo', 'Repo', s.repo + (s.more ? ' +' + s.more : ''), { icon: GH, still: !s.canRepo, note: s.repoErr, bad: true }) : row('repo', 'Repo', s.fresh ? 'None' : 'Started from scratch', { still: !s.fresh })) +
       (s.repo ? row('branch', 'Branch', s.branch || 'Default branch', { icon: IC.branch, still: !s.fresh }) : '') +
-      row('mode', 'Mode', s.modeName) + (s.env ? row('env', 'Environment', s.env.name) : '') + (s.context ? row('context', 'Context', s.context.used + '%', { warn: s.context.used >= 80 }) : '')),
+      row('mode', 'Mode', s.modeName) + (s.env ? row('env', 'Environment', s.env.name) : '') + (s.context ? row('context', 'How full it is', s.context.used + '%', { warn: s.context.used >= 80 }) : '')),
     model: (s) => radios(s.models.map((m) => pick('model', m.id, m.name, FOR[m.id] || '', m.id === s.model)).join(''), 'Model'),
     effort: (s) => radios(s.efforts.map((e) => pick('effort', e.id, e.name, cap(e.note || ''), e.id === s.effort)).join(''), 'Effort'),
     mode: (s) => radios(s.modes.map((m) => pick('mode', m.id, m.name, m.note, m.id === s.mode)).join(''), 'Mode'),
@@ -79,7 +79,7 @@
     from: (s) => '<h3 class="cs-h">Start ' + esc(of) + ' from</h3>' + branches(s.from && s.from.branches, s.from && s.from.def, '', 'from') + (s.adding ? say('Adding…') : ''),
     branch: (s) => '<h3 class="cs-h">Start ' + esc(s.repo) + ' from</h3>' + branches(s.branches, s.def, s.branch, 'branch'),
     context: (s) => { const c = s.context; if (!c) return '';
-      return '<div class="cs-g cs-ctx"><b>' + c.used + '% used</b><small>' + esc(c.foot) + '</small>' + c.bar + '</div>' + (c.can ? group('<button type="button" class="cs-o" data-compact><span class="cs-n">Compact now</span></button>') : '') +
+      return '<div class="cs-g cs-ctx"><b>' + c.used + '% used</b><small>' + esc(c.foot) + '</small>' + c.bar + '</div>' + (c.can ? group('<button type="button" class="cs-o" data-compact><span class="cs-n">Make room now</span></button>') : '') +
         (c.list ? '<div class="cs-g cs-bd"><button type="button" class="cs-o" data-parts aria-expanded="' + parts + '"><span class="cs-n">What fills it<small>' + esc(c.tokens) + '</small></span>' + IC.next + '</button>' + (parts ? c.list : '') + '</div>' : ''); },
   };
   /** The repositories to choose from. `kind`: 'repo' the one a new chat works on, 'in' one more for this chat. */

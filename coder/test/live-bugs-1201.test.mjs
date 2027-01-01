@@ -59,7 +59,7 @@ test("LB3 a framed page view hides its bar before the body is drawn; its own tab
 // E. Big mode's backdrop sat under the Pages view (z-index 60), so only the sidebar dimmed.
 test("LB4 the page window's backdrop is over the main area, and the window over it", () => {
   const z = (sel) => Number((new RegExp(sel + "[^{]*\\{[^}]*z-index: (\\d+)").exec(css) || [])[1]);
-  const back = z("#gfApp \\.cd-pwin-back,"), win = z("#gfApp \\.cd-pwin,"), pages = z("#gfApp \\.cd-page,");
+  const back = z("\\.cd-pwin-host \\.cd-pwin-back"), win = z("\\.cd-pwin-host \\.cd-pwin "), pages = z("#gfApp \\.cd-page,");
   assert.ok(back > pages, "backdrop " + back + " over the Pages view " + pages);
   assert.ok(win > back);
 });

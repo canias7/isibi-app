@@ -37,4 +37,4 @@ html :is(#gfApp, #gfGloopyApp) .hc-th.hc-th > .cd-aav { position: relative; heig
 .hc-win button:focus-visible { outline: 2px solid var(--hc-tx); outline-offset: 2px; }
 
 /* A phone: a sheet from just under the chat's top. */
-@media (max-width: 640px) { :is(#gfApp, #gfGloopyApp) .cd-bgp.cd-bgw.hc-win { height: calc(100% - 54px - env(safe-area-inset-top, 0px)); border-radius: 22px 22px 0 0; } }
+@media (max-width: 760px) { :is(#gfApp, #gfGloopyApp) .cd-bgp.cd-bgw.hc-win { height: calc(100% - 54px - env(safe-area-inset-top, 0px)); } }

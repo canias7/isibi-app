@@ -94,7 +94,7 @@
 
   // ── WHAT IS DRAWN ──
   // (The one that was pressed keeps the keyboard while it waits, so it is only said to be out of use; `act` takes no second press.)
-  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + (o && o.bad ? ' is-bad' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
+  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
   const err = () => (st.err ? '<p class="pl-err" role="alert">' + esc(st.err) + '</p>' : '');
   const way = () => (v.other ? 'payment method' : 'card'); // (Cash App, Klarna and the like)
   const name = () => (v.plan ? v.plan.name : 'plan'), per = (e) => (e === 'year' ? 'a year' : 'a month');
@@ -104,7 +104,7 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
-  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/^Your plan (has ended|is paused)/, 'Your team’s plan $1').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/^Your plan (has ended|is paused)/, 'Your team’s plan $1').replace(/\byour plan has\b/, 'your seat has').replace('all of this month’s plan', 'all your seat has this month').replace('left of this month’s plan', 'left in your seat this month');
   // (An admin in a phone app has nothing to press: more is bought on a computer, and the app says nothing of that.)
   const askBtn = () => (T() && !(seat().role === 'owner' && inApp()) ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   /** The month's use, as the card at the bottom left and the bar under a phone's tabs have it (account.js); `split`: Mates' and Coder's own parts of it. */
@@ -114,7 +114,7 @@
   const last = () => v.state === 'ending' && v.end && v.month.resetsAt >= v.end;
   const monthEnds = () => (last() ? 'Ends on ' + day(v.end) : v.state === 'past_due' && v.stopped && v.stopped.due ? 'Starts again when it’s paid' : v.state === 'past_due' && v.graceUntil ? 'Runs until ' + day(v.graceUntil) : 'Resets on ' + day(v.month.resetsAt));
   /** Why nothing can be started, as the server says it, and when it starts again: the day where this person is, which the server doesn't know. */
-  const stopSaid = (p) => p.words + (p.resetsAt ? ' It starts again on ' + day(p.resetsAt) + '.' : '');
+  const curl = (t) => String(t).replace(/(\w)'(\w)/g, '$1’$2'), stopSaid = (p) => curl(p.words) + (p.resetsAt ? ' It starts again on ' + day(p.resetsAt) + '.' : ''); // (the server's apostrophes as this page's own. 2026-12-31)
   const useHTML = (title, more) => (v.month ? '<section class="pl-box">' + window.gfAccount.meter(title) + (more || '') + '</section>' : '');
   const rows = (l) => window.gfAccount.group(l);
   // (`part`: "usage" or "billing", as Settings has them; the phone apps have the first only, with all of it.)
@@ -203,7 +203,7 @@
   const stops = () => (v.state === 'free' ? !!(v.pays && v.plan) : ['active', 'past_due', 'unpaid'].includes(v.state) || (v.state === 'disputed' && !v.stops)), packable = () => !!(!inApp() && v.more && v.pack && v.state !== 'free' && (running() || packs()));
   const mainBtn = () => { const S = v.state; return S === 'active' ? btn('plans', 'Manage plan', { main: 1 }) : S === 'free' || running() || S === 'unpaid' || S === 'disputed' ? '' : btn('plans', 'See plans', { main: 1 }); };
   /** What cancelling does, and the button that does it. */
-  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your ' + way() + ' isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { bad: 1 }) + '</div></div>'; };
+  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your ' + way() + ' isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { main: 1 }) + '</div></div>'; };
   /** (What went wrong is said in the row it was pressed in.) */
   const KIT = { v: () => v, st, esc, btn, day, usd, call, draw: () => draw(), words: planWords, main: mainBtn, sure: sureHTML, stops, packable, err: (row) => (st.err && st.at === row ? err() : '') };
   function billingHTML() {
@@ -307,7 +307,7 @@
    *  for Billing and never stands in a chat: only somebody who sent something and got no answer is told there, with Billing beside it (the owner, 2026-12-31). */
   function strip(error, last) {
     stale();
-    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && (e.includes(v.stopped.words) || e.includes(stopSaid(v.stopped))));
+    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && curl(e).includes(curl(v.stopped.words)));
     if (error && !about) return null;
     if (!v || !v.on) return '';
     if (own) {

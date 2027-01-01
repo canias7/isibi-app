@@ -126,7 +126,7 @@ html.ph #gfGloopyApp.gls.gls-home .cd-log { flex: 1 0 auto; margin: 0; padding: 
 html.ph #gfGloopyApp.gls.gls-home .gls-bare { box-sizing: border-box; width: 100%; margin: auto; padding: 0; }
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-composewrap { margin: 0 auto; padding-bottom: var(--ph-room); }
 html.ph .gls-home .gls-hi { margin-bottom: 20px; }
-html.ph #gfGloopyApp.gls .gls-line { font-size: 26px; }
+html.ph #gfGloopyApp.gls h1.gls-line { font-size: 26px; }
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 58px; border-radius: 30px; }
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 40px; height: 40px; }
 html.ph #gfGloopyApp.gls#gfGloopyApp .cd-compose > textarea { font-size: 18px !important; }

@@ -218,7 +218,7 @@ test("OS7 runner: /state?styles=1 lists the styles and the current one; styles=s
 });
 
 test("OS8 the page: /output-style in the / list, the picker, Settings > General's choice; styles in the guide; the files ship", () => {
-  assert.ok(PAGE.includes("['/output-style', 'List output styles or switch to one, for example /output-style explanatory']"));
+  assert.ok(PAGE.includes("['/output-style', 'See the ways Coder can write its answers, or switch to one: /output-style explanatory']"));
   assert.match(PAGE, /function outputStyleCmd\(arg\)/);
   assert.match(PAGE, /'\/state\?styles=1&project='/);
   assert.match(PAGE, /'\/state\?styles=save&project='/);

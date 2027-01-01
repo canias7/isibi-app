@@ -28,7 +28,7 @@ function bgHTMLWith(list, wfs = [], extra = {}) {
   assert.ok(start > 0 && end > start);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const GLS = () => false, wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
+  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const UI_X = '<svg></svg>', GLS = () => false, wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();");
   return f({ project: { id: "p1" }, background: list, ...extra }, esc, () => "", wfs);
 }
 
@@ -50,8 +50,8 @@ test("BG1130d workflows are counted and listed in the panel", () => {
   assert.match(bgHTMLWith([], [wf]), />0 running tasks</, "turn over and the machine has no such run: it ended");
   assert.match(bgHTMLWith([], [{ ...wf, status: "done" }], { running: true }), />0 running tasks</);
   const open = bgHTMLWith([], [wf], { bgPanel: {}, running: true });
-  assert.match(open, /Workflow · audit-routes/);
+  assert.match(open, /audit-routes<[\s\S]*Team of helpers/);
   assert.match(open, /data-wf-stop="wf-3"/);
-  assert.match(open, /1 agent running/);
-  assert.match(open, /cd-bgw-kind on" data-bg-kind="workflows"/, "the Background window opens on Workflows");
+  assert.match(open, /1 helper running/);
+  assert.match(open, /cd-bgw-kind on" data-bg-kind="workflows"/, "the Background window opens on the helper teams");
 });

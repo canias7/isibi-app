@@ -1,7 +1,7 @@
 // THE ASK CARD (2026-12-30; ask-card.css): one card for everything set to Ask, Coder's and the Mates', on the site and on phones. A grey bubble in
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
-// Payments, sign-ins, codes, a Mate's keys and questions have cards of their own and never come here. A plan, a possible key in what Coder would save,
+// Payments, sign-ins, codes, a Mate's keys and questions have cards of their own and never come here (a sign-in's and its like look the same: mateAskCard, gloopy-here.js). A plan, a possible key in what Coder would save,
 // a password it would type and a copy of the folder it is done with are this card too, with buttons of their own (`own`, 2026-12-31).
 //   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
@@ -24,6 +24,7 @@
   // (A reason that only says the row is set to Ask, or asks the card's own question again, is left out: the card is that. Every other one stays.)
   const PLAIN = /^(?:Your (?:Permissions|Tools|Connectors) page says to ask (?:first|before (?:Coder|Mate) uses .+)\.|(?:Coder|Mate) wants to (?:use|fetch content from|search the web for:?) .+|Do you want to (?:create|make this edit to) .+\?|Coder requested permissions to (?:use|read from|write to|edit) .+, but you haven[’']t granted it yet\.)$/;
   const reason = (t) => { const s = flat(t); return !s || PLAIN.test(s) ? '' : s; };
+  const low = (t) => t.charAt(0).toLowerCase() + t.slice(1), EACH = (who) => 'Each run counts as a message to ' + who + '.';
   const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
 
   /** Where "what: which" is parted: the first ": " that is not inside “a name”, or -1. ("Publish the page “Sales: March”: …" is not a page called “Sales”.) */
@@ -197,7 +198,18 @@
     // (Where in the file it stands, never what it says. In the box, as what Coder finds before a commit.)
     if (s.kind === 'secrets') { l = l.map((t) => t.replace(/^It goes to: /, 'To ')); const to = (t) => /^(?:To |“Send without it” )/.test(t), found = l.filter((t) => !to(t)); if (!box && found.length) { box = list(X, found); l = l.filter(to); } }
     const mine = s.kind === 'money' || s.kind === 'secrets';
-    return { ic: s.kind === 'money' ? MONEY : s.kind === 'secrets' ? LOCK : rows.length || cmd ? CMD : TOOL, q: asks(s.title), l, box, warn, ...(mine ? { picks: [['no', s.no || 'Decline'], ['yes', s.yes || 'Allow'], ...(s.clean ? [['clean', s.clean]] : [])] } : {}) };
+    return { ic: s.kind === 'money' ? MONEY : s.kind === 'secrets' ? LOCK : rows.length || cmd || RAN.test(flat(e.step)) ? CMD : TOOL, q: asks(s.title), l, box, warn, ...(mine ? { picks: [['no', s.no || 'Decline'], ['yes', s.yes || 'Allow'], ...(s.clean ? [['clean', s.clean]] : [])] } : {}) };
+  }
+  /**
+   * A PAGE OF CODER'S, in the words of a Mate's (container/mate-cards.mjs pageCard; 2026-12-31): the question says who will see it, then which page, then what else a yes does.
+   * `what` is container/coder-resources.mjs's and coder-page-quickstart.mjs's. Null: not one of theirs, and it stays as it came.
+   */
+  function page(X, e, t, why, w) {
+    const m = /^(Publish the page|Publish a new version of the page|Start the (.+?) page) ?(?:“([^]+)”)? ?(?:\(([^()]*)\))?((?: from | with | on | as |: )[^]*)$/.exec(t); if (!m) return null;
+    const act = /with a public link anyone can open|anyone with its link can open it/.test(m[5]) ? 'public' : / on its public link/.test(m[5]) ? 'change' : / as a private page/.test(m[5]) ? 'private' : ''; if (!act) return null;
+    const at = '“' + (m[3] || 'Page') + '”', again = /new version/.test(m[1]), n = Number((/Also makes (\d+) edits?/.exec(m[5]) || [])[1]) || 0, file = (/^ from (?:its data file )?([^]+?)(?= with a public link| on its public link| as a private page)/.exec(m[5]) || [])[1] || (/\.\w+$/.test(m[4] || '') ? m[4] : ''), caps = X.caps(e), id = m[4] && m[4] !== file ? m[4] : '';
+    return { ...w({ public: 'Make this page public?', change: 'Change this public page?', private: again ? 'Publish a new version of this page?' : 'Publish this page?' }[act], [at, { public: 'Anyone with the link can open it.', change: 'Anyone with the link will see the change.', private: 'Only you can open it.' }[act], again && act === 'public' ? 'This is a new version of it.' : '', m[2] ? 'It starts as a ' + m[2] + ' page' + (/the type[’']s sample content/.test(m[5]) ? ', with sample content.' : '.') : '', file ? 'From ' + file : '',
+      /discarding any newer version/.test(m[5]) ? 'It replaces any newer version.' : '', n ? 'It also makes ' + plural(n, 'change') + ' to its file.' : '', why], caps ? { cls: '', html: caps, hid: false } : null), said: { public: 'Make the page ' + at + ' public', change: 'Change the public page ' + at, private: 'Publish the page ' + at }[act], ...(id ? { more: code(X, id) } : {}) };
   }
   /**
    * A WORKFLOW (2026-12-31): what it is for and its steps, in the words its script begins with (`meta`, container/coder-agents.mjs splitScript); one that names
@@ -259,11 +271,12 @@
     // (THE WHOLE TEXT OF WHAT A YES SENDS OR KEEPS, 2026-12-30: a task's instructions, a message, a reply to a comment. `what` has only its start.)
     const full = typeof e.full === 'string' ? e.full.trim() : '', whole = (html0, h0) => ({ cls: '', html: (html0 || '') + '<div class="gf-askc-full">' + X.see(full) + '</div>', hid: X.hidden((h0 || '') + full), after: e.fullCut === true ? '<p class="gf-askc-left">The rest is too long to show here.</p>' : '' });
     if (e.tool === 'create_scheduled_task') {
-      const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'Manual', plan: 'Plan', auto: 'Auto' }[e.schedMode];
-      if (m) return w('Create this scheduled task?', [[X.when(m[2]), mode ? 'in ' + mode : ''].filter(Boolean).join(', '), why], full ? whole('<b>' + X.see(m[1]) + '</b>', m[1]) : { cls: '', html: '<b>' + X.see(m[1]) + '</b>' + (m[3] ? '<div>' + X.see(m[3]) + '</div>' : ''), hid: X.hidden(m[1] + (m[3] || '')) });
+      const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'In Manual, it asks you first, as your Permissions say.', plan: 'In Plan, it looks and plans, and changes nothing.', auto: 'In Auto, it works on its own, and the safety check stops risky steps.' }[e.schedMode] || '';
+      // (The question as a Mate's schedule has it: "Run “Morning news” every day at 8:00 AM?". A time that can't be said so has its own line. 2026-12-31)
+      if (m) { const at = X.when(m[2]).replace(/^Weekdays at /, 'Every weekday at '), so = /^(?:Every |Once, )/.test(at); return w('Run “' + m[1] + '” ' + (so ? low(at) : 'on this schedule') + '?', [so ? '' : at, EACH(X.who()), mode, why], full ? whole() : m[3] ? words(X, m[3]) : null); }
     }
     if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], full ? whole() : ends(words(X, m[2]), e.what, 300)); }
-    const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e);
+    const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e), pg = e.tool === 'artifact' && !full ? page(X, e, t, why, w) : null; if (pg) return pg;
     if (full && t) return w(asks(k > 0 ? t.slice(0, k) : t), [why], whole());
     if (e.tool === 'workflow') return workflow(X, e, t, k, why, w);
     if (typeof e.script === 'string' && e.script) return w('Run this code?', [why], ends(code(X, e.script), e.script, 20000), CMD);
@@ -271,11 +284,14 @@
     return w(k > 0 && k <= 90 ? asks(t.slice(0, k)) : t.length > 90 || !t ? 'Go ahead with this?' : asks(t), [why], caps ? { cls: '', html: (box ? '<div>' + box.html + '</div>' : '') + caps, hid: !!box && box.hid, after: box && box.after } : box);
   }
 
+  /** A Mate's warning (container/gloopy-check.mjs WARNINGS) in the words of Coder's own browser: a button that lets an app in is not called a change of your settings. */
+  const LETS = /^(?:Click|Press) .*\b(?:authori[sz]e|grant (?:access|permission)|allow access|approve (?:access|app|application)|install (?:app|application|integration))\b/i;
+  const warned = (t, step) => (/^This changes your account[’']s settings\.$/.test(t) && LETS.test(step) ? MEANS.authorize[0] : t.replace(/(\w)'(\w)/g, '$1’$2'));
   // ── A MATE'S ── its card's own words where the app has them (container/mate-cards.mjs), else its step.
   const KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
   function mate(e, X) {
     if (!e || e.order || ['price', 'order'].includes(e.kind) || (!e.sure && ['login', 'security'].includes(e.cat))) return null;
-    const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', warn = flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), why = reason(X.say(e.why)), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
+    const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', why = reason(X.say(e.why)).replace(/\bEach run is a message for (.+?), so it uses Grok\./, (t, who) => EACH(who)).replace('(each run uses Grok)', '(each run counts as a message)'), step0 = flat(e.step || e.what), warn = warned(flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), step0), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
     const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
     if (e.sure && e.sure.kind === 'delete' && e.kind === 'connector' && !strs(e.lines).length) { const c = goneIn(X, e, e.step || e.what || '', e.detail || '', X.say(warn)); return { ic: c.ic, q: c.q, l: [...c.l, rule], box: c.box, warn: c.warn }; }
     if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) {
@@ -319,7 +335,7 @@
 
   // ── THE CARD ──
   const noteOf = (S, id) => (S.askNote && S.askNote[id]) || null;
-  function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm', btns = '' } = {}) { // (`btns`: a voice chat's own, mate-voice.js)
+  function card(id, w, X, { live = true, sent = '', err = '', foot = '', by = 'perm', btns = '', go = '' } = {}) { // (`btns`: a voice chat's own, mate-voice.js; `go`: one more button, first in the row: "Open in Coder", gloopy-coder.js)
     const { S, esc } = X, n = noteOf(S, id), open = live && !sent && !!(n && n.open), at = esc(id), who = X.who(), off = sent ? ' disabled' : '', b = w.box, key = 'ask:' + id, all = !!(b && (b.hid || (S.cardAll && S.cardAll[key])));
     const answer = (yes) => (by === 'gca' || by === 'rcv' ? ' data-' + (by === 'gca' ? by : 'rcv-ans') + '="' + (yes ? (yes === true ? 'yes' : yes) : 'no') + '"' : by === 'approve' ? ' data-approve="' + (yes === 'clean' ? yes : yes ? 'once' : 'deny') + '" data-card="' + at + '"' : ' data-perm-pid="' + at + '" data-perm-choice="' + (yes ? yes === true ? 'yes' : yes : 'no') + '"');
     // (Its own choices: the no on the left, as Decline is. `data-perm-n`, its place in the list: the number keys, coder.js.)
@@ -333,9 +349,9 @@
       (edit !== null ? '<textarea class="gf-askc-ed" id="gfAskCardPlan-' + at + '" data-plan-text="' + at + '" rows="14" maxlength="200000" spellcheck="false" aria-label="Edit the plan">' + esc(edit) + '</textarea>' : b ? '<div class="gf-askc-in' + b.cls + (all ? ' is-all' : '') + '" data-ask-in' + (all ? ' tabindex="0"' : '') + '>' + b.html + '</div><button type="button" class="gf-askc-all" data-card-all="' + esc(key) + '" hidden>Show all</button>' + (mine ? '<button type="button" class="gf-askc-all" data-plan-edit="' + at + '">Edit plan</button>' : '') + (b.after || '') : '') + (w.more ? '<details class="cd-key-more" data-ask-more="' + at + '"' + ((S.askMore && id in S.askMore ? S.askMore[id] : w.more.hid) ? ' open' : '') + '><summary class="gf-askc-all">Details</summary><div class="gf-askc-in is-code is-all" tabindex="0">' + w.more.html + '</div>' + (w.more.after || '') + '</details>' : '') + foot +
       (live && err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
       (!live ? '' : btns ? '<div class="gf-askc-b">' + btns + '</div>' : open ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-ask-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to do instead" aria-label="Tell ' + esc(who) + ' what to do instead">' + esc(n.text || '') + '</textarea>' + micHTML(id, X) + '</div>' + (rec && rec.id === id && rec.say ? '<p class="gf-askc-l gf-askc-mic" role="status">' + esc(rec.say) + '</p>' : '') +
-          '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-askc-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
-        : picks ? (mine ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-perm-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to change" aria-label="Tell ' + esc(who) + ' what to change">' + esc((S.permNotes && S.permNotes[id]) || '') + '</textarea></div>' : '') + '<div class="gf-askc-b' + (picks.length > 3 ? ' is-many' : '') + '">' + picks.map(([c, label, n]) => '<button type="button" class="gf-askc-' + (white(c) ? 'no' : 'yes') + '"' + answer(c !== 'no' && c) + ' data-perm-n="' + n + '"' + off + '>' + esc(label) + '</button>').join('') + '</div>' + (mine && w.plan.keys ? '<p class="gf-askc-l gf-askc-keys">' + esc(w.plan.keys) + '</p>' : '')
-        : '<div class="gf-askc-b"><button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
+          '<div class="gf-askc-b">' + go + '<button type="button" class="gf-askc-no" data-ask-back="' + at + '">Back</button><button type="button" class="gf-askc-yes" data-ask-send="' + at + '" data-by="' + by + '"' + (flat(n.text) ? '' : ' disabled') + '>Decline and send</button></div>'
+        : picks ? (mine ? '<div class="gf-askc-f"><textarea id="gfAskCardNote-' + at + '" data-perm-note="' + at + '" rows="1" maxlength="' + NOTE_MAX + '" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to change" aria-label="Tell ' + esc(who) + ' what to change">' + esc((S.permNotes && S.permNotes[id]) || '') + '</textarea></div>' : '') + '<div class="gf-askc-b' + (picks.length + !!go > 3 ? ' is-many' : '') + '">' + go + picks.map(([c, label, n]) => '<button type="button" class="gf-askc-' + (white(c) ? 'no' : 'yes') + '"' + answer(c !== 'no' && c) + ' data-perm-n="' + n + '"' + off + '>' + esc(label) + '</button>').join('') + '</div>' + (mine && w.plan.keys ? '<p class="gf-askc-l gf-askc-keys">' + esc(w.plan.keys) + '</p>' : '')
+        : '<div class="gf-askc-b">' + go + '<button type="button" class="gf-askc-no"' + answer(false) + off + '>Decline</button><button type="button" class="gf-askc-yes"' + answer(w.yes || true) + off + '>Allow</button></div><button type="button" class="gf-askc-n" data-ask-add="' + at + '"' + off + '>Add a note instead</button>') + '</div>';
   }
   /** One quiet line where a card was: how it ended, and what it was about. */
   // (After "Allowed" or "Declined", a tool known only by its own name is just that name: “Confirm cost” in Supabase. 2026-12-30.)
@@ -409,5 +425,5 @@
   }
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-askc') : null; if (c) see(c); });
   const back = () => { const c = D.querySelector('.gf-askc.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
-  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL } };
+  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL, lock: LOCK } };
 })();

@@ -70,12 +70,12 @@ test("MS3 New Mate on a computer: thirty black critters in three rows, eight col
   assert.deepEqual(x.errors, []); await x.ctx.close();
 });
 
-test("MS4 New Mate on a phone: the whole screen, eight in a row, nothing sideways, no Runs on; dark, small and lying down too", skip, async () => {
+test("MS4 New Mate on a phone: a sheet from the bottom, eight in a row, nothing sideways, no Runs on; dark, small and lying down too", skip, async () => {
   for (const [w, h, dark] of [[393, 852, false], [412, 892, true], [320, 568, false], [740, 360, true]]) {
     const x = await site(await browser(), { width: w, height: h, dark, ua: IOS_UA, start: "/gloopy", api: phoneApi(G()).api, ready: false }), p = x.page, what = w + "x" + h;
     await p.tap("#gfGloopyApp #cdMenu"); await p.waitForTimeout(350); await p.tap("#phAdd"); await p.tap('[data-new="mate"]'); await p.waitForSelector(".gls-dlg");
     await p.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect && x.effect.getComputedTiming().iterations !== Infinity && x.effect.target && x.effect.target.closest(".gls-veil")).map((x) => x.finished.catch(() => {})))); // (measured once it has slid in: a slow machine is still a hair away at 250 ms)
-    const d = await at(p, ".gls-dlg"); assert.deepEqual([d.x, d.y, d.w], [0, 0, w], what); assert.ok(d.h >= h, what);
+    const d = await at(p, ".gls-dlg"); assert.deepEqual([d.x, Math.round(d.b), d.w], [0, h, w], what); assert.ok(d.y >= 0, what);
     assert.equal(new Set(await p.$$eval(".gls-cols label", (l) => l.map((e) => Math.round(e.getBoundingClientRect().y)))).size, 4, what);
     assert.equal(await p.locator(".gls-seg").count(), 0, what);
     const m = await misfits(p); assert.deepEqual([m.wide, m.out, m.small], [0, [], []], what);

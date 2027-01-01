@@ -118,8 +118,8 @@ async function pageChecks() {
     const small = await card(0).locator(".cpx-row small").allInnerTexts();
     add("plugins card: each plugin's line says what it holds", /1 skill|2 skills/.test(small[0]) && !/no skills or connectors/.test(small.join()), small.join(" | "));
     add("plugins card: the reason is shown as text", (await card(0).locator(".cpx-why").innerText()) === "They fit <b>this</b> task.");
-    add("plugins card: a plugin already on shows Manage, the others Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join() === "Manage,Add,Add", (await card(0).locator("button.cpx-btn").allInnerTexts()).join());
-    add("plugins card: it warns that plugins can run code", /can run code on your computer/.test(await card(0).innerText()));
+    add("plugins card: a plugin already on shows Manage, the others Add", (await card(0).locator(".cpx-row button").allInnerTexts()).join() === "Manage,Add,Add", (await card(0).locator(".cpx-row button").allInnerTexts()).join());
+    add("plugins card: it warns that plugins can run programs", /can run programs on your computer and open your files/.test(await card(0).innerText()));
     await shot(card(0), "plugins-1222-card-plugins.png");
     add("plugins card: Go Farther's own, which everybody has as a skill, says Added", (await card(0).locator(".cpx-on").allInnerTexts()).join() === "Added");
     await card(0).locator('[data-cpx-name="extra@test-market"]').click();
@@ -147,7 +147,7 @@ async function pageChecks() {
     await page.waitForFunction(() => /Replaces your skill/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
     const says = await card(2).innerText();
     add("proposed skills: one of a name they have says it replaces it, and what changes, before anything is saved", /Replaces your skill \/mine\. What changes is marked below/.test(says) && /MY OLD TEXT/.test(says) && (await mine()) === "MY OLD TEXT", "the saved skill is now: " + (await mine()));
-    add("proposed skills: it floats, no white box", await card(2).locator(".cpx-prop").nth(1).evaluate((e) => { const c = getComputedStyle(e); return c.backgroundColor === "rgba(0, 0, 0, 0)" && c.borderTopWidth === "0px"; }));
+    add("proposed skills: each is a part of the gray card, with no box of its own", await card(2).locator(".cpx-prop").nth(1).evaluate((e) => { const c = getComputedStyle(e); return e.closest(".gf-askc") !== null && c.backgroundColor === "rgba(0, 0, 0, 0)" && c.borderTopWidth === "0px"; }));
     await shot(card(2), "plugins-1222-replace.png");
     await saveOf(1).click();
     await page.waitForFunction(() => /mine is saved, in place of the one you had/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
@@ -164,7 +164,7 @@ async function pageChecks() {
     await page.waitForTimeout(600);
     add("after opening the page again, a card closed with Not now stays closed", (await card(0).locator('[data-cpx="close"]').count()) === 0, (await card(0).locator("button").allInnerTexts()).join(" / "));
     add("after opening the page again, Go Farther's skill still says Added", (await card(1).locator('[data-cpx="add-skill"]').count()) === 1, (await card(1).locator("button, .cpx-on").allInnerTexts()).join(" / "));
-    add("after opening the page again, a saved proposed skill still says Saved", (await saveOf(1).count()) === 0, (await card(2).locator(".cpx-btn, .cpx-on").allInnerTexts()).join(" / "));
+    add("after opening the page again, a saved proposed skill still says Saved", (await saveOf(1).count()) === 0, (await card(2).locator(".cpx-prop button, .cpx-on").allInnerTexts()).join(" / "));
     await shot(page.locator("#gfApp .cd-log, #gfApp .cd-chat").first(), "plugins-1222-reopened.png").catch(() => null);
     await g.ctx.close();
     // Failures, on a phone's width.
@@ -226,13 +226,13 @@ async function pageChecks() {
       return out;
     };
     let t = await purpose("linear", { owned: ["l"], catalog: [] });
-    add("on purpose, for one already connected: said so, no row", t === "Suggested connectors Linear is already connected. Browse more connectors ↗", t);
+    add("on purpose, for one already connected: said so, no row", t === "Your connectors Linear is already connected. Browse more connectors ↗", t);
     t = await purpose("", null);
-    add("on purpose, with no word: the ones not connected or off here, not Linear", t === "Suggested connectors Z Zapier Use Sentry Connect Browse more connectors ↗", t);
+    add("on purpose, with no word: the ones not connected or off here, not Linear", t === "Use one of these apps? Z Zapier Use Sentry Connect Browse more connectors ↗", t);
     t = await purpose("", null, null, [conns[0]]);
-    add("on purpose, all connected: said so", t === "Suggested connectors Your connectors are all connected. Browse more connectors ↗", t);
+    add("on purpose, all connected: said so", t === "Your connectors Your connectors are all connected. Browse more connectors ↗", t);
     t = await purpose("notion sentry", { owned: ["s"], catalog: [{ name: "Notion", url: "https://mcp.notion.com/mcp" }] }, ["notion"]);
-    add("on purpose: one connected on this computer isn't offered from the directory", t === "Suggested connectors Sentry Connect Browse more connectors ↗", t);
+    add("on purpose: one connected on this computer isn't offered from the directory", t === "Connect this app? Sentry Connect Browse more connectors ↗", t);
   } finally { await browser.close(); }
   return R;
 }

@@ -78,7 +78,7 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
     const ok = "#gfGloopyApp .gf-askc"; assert.deepEqual((await p.innerText(ok)).split(/\s*\n\s*/).filter((l) => l !== "Show all"), ["Book this flight?", "$218 · card ending 4242", "Decline", "Allow", "Add a note instead"]); assert.ok((await box(ok + " .gf-askc-no")).x < (await box(ok + " .gf-askc-yes")).x, "Decline at the left");
     assert.deepEqual([...new Set(await bare(p, ok + ", #gfGloopyApp .cd-ai, #gfGloopyApp .cd-bubble"))], ["0px 0px none"]); assert.equal(await p.$eval(ok, (e) => getComputedStyle(e).backgroundColor), await p.$eval("#gfGloopyApp .cd-ai", (e) => getComputedStyle(e).backgroundColor));
     for (const b of await p.locator(ok + " .gf-askc-b button").all()) assert.ok(parseFloat(await b.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)) >= (await b.boundingBox()).height / 2, "round");
-    await p.mouse.click(pill.x + 20, pill.y + 25); await p.waitForSelector(".gls-dlg.is-mate"); await p.keyboard.press("Escape"); await p.focus(".gls-me"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-dlg.is-mate"); await x.end();
+    await p.mouse.click(pill.x + 20, pill.y + 25); await p.waitForSelector(".gls-dlg"); await p.keyboard.press("Escape"); await p.focus(".gls-me"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-dlg"); await x.end();
   }
 });
 
@@ -99,7 +99,7 @@ test("SB7 while it works: Working on it…, “Thinking… 12s” as in Coder, o
     const x = await chat({ reduced, api: rosa(events, true) }), { p } = x; await p.waitForSelector("#gfGloopyApp " + (words ? ".tl-live" : ".cd-thinkline"));
     assert.equal(await p.innerText(".gls-chip small"), "Working on it…");
     if (words) { assert.equal(await p.locator("#gfGloopyApp .cd-thinkline").count(), 0, "one of the two"); assert.equal((await p.innerText(".tl-live")).replace(/\s+/g, " ").trim(), words); assert.equal(await p.$eval(".tl-live .tl-now", (e) => getComputedStyle(e).animationName), "none"); }
-    else { const w = "#gfGloopyApp .cd-thinkline"; assert.match(await p.innerText(w), /^Thinking…\s+\d+s$/); assert.equal(await p.locator("#gfGloopyApp .mg-dotsb").count(), 0, "no dots");
+    else { const w = "#gfGloopyApp .cd-thinkline"; assert.match(await p.innerText(w), /^Thinking…\s+(?:\d+m )?\d+s$/); assert.equal(await p.locator("#gfGloopyApp .mg-dotsb").count(), 0, "no dots");
     assert.equal(await p.getAttribute(w, "role"), "status"); assert.equal(await p.$eval(w + " .cd-sf-sh", (e) => getComputedStyle(e).animationName), reduced ? "none" : "cd-sf-sh"); }
     assert.deepEqual(await p.$$eval("#gfGloopyApp #cdForm button", (l) => l.filter((e) => e.getClientRects().length).map((e) => e.getAttribute("aria-label")).slice(-1)), ["Stop"]); assert.equal(await p.locator("#gfGloopyApp #cdVoiceMode:visible").count(), 0); await x.end();
   }

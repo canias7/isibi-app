@@ -45,13 +45,13 @@ const CARDS = [
   [CSS, ".cd-ask"], [CSS, ".cd-ask-q"], [CSS, ".cd-ask-one+.cd-ask-one .cd-ask-q"], [CSS, ".cd-ask-row"],
   [CSS, ".cd-perm"],
   [CSS, "#gfApp .cd-permin"],
-  [CSS, ".cd-pagecard"], [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
+  [CSS, ":is(#gfApp, #gfGloopyApp) .cd-qscard"],
   [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
-  [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
-  [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
+  [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"],
+  [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"],
   [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-watchroom"],
-  [PLUG, "#gfApp .cpx-card"], [PLUG, "#gfApp .cpx-foot"], [PLUG, "#gfApp .cpx-cardwarn"],
 ];
+// (The page, plugin, skill, connector, workflow and schedule cards are the gray card that asks since 2026-12-31: test/cards-chat-1231.test.mjs.)
 
 test("FC1 each card in the chat: no background, border, rounded box or shadow on its own rules", () => {
   for (const [css, sel] of CARDS) {
@@ -74,32 +74,28 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
   assert.match(CSS, /#gfApp \.cd-watchroom \{ margin: 0 0 8px; padding: 4px 0 4px 42px;/);
   // (No narrower width on a floating item, so the controls at its right reach the chat's right edge.)
   for (const sel of [".cd-ask", ".cd-ask.is-many", ".cd-perm"]) for (const body of rules(CSS, sel)) assert.doesNotMatch(body, /max-width:\s*\d/, sel);
-  for (const body of rules(PLUG, "#gfApp .cpx-card")) assert.doesNotMatch(body, /max-width:\s*\d/);
   assert.doesNotMatch(in1, /background/);
   assert.doesNotMatch(CSS, /#gfApp \.cd-permin > \.cd-perm \{ background: #303030/);
   // (Buttons stay buttons, fields stay fields, code stays in its box.)
-  assert.match(CSS, /\.cd-ask-skip\{border:1px solid #e2e2e2;background:#fff/);
+  assert.match(readFileSync(new URL("../public/ask-card.css", import.meta.url), "utf8"), /:is\(\.gf-askc, \.cd-ask\) \.gf-askc-no \{ background: var\(--ga-w\);/); // (a question's Skip: the gray card's white button, 2026-12-31)
   assert.match(CSS, /\.cd-perm-pre \{ background: #fbfbfb; border: 1px solid #ededed;/);
-  assert.match(CSS, /#gfApp \.cd-wfc-cv \{ margin-top: 10px; border: 1px solid #e9e9e9;/);
   assert.match(CSS, /\.cd-secret-in\{[^}]*border:1px solid #d6d6d6/);
-  // (Lined up with Coder's words: no side padding inside the floating plugin and skill suggestions.)
-  assert.match(PLUG, /#gfApp \.cpx-card \.cpx-head, #gfApp \.cpx-card \.cpx-why, #gfApp \.cpx-card \.cpx-row, #gfApp \.cpx-card \.cpx-note \{ padding-left: 0; padding-right: 0; \}/);
 });
 
 test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
-    ".cd-pagecard", ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
-    "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
-    ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
+    ":is(#gfApp, #gfGloopyApp) .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", ".tl-list", "#gfApp .cd-hd-box",
+    "#gfApp .cd-findings", ".cd-sched", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
+    "#gfApp .cd-goalline", "#gfApp .cd-watchroom"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
   assert.doesNotMatch(DARK, /#gfApp \.cpx-foot, #gfApp \.cpx-prop \{ border-color/);
 });
 
 // THE PAGE: each kind of card played into the chat (the desktop app's runner faked, no AI call), then every element in the
 // chat and in the ask above the box is checked for a box of its own. What may keep one: chips, icon tiles, the waiting
-// line's highlighter, output (a step's Input and Output), and the workflow's phases diagram; and Coder's own words and its question, gray since 2026-12-30.
+// line's highlighter, output (a step's Input and Output); and Coder's own words, its question and its gray cards, since 2026-12-30.
 const BOXED = ".cd-secret";
-const KEEP = /^(cl-say|gf-askc( (is|cd)-[a-z-]+)*|gf-askc-(in|no|yes|f)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-sic|B|cd-pagecard-ic|cpx-ic|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
+const KEEP = /^(cl-say|gf-askc( (is|cd|cpx)-[a-z-]+)*|gf-askc-(in|no|yes|f)( [^|]*)?|cd-ask( is-[a-z]+)*|cd-ask-h|cd-ask-need|cd-sic|B|cd-secret-icon|cd-perm-ic|cx-badge( cx-logo)?|cd-sev|cd-cat|cd-hd-out|tl-box( is-[a-z]+)*|cd-wfc-[a-z]+( is-[a-z]+)?)$/;
 const SHOTS = process.env.FLOAT_SHOTS || "";
 const PLAYS = [
   ["ask", ".cd-ask.is-live"], ["plan", ".gf-askc.is-plan.is-live"], ["perm", ".gf-askc.is-live"], ["files", ".cd-sf-files"], ["helper", ".cd-hl"],
@@ -146,7 +142,7 @@ test("FC5 the key card and its family, and an old Mate chat's plan, keep their c
   assert.match(DARK, /\.cd-plan \.cd-perm-done \{ border-top: 1px solid #373737 \}/);
 });
 
-const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-sched|cd-monev|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done)( |$)/; // (chat-look.css)
+const LINES = /^(tl|tl-list|cd-sf-files|cd-sf|cd-sf-live|cd-status|cd-probs|cd-findings|cd-monev|cd-goalline|cd-gh|cd-err|cd-intr|cd-localnote|cd-note|cd-cmd|cd-perm-done|cd-qscard)( |$)/; // (chat-look.css)
 for (const dark of [false, true]) {
   test("FC6 the page" + (dark ? ", dark" : "") + ": floating items start where Coder's words do and end on one right edge", skip, async () => {
     const browser = await chromium.launch();
@@ -158,9 +154,10 @@ for (const dark of [false, true]) {
         if (e.ai !== null) assert.ok(Math.abs(e.ai - e.text) <= 1, name + ": Coder's words at " + e.ai + ", column at " + e.text);
         // (2026-12-30: the words are in a bubble with 14 px of room. A card starts at the bubble's edge, a line of words where the bubble's words do.)
         for (const it of e.items) { const at = e.text + (LINES.test(it.name) ? 14 : 0); assert.ok(Math.abs(it.left - at) <= 1, name + ": " + it.name + " starts at " + it.left + ", not at " + at); }
-        for (const r of e.rights) assert.ok(Math.abs(r.right - e.right) <= 1, name + ": " + r.name + " ends at " + r.right + ", the chat at " + e.right);
+        // (A gray card has its buttons inside it: cards-chat-1231.)
+        for (const r of e.rights.filter((x) => !/^gf-askc /.test(x.name))) assert.ok(Math.abs(r.right - e.right) <= 1, name + ": " + r.name + " ends at " + r.right + ", the chat at " + e.right);
         if (name === "perm") assert.ok(e.items.some((it) => /gf-askc/.test(it.name)), "the ask in the chat was measured");
-        if (name === "cards") assert.ok(e.rights.some((r) => /cpx/.test(r.name)) && e.rights.some((r) => /pagecard/.test(r.name)), "plugin and page cards measured");
+        if (name === "cards") assert.ok(e.items.some((r) => /cpx/.test(r.name)) && e.items.some((r) => /pagecard/.test(r.name)), "plugin and page cards measured");
         if (SHOTS && !dark) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, "float-1216-" + name + "-after2.png") }); }
         await ctx.close();
       }

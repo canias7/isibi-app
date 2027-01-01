@@ -278,7 +278,7 @@ test("P1 Ctrl+/ shows the keyboard shortcuts (the new ones among them), again cl
     await p.keyboard.press("Control+/");
     await p.waitForSelector(".cd-keys[role=dialog]");
     const text = await p.textContent(".cd-keys");
-    for (const k of ["Ctrl+/", "Ctrl+W", "Ctrl+Tab / Ctrl+Shift+Tab", "Ctrl+Shift+] / Ctrl+Shift+[", "Ctrl+;", "Ctrl+O", "Ctrl+Shift+I", "Ctrl+Shift+E", "Ctrl+Shift+S", "Select an element in the browser", "Switch the transcript view: Normal, Verbose", "Ctrl+Shift+M"]) assert.ok(text.includes(k), k);
+    for (const k of ["Ctrl+/", "Ctrl+W", "Ctrl+Tab / Ctrl+Shift+Tab", "Ctrl+Shift+] / Ctrl+Shift+[", "Ctrl+;", "Ctrl+O", "Ctrl+Shift+I", "Ctrl+Shift+E", "Ctrl+Shift+S", "Select an element in the browser", "Show every step of Coder’s work in full, or fold them again", "Ctrl+Shift+M"]) assert.ok(text.includes(k), k);
     assert.equal(/Claude|Anthropic|Cmd\+Ctrl\+W/.test(text), false);
     assert.equal(await p.$(".cd-keys #cdHelpQ"), null, "only the shortcuts, no command search");
     await shot(p, "01-shortcuts");
@@ -302,7 +302,7 @@ test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its 
     await p.focus("#cdIn");
     await p.keyboard.press("Control+o");
     await p.waitForSelector(".tl-list");
-    assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Verbose/);
+    assert.match(await p.textContent(".cd-keyhint"), /Every step is shown in full/);
     const rows = await p.$$eval(".tl-row", (l) => l.map((r) => r.classList.contains("is-open")));
     assert.deepEqual(rows, [true, true], "every step open");
     const box = await p.textContent(".tl-list");
@@ -320,7 +320,7 @@ test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its 
     await p.keyboard.press("Control+o");
     await p.waitForSelector(".tl:not(.is-open)");
     assert.equal(await p.$(".tl-in"), null);
-    assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Normal/);
+    assert.match(await p.textContent(".cd-keyhint"), /Steps are folded/);
     assert.equal(await p.evaluate(() => localStorage.getItem("cd.tview")), null, "Normal is the default: nothing kept");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

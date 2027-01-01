@@ -122,9 +122,9 @@ test("CW3 the panel: every row lines up, arrow rows open to their items, deferre
       const chip = (await page.textContent("#cdCtxChip")).trim();
       assert.equal(chip, "9%");
       assert.ok((await page.textContent(".cd-ctxc-h span")).trim() === chip + " used");
-      assert.ok((await page.textContent(".cd-ctxc-n")).includes("45.3k of 500k tokens"));
+      assert.ok((await page.textContent(".cd-ctxc-n")).includes("45.3k of 500k pieces of text"));
       const g = await geometry(page);
-      assert.deepEqual(g.map((x) => x.label), ["System prompt", "Tools (built-in)", "System tools (deferred)", "Connector / MCP tools", "Skills", "Memory files", "Messages", "Files read / tool results", "Free space", "Autocompact buffer"]);
+      assert.deepEqual(g.map((x) => x.label), ["Coder’s instructions", "Tools (built-in)", "Tools loaded when needed", "Connectors", "Skills", "Memory files", "Messages", "Files read / tool results", "Free space", "Kept for the summary"]);
       const plain = g.filter((x) => !x.hasArrow), arrow = g.filter((x) => x.hasArrow);
       assert.ok(arrow.length >= 4, "System prompt, Tools (built-in), System tools (deferred) and Memory files open");
       for (const x of g) assert.ok(Math.abs(x.labelLeft - g[0].labelLeft) < 1, x.label + ": its label starts where the others do (" + x.labelLeft + " vs " + g[0].labelLeft + ")");
@@ -169,7 +169,7 @@ test("CW4 the style sheet: only a row's own label grows, not the arrow inside a 
   assert.ok(!/#gfApp \.cd-ctxc-list span \{[^}]*flex: 1/.test(CSS), "the old rule grew every span, the arrow too");
   assert.match(CSS, /#gfApp \.cd-ctxc-list li > span \{[^}]*flex: 1/);
   assert.match(CSS, /#gfApp \.cd-ctxc-car \{[^}]*flex: none/);
-  assert.match(JS, /Loaded only when needed, so not counted in the window/);
+  assert.match(JS, /Loaded only when needed, so not counted here/);
 });
 
 // "COMPACT NOW" AND THE NUMBERS AFTER IT (2026-12-17). The owner's /compact (Compact now sends it) ended the agent's job before
@@ -254,7 +254,7 @@ test("CW6 in the page: Compact now closes the panel, sends /compact, and the pan
     await p.click("#cdCtxChip");
     await p.waitForSelector(".cd-ctxc-list");
     assert.equal((await p.textContent(".cd-ctxc-h span")).trim(), "5% used");
-    assert.ok((await p.textContent(".cd-ctxc-n")).includes("26k of 500k tokens"));
+    assert.ok((await p.textContent(".cd-ctxc-n")).includes("26k of 500k pieces of text"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

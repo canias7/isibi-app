@@ -38,6 +38,7 @@
   const bt = (key, t, cls, off) => '<button type="button" class="ts-bt ' + (cls || '') + '" data-ts="' + key + '"' + (off || st.busy ? ' disabled' : '') + '>' + esc(st.busy === key ? 'One moment…' : t) + '</button>';
   const row = (a, b, c) => '<div class="ts-row"><div class="ts-g"><b>' + a + '</b><small>' + b + '</small></div>' + (c || '') + '</div>';
   const copy = (label, t) => '<div class="ts-lb">' + esc(label) + '<div class="ts-cp"><code class="ts-g">' + esc(t) + '</code><button type="button" class="ts-bt is-sm" data-copy="' + esc(t) + '">Copy</button></div></div>';
+  const U = () => window.MateSkills.ui; // (the app's one small window)
   const lines = (tag, xs) => '<' + tag + '>' + xs.map((x) => '<li>' + x + '</li>').join('') + '</' + tag + '>';
 
   // ── The rows in the team's Settings ──
@@ -54,26 +55,28 @@
       (st.err && !dlg ? '<p class="ts-err" role="alert" style="padding-top:10px">' + esc(st.err) + '</p>' : '');
   }
 
-  // ── Dialogs ──
-  let back = null;
+  // ── Dialogs ── (New skill's window, mate-skills.css. `o.stuck`: only its buttons close it; `o.sure`: a question with its Cancel, the "Are you
+  // sure" window. Neither has the X. 2026-12-31)
+  let back = null, rest = null;
   function show(title, body, foot, o) {
     if (!dlg) {
-      back = document.activeElement; dlg = document.createElement('div'); dlg.className = 'ts-scr';
-      dlg.addEventListener('mousedown', (e) => { if (e.target === dlg && !st.stuck) close(); });
+      back = document.activeElement; dlg = document.createElement('div');
+      const beside = (e) => { if (e.target === dlg && !st.stuck) close(); }; dlg.addEventListener('mousedown', beside); dlg.addEventListener('pointerdown', (e) => { if (!e.isTrusted) beside(e); }); // (the second: pulled down on a phone, phone-motion.js)
       dlg.addEventListener('click', click); dlg.addEventListener('input', typed); dlg.addEventListener('change', typed); dlg.addEventListener('keydown', keys);
-      document.body.appendChild(dlg);
+      document.body.appendChild(dlg); rest = U().above(dlg, true);
     }
-    st.stuck = !!(o && o.stuck);
+    st.stuck = !!(o && o.stuck); const sure = !!(o && o.sure); dlg.className = 'ts-scr mks-veil ' + (sure ? 'is-ask' : 'is-new');
     const had = dlg.contains(document.activeElement) ? document.activeElement : null, sel = had && (had.name ? '[name="' + had.name + '"]' : had.dataset.ts ? '[data-ts="' + had.dataset.ts + '"]' : ''), top = (dlg.querySelector('.ts-bd') || {}).scrollTop || 0, same = dlg.dataset.t === title;
     dlg.dataset.t = title;
-    dlg.innerHTML = '<div class="ts-dlg" role="dialog" aria-modal="true" aria-labelledby="tsT" tabindex="-1"><div class="ts-hd"><h2 id="tsT">' + esc(title) + '</h2>' + (st.stuck ? '' : '<button type="button" class="ts-x" data-ts="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>') + '</div><div class="ts-bd">' + body + '</div><div class="ts-ft">' + (st.err ? '<p class="ts-err" role="alert">' + esc(st.err) + '</p>' : st.ok ? '<p class="ts-ok" role="status">' + esc(st.ok) + '</p>' : '') + (foot || '') + '</div></div>';
+    dlg.innerHTML = '<div class="ts-dlg mks-box" role="dialog" aria-modal="true" aria-labelledby="tsT" tabindex="-1">' + (sure ? '<h2 id="tsT">' + esc(title) + '</h2>' : st.stuck ? U().head(title, 'tsT').replace(U().SHUT, '') : U().head(title, 'tsT')) + '<div class="ts-bd mks-form">' + body + '</div>' + (st.err ? '<p class="ts-err" role="alert">' + esc(st.err) + '</p>' : st.ok ? '<p class="ts-ok" role="status">' + esc(st.ok) + '</p>' : '') + '<div class="ts-ft mks-end">' + (foot || '') + '</div></div>';
+    const x = dlg.querySelector('[data-x]'); if (x) x.onclick = close;
     // (Its main button last, on the right, as in every other window of the app.)
     dlg.querySelectorAll('.ts-ft > :is(.is-main, .is-bad)').forEach((b) => b.parentNode.append(b));
     const to = (same && sel && dlg.querySelector(sel)) || (!same && dlg.querySelector('.ts-bd .ts-in')) || dlg.querySelector('.ts-dlg');
     if (same) dlg.querySelector('.ts-bd').scrollTop = top;
     to.focus({ preventScroll: true });
   }
-  function close() { if (!dlg) return; dlg.remove(); dlg = null; st.at = ''; st.err = st.ok = ''; st.form = {}; st.what = null; if (back && back.isConnected) back.focus(); if (box && box.isConnected) rows(); }
+  function close() { if (!dlg) return; if (rest) rest(); dlg.remove(); dlg = null; st.at = ''; st.err = st.ok = ''; st.form = {}; st.what = null; if (back && back.isConnected) back.focus(); if (box && box.isConnected) rows(); }
   function keys(e) {
     if (e.key === 'Escape' && !st.stuck) { e.stopPropagation(); close(); return; }
     if (e.key === 'Enter' && e.target.classList.contains('ts-in') && e.target.tagName === 'INPUT') { const b = dlg.querySelector('.ts-bt.is-main:not(:disabled)'); if (b) { e.preventDefault(); b.click(); } }
@@ -112,17 +115,17 @@
     },
     reset() {
       const p = v.people.find((x) => x.uid === st.what) || {};
-      show('Turn off ' + (p.name || 'their') + '’s second step?', '<p>For someone who lost their phone. It also guards their Personal place, so:</p>' + lines('ul', ['It comes off in ' + v.resetHours + ' hours, the next time they sign in with a code from their email.', 'They are told now, and can stop it.', 'They are signed out everywhere, and set up a new one before the team opens again.']) + (v.sso.on ? '<p class="ts-dm">If they have their company’s sign-in, they can use that now and don’t need this.</p>' : ''), bt('resetgo', 'Turn it off in ' + v.resetHours + ' hours', 'is-main') + bt('who', 'Cancel'));
+      show('Turn off ' + (p.name || 'their') + '’s second step?', '<p>For someone who lost their phone. It also guards their Personal place, so:</p>' + lines('ul', ['It comes off in ' + v.resetHours + ' hours, the next time they sign in with a code from their email.', 'They are told now, and can stop it.', 'They are signed out everywhere, and set up a new one before the team opens again.']) + (v.sso.on ? '<p class="ts-dm">If they have their company’s sign-in, they can use that now and don’t need this.</p>' : ''), bt('resetgo', 'Turn it off in ' + v.resetHours + ' hours', 'is-main') + bt('who', 'Cancel'), { sure: true });
     },
     events() {
       show('What happened', v.events.length ? '<div>' + v.events.map((e) => row(esc(said(e)), esc(when(e.at)) + (e.n > 1 ? ' · ' + e.n + ' times' : ''))).join('') + '</div>' : '<p class="ts-dm">Nothing yet. Changes to these settings, sign-ins that were refused and resets are listed here.</p>', bt('close', 'Done', 'is-main'));
     },
     need() {
       const out = outside();
-      show('Everyone uses company sign-in?', '<p>From now on the team opens only after your company’s sign-in, every 12 hours. Personal places are not touched.</p>' + (out.length ? '<p>These people have no address at your company, so <b>the team closes for them</b>:</p>' + lines('ul', out.slice(0, 12).map((p) => esc(p.name + ', ' + p.email)).concat(out.length > 12 ? ['and ' + (out.length - 12) + ' more'] : [])) : '') + '<p class="ts-dm">You can always get back in with an email code and your second step' + '.</p>', bt('needgo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
+      show('Everyone uses company sign-in?', '<p>From now on the team opens only after your company’s sign-in, every 12 hours. Personal places are not touched.</p>' + (out.length ? '<p>These people have no address at your company, so <b>the team closes for them</b>:</p>' + lines('ul', out.slice(0, 12).map((p) => esc(p.name + ', ' + p.email)).concat(out.length > 12 ? ['and ' + (out.length - 12) + ' more'] : [])) : '') + '<p class="ts-dm">You can always get back in with an email code and your second step' + '.</p>', bt('needgo', 'Turn on', 'is-main') + bt('manage', 'Cancel'), { sure: true });
     },
     join() {
-      show('Let people join by themselves?', '<p>Anyone your company lets in with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' joins the first time they sign in, without an invite.</p><p><b>' + (v.joinPrice ? 'Each new person can add ' + esc(v.joinPrice) + ' to your bill' : 'Each new person takes a seat') + '</b>, when no Standard seat is empty, up to 100 people in the team.</p><p class="ts-dm">Someone you removed doesn’t come back this way.</p>', bt('joingo', 'Turn on', 'is-main') + bt('manage', 'Cancel'));
+      show('Let people join by themselves?', '<p>Anyone your company lets in with an address at ' + esc(v.domains.filter((d) => d.ok).map((d) => d.name).join(', ')) + ' joins the first time they sign in, without an invite.</p><p><b>' + (v.joinPrice ? 'Each new person can add ' + esc(v.joinPrice) + ' to your bill' : 'Each new person takes a seat') + '</b>, when no Standard seat is empty, up to 100 people in the team.</p><p class="ts-dm">Someone you removed doesn’t come back this way.</p>', bt('joingo', 'Turn on', 'is-main') + bt('manage', 'Cancel'), { sure: true });
     },
     cut() {
       show('Disconnect company sign-in?', lines('ul', ['Everyone who is in through the company is signed out now.', 'They sign in with a code sent to their email instead, and their work in the team is as they left it.', 'To use it again, you set it up from the start.']) + '<label class="ts-lb">Type DISCONNECT<input class="ts-in" name="sure" autocomplete="off" autocapitalize="characters" value="' + esc(st.form.sure || '') + '"></label>', bt('cut', 'Disconnect', 'is-main', (st.form.sure || '').trim() !== 'DISCONNECT') + bt('manage', 'Cancel'));
@@ -145,7 +148,7 @@
       row('Way back in', 'You can always get back in with an email code and your second step') +
       row('Domains', esc(v.domains.map((d) => d.name + (d.ok ? '' : ' (not proved yet)')).join(', ')), bt('step9', 'Change', 'is-sm')) +
       row('Connection', esc(S.host) + (S.tested ? ', tested ' + esc(when(S.tested.at)) : ', changed since it was tested'), S.tested ? bt('step2', 'Update', 'is-sm') : bt('test', 'Test', 'is-sm')) +
-      '</div>' + copy('A link for your company’s app page, that signs people in', v.start), '<button type="button" class="ts-ln is-bad" data-ts="cutask">Disconnect</button>' + '<span style="flex:1"></span>' + bt('close', 'Done', 'is-main'));
+      '</div>' + copy('A link for your company’s app page, that signs people in', v.start), bt('cutask', 'Disconnect') + '<span class="mks-gap"></span>' + bt('close', 'Done', 'is-main'));
   }
   function open(at) { st.at = at; VIEWS[at](); }
   const go = (at, step) => { st.err = st.ok = ''; st.step = step || 0; if (at === 'sso' && step === 9) { st.step = 0; st.at = 'sso'; return st.on9 = true, domainsOpen(); } open(at); };

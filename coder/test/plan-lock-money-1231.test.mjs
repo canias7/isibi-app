@@ -10,7 +10,7 @@ test.after(async () => { await end(); await done(); });
 const locked = (p) => p.evaluate(() => window.gfPlanLock.on()), cards = (p) => p.locator(CARD).count(), box = (p) => p.inputValue("#cdIn");
 const strip = async (p) => ((await p.locator(".pl-strip").count()) ? (await p.locator(".pl-strip").first().innerText()).replace(/\s+/g, " ") : "");
 
-for (const [state, words] of [["past_due", null], ["past_due+late+gone", "Your last payment didn't go through."], ["unpaid", "Your last payment didn't go through, so your plan is paused."], ["disputed", "Your plan is paused while a payment is being looked into"], ["active+gone", "You've used all of this month's plan."], ["ending+used", null], ["free", null]])
+for (const [state, words] of [["past_due", null], ["past_due+late+gone", "Your last payment didn’t go through."], ["unpaid", "Your last payment didn’t go through, so your plan is paused."], ["disputed", "Your plan is paused while a payment is being looked into"], ["active+gone", "You’ve used all of this month’s plan."], ["ending+used", null], ["free", null]])
   test("not locked, with its own words and never the card: " + state, skip, async () => {
     const x = await page(await world(state)), { p } = x; try {
       await x.chatOpen(); assert.equal(await locked(p), false); await x.send("Make it blue"); await wait(400); assert.equal(await cards(p), 0); assert.equal(x.posts.filter(([a]) => /\/message$/.test(a)).length, 1, "it was sent");

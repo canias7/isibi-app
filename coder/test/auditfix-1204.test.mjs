@@ -562,8 +562,8 @@ test("AX8b browser: the 'Trust this folder?' window says what really applies: ho
   await p.waitForSelector("#cdTrustWrap .cd-trust-grants", { timeout: 10000 });
   const t = await p.textContent("#cdTrustWrap");
   assert.doesNotMatch(t, /also apply/);
-  assert.match(t, /Its hooks run once you trust the folder\./);
-  assert.match(t, /Its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page\./);
+  assert.match(t, /Its commands that start by themselves run once you trust the folder\./);
+  assert.match(t, /What it allows without asking, and its extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions\./);
   assert.match(t, /Bash\(npm test \*\)/); assert.match(t, /\/Users\/ana\/notes/); assert.match(t, /PreToolUse: \.\/check\.sh/);
   assert.match(t, /a chat here starts in Manual/);
   await shot(p, "trust-window");
@@ -572,7 +572,7 @@ test("AX8b browser: the 'Trust this folder?' window says what really applies: ho
 
 test("AX8c the words match: the box named in the trust window is the one on the Permission rules page; the runner holds a project's allow rules until it is ticked; the docs say where the page is", async () => {
   assert.ok(PAGE.includes("Trust this folder’s settings"), "the Permission rules page's box");
-  assert.ok(PAGE.includes("tick “Trust this folder’s settings” on the Permission rules page"));
+  assert.ok(PAGE.includes("turn on “Trust this folder’s settings” in Permissions"));
   assert.equal(PAGE.includes("also apply:</p>"), false);
   const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), txt = readFileSync(new URL("../container/coder-docs.txt", import.meta.url), "utf8");
   for (const d of [docs, txt]) { assert.equal(/In the mode menu/.test(d), false); assert.match(d, /(<b>)?Permissions(<\/b>)? in Settings \(or type <?(code>)?\/permissions[\s\S]{0,120}lists your rules at the bottom, under (<b>)?Rules/); /* (the Permissions page holds the rules since 2026-12-17) */ assert.match(d, /\/permissions/); }

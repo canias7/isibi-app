@@ -470,7 +470,7 @@ test("LR12 /autocompact and /loop in a local chat: the window is kept and goes w
     const now = () => p.evaluate(() => Date.now());
     await openChat(p, "local-shop1", "Fixed the cart total.");
     await sendMsg(p, "/autocompact 200k");
-    await p.waitForFunction(() => document.body.textContent.includes("Auto-compact window set to 200,000 tokens"));
+    await p.waitForFunction(() => document.body.textContent.includes("Coder now sums this chat up before it is longer than 200,000 pieces of text."));
     assert.equal(await p.evaluate(() => document.body.textContent.includes("isn’t available in a local chat")), false);
     // A self-paced loop, bare: the default prompt, paced with schedule_wakeup.
     await sendMsg(p, "/loop");

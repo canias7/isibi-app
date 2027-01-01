@@ -161,7 +161,7 @@ test("CHP2 Add local connector: wrong addresses, a line of keys that can't be re
     try {
       const openAdd = async () => { await p.click(".cx-add"); await p.click('[data-cx="local"]'); await p.waitForSelector("#lmUrl"); };
       const go = () => p.click(".cx-lmadd [type=submit]");
-      await openAdd(); await go(); assert.equal(await said(), "Type the server’s address.");
+      await openAdd(); await go(); assert.equal(await said(), "Type its address.");
       for (const bad of ["my server", "日本語", "http://", "https://"]) { await p.fill("#lmUrl", bad); await go(); await until(async () => /must start with https/.test(await said()), "said for " + bad); }
       assert.equal(x.s.acts.length, 0, "none was sent");
       for (const bad of ["ftp://open.dev/mcp", "javascript:alert(1)//x"]) { await p.fill("#lmUrl", bad); await p.evaluate(() => { document.querySelector(".cx-lmadd .cx-addnote").textContent = ""; }); await go(); await until(async () => /https/.test(await said()), "said for " + bad); }

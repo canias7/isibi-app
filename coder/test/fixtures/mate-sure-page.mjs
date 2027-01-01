@@ -8,8 +8,8 @@ import { gloopys } from "./gloopys-site.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
 export const pw = (() => { for (const p of [join(here, "../.."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
 const TR = "gloopy-chat-travel000001";
-// (The ask card, 2026-12-30, or a card with words of its own: money, a sign-in.)
-const CARD = "#gfGloopyApp :is(.gf-askc, .gls-ok)", BTNS = "#gfGloopyApp :is(.gf-askc [data-approve], .gls-ok .cd-secret-btns button)";
+// (The ask card, 2026-12-30; a sign-in's and its like too since 2026-12-31.)
+const CARD = "#gfGloopyApp .gf-askc", BTNS = "#gfGloopyApp .gf-askc [data-approve]";
 /** What a person sees and can press on the card, at 1280 wide and on a phone; then `press` is pressed (on the computer's width). */
 export async function sureOnPage({ name, said, card, press, dark = false }) {
   const browser = await require(pw).chromium.launch(), shots = process.env.SURE_SHOTS || "", out = {};
@@ -20,7 +20,7 @@ export async function sureOnPage({ name, said, card, press, dark = false }) {
       await g.route(p); await p.evaluate(() => window.GloopyView.attention());
       if (phone) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
       await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" }); await p.evaluate((id) => window.GloopyView.show(id), TR); await p.waitForSelector(BTNS); await p.waitForTimeout(500);
-      const got = { text: await p.innerText(CARD), buttons: await p.$$eval(BTNS, (l) => l.map((b) => b.textContent)), fits: await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".gls-ok button, .gf-askc button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })) };
+      const got = { text: await p.innerText(CARD), buttons: await p.$$eval(BTNS, (l) => l.map((b) => b.textContent)), fits: await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".gf-askc button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })) };
       if (shots) await p.screenshot({ path: join(shots, name + (phone ? "-phone" : "-1280") + ".png") });
       if (!phone && press) { await p.locator(BTNS).filter({ hasText: new RegExp("^" + press + "$") }).click(); await p.waitForTimeout(400); got.posts = g.posts.filter((q) => /\/approve$/.test(q[1])).map((q) => { const { go, ...said } = q[2]; return said; }); /* (`go`: what the server goes on with, 2026-12-29: mate-card-page-1229.) */ }
       got.errors = x.errors.slice(); out[phone ? "phone" : "wide"] = got; await x.ctx.close();

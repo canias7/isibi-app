@@ -111,7 +111,7 @@ for (const [where, dark] of LOOKS) {
     if (phone) await p.click('[data-pl="sure"]'); await see("then stops"); await shot(p, "cancel-" + tag); await p.click('[data-pl="cancel"]'); await see("won’t renew"); await p.click('[data-pl="resume"]'); await see("Renews on");
   });
   run("the month is used up: said above the box with when it starts again: " + tag, "gone", { where, dark }, async ({ p, see, chatOpen, send }) => {
-    await chatOpen(); await see("You've used all of"); await send("And a red one"); await see("gift card page is in"); await p.waitForTimeout(300);
+    await chatOpen(); await see("You’ve used all of"); await send("And a red one"); await see("gift card page is in"); await p.waitForTimeout(300);
     assert.equal(await p.locator(".pl-page").count(), 0, "no Plans page for someone who has a plan"); assert.equal(await p.inputValue("#cdIn"), "And a red one"); assert.equal(await p.locator(".pl-strip").count(), 1); assert.equal(await p.textContent(".pl-strip .pl-link"), phone ? "Usage" : "Buy more"); await shot(p, "limit-month-" + tag);
   });
 }

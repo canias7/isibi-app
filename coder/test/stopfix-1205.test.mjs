@@ -459,7 +459,7 @@ test("SF4 deleting a task whose run's chat was removed earlier asks to archive o
   await first(p);
   await UI.schedule(p); await UI.openTask(p, "livetest3-task");
   await p.click("[data-del]");
-  await p.click(".gls-dlg.is-small .is-bad");
+  await p.click(".gls-dlg.is-ask .is-bad");
   await p.waitForFunction(() => !document.querySelector('[data-id="loc:livetest3-task"]'), null, { timeout: 10000 });
   assert.ok(await waitFor(() => !!chats.get("local-blog1").meta.archived), "the chat that is there is archived");
   const archives = asked.filter((a) => a[0] === "POST" && /\/archive$/.test(a[1])).map((a) => a[1]);

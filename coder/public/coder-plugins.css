@@ -1,92 +1,26 @@
 /* Plugins and skills on Coder's page (2026-11-23; coder-plugins.js): the chat's cards under #gfApp, the sidebar's panels (.cpx-modal, on the page's body). */
-#gfApp .cpx-card { margin: 8px 0; padding: 4px 0; max-width: none; }
-/* (FLOATING IN THE CHAT, owner 2026-12-16: no box, so its lines start where Coder's words do.) */
-#gfApp .cpx-card .cpx-head, #gfApp .cpx-card .cpx-why, #gfApp .cpx-card .cpx-row, #gfApp .cpx-card .cpx-note { padding-left: 0; padding-right: 0; }
-#gfApp .cpx-card .cpx-show { padding-left: 44px; padding-right: 0; }
-#gfApp .cpx-card .cpx-body { margin-left: 44px; margin-right: 0; }
-#gfApp .cpx-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px 4px; font-size: 14px; }
-#gfApp .cpx-head b { font-weight: 600; color: #1e1e1e; }
-#gfApp .cpx-sub, #gfApp .cpx-why { font-size: 13px; color: #676767; }
-#gfApp .cpx-why { margin: 0; padding: 0 16px 6px; }
-#gfApp .cpx-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
-#gfApp .cpx-ic { flex: none; width: 32px; height: 32px; border-radius: 8px; background: #f3f3f3; color: #474747; display: inline-flex; align-items: center; justify-content: center; }
-#gfApp .cpx-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-#gfApp .cpx-name b { font-weight: 500; color: #1e1e1e; overflow-wrap: anywhere; }
-#gfApp .cpx-name span { color: #474747; font-size: 13px; }
-#gfApp .cpx-name small { color: #6c6c6c; font-size: 12px; }
-#gfApp .cpx-btn { flex: none; border: 1px solid #d8d8d8; background: #fff; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #1e1e1e; }
-#gfApp .cpx-btn:hover { background: #f5f5f5; }
-#gfApp .cpx-btn:disabled { opacity: .55; cursor: default; }
-#gfApp .cpx-on { flex: none; font-size: 13px; color: #2e7d4f; padding: 5px 4px; }
-#gfApp .cpx-note { padding: 6px 16px; font-size: 13px; color: #474747; }
+/* (In the gray card of ask-card.css, 2026-12-31: here is only what is theirs. A thing to add: what it does in the darker box, its code name small under that.) */
+.gf-askc .cpx-name small { display: block; margin-top: 2px; font-size: 13.5px; overflow-wrap: anywhere; } .gf-askc-b > .cpx-on { flex: 1 1 0; align-self: center; min-width: max-content; text-align: center; color: var(--ga-dm); font-size: 15px; } .gf-askc-it > .cpx-on { flex: none; font-size: 14px; color: var(--ga-fk); }
+.gf-askc .cpx-prop + .cpx-prop { margin-top: 18px; } .gf-askc p + .cpx-prop:not(:first-child) { margin-top: 14px; } .cpx-prop > b.cpx-name { display: block; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.gf-askc.cpx-card :is(.gf-askc-in, .cpx-prop) + .gf-askc-l { margin-top: 9px; } .gf-askc .cpx-show { margin-bottom: 0; } .gf-askc .is-out { text-decoration: line-through; }
 #gfApp .cpx-err { color: #b3261e; }
-#gfApp .cpx-foot { display: flex; justify-content: flex-end; margin-top: 4px; padding: 6px 0 2px; }
-#gfApp .cpx-later { border: 0; background: none; font: inherit; font-size: 13px; color: #676767; cursor: pointer; padding: 5px 8px; border-radius: 8px; }
-#gfApp .cpx-later:hover { background: #f5f5f5; color: #1e1e1e; }
-#gfApp .cpx-show { border: 0; background: none; font: inherit; font-size: 12.5px; color: #676767; cursor: pointer; padding: 0 16px 8px 60px; text-decoration: underline; }
-#gfApp .cpx-body { margin: 0 16px 10px 60px; padding: 10px 12px; background: #f6f6f6; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; max-height: 260px; overflow: auto; }
-@media (max-width: 520px) { #gfApp .cpx-card .cpx-show { padding-left: 0; } #gfApp .cpx-card .cpx-body { margin-left: 0; } }
 /* (A very long word in a skill's description breaks: it made the page as wide as the word on a phone. 2026-12-22.) */
 .sk .cx-desc, .sk .cx-dname { overflow-wrap: anywhere; min-width: 0; }
-/* A SKILL'S FORM (the New skill screen, owner-approved drawing, 2026-12-22): on the Plugins page, and floating on a chat's proposed skill. */
-.skf .cx-backb { margin-top: 18px; }
-.skf-title { font-size: 20px; font-weight: 600; margin: 18px 0 0; line-height: 1.3; color: #1e1e1e; overflow-wrap: anywhere; }
-.skf-back { margin: 12px 0 0; }
-.skf-f { margin-top: 22px; }
-.skf-f label { display: block; font-size: 14px; font-weight: 600; color: #1e1e1e; }
-.skf-hint { font-size: 13px; color: #6a6a6a; margin-top: 5px; line-height: 1.5; overflow-wrap: anywhere; }
-.skf-hint b { font-weight: 600; color: #3c3c3c; }
-.skf .skf-in { display: block; width: 100%; box-sizing: border-box; margin: 9px 0 0; font: inherit; font-size: 14.5px; line-height: 1.55; border: 1px solid #d9d9d9; border-radius: 10px; padding: 10px 13px; color: #1e1e1e; background: #fff; }
-.skf .skf-in:focus { outline: 2px solid #2783f2; outline-offset: -1px; }
-.skf .skf-in[aria-invalid] { border-color: #b42318; }
+/* A SKILL'S FORM on the card of one Coder wrote (owner-approved drawing, 2026-12-22; round white fields and the card's own buttons, 2026-12-31). */
+.skf-f { margin-top: 14px; }
+.skf-f label { display: block; font-size: 14.5px; font-weight: 600; }
+.skf-hint { margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--ga-dm); overflow-wrap: anywhere; } .skf-hint b { font-weight: 600; color: var(--ga-tx); }
+.skf .skf-in { display: block; width: 100%; box-sizing: border-box; min-height: 40px; margin: 7px 0 0; padding: 9px 15px; border: 0; border-radius: 19px; outline: 0; background: var(--ga-w); color: var(--ga-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; } html.ph .skf .skf-in { font-size: 16px; }
+.skf .skf-in:focus { box-shadow: 0 0 0 1px #8c8c8c; } .skf .skf-in[aria-invalid] { box-shadow: 0 0 0 1.5px var(--ga-bad); }
 .skf .skf-text { min-height: 136px; resize: vertical; overflow-y: auto; }
-.skf-err { font-size: 13px; line-height: 1.5; color: #b42318; margin-top: 6px; overflow-wrap: anywhere; }
-.skf-err:empty, .skf-notes:empty { display: none; }
-.skf-notes p { margin: 4px 0 0; }
-.skf-link { border: 0; background: none; font: inherit; color: #1e1e1e; text-decoration: underline; cursor: pointer; padding: 0 2px; overflow-wrap: anywhere; }
-.skf-foot, .skf-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.skf-foot { justify-content: flex-end; }
-.skf-row { margin-top: 10px; }
-.skf-btn { font: inherit; font-size: 13.5px; border-radius: 8px; padding: 7px 13px; cursor: pointer; border: 1px solid #e8e8e8; background: #fff; color: #1e1e1e; }
-.skf-btn:hover { background: #f4f4f4; }
-.skf-btn[disabled] { opacity: .6; cursor: default; }
-.skf-go { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
-.skf-go:hover { background: #323232; }
-.skf-clash { margin-top: 18px; font-size: 13.5px; line-height: 1.5; color: #1e1e1e; }
-.skf-clash p { margin: 0 0 4px; overflow-wrap: anywhere; }
-.skf-clash summary { cursor: pointer; }
-.skf-other { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; background: #f6f6f6; border-radius: 8px; padding: 10px 12px; }
-.skf-btn:focus-visible, .skf-link:focus-visible, .skf .cx-backb:focus-visible, .skf summary:focus-visible, .skf-other:focus-visible { outline: 2px solid #2783f2; outline-offset: 1px; }
+.skf-err { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--ga-bad); overflow-wrap: anywhere; } .skf-err:empty, .skf-notes:empty { display: none; } .skf-notes p + p { margin-top: 4px; }
+:is(.skf-link, .cpx-link) { padding: 0; border: 0; background: none; font: inherit; color: var(--ga-tx); text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.skf-clash { margin-top: 14px; font-size: 14px; line-height: 1.45; } .skf-clash p { margin: 0 0 4px; overflow-wrap: anywhere; } .skf-clash summary { cursor: pointer; }
+.skf-other { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--ga-in); border-radius: 11px; padding: 9px 12px; }
 .skf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#gfApp .skf-card { margin-left: 44px; }
-#gfApp .skf-card .skf-f { margin-top: 14px; }
-#gfApp .cpx-prop-is { margin: 2px 0 8px 44px; font-size: 13px; line-height: 1.5; color: #474747; overflow-wrap: anywhere; }
-#gfApp .cpx-prop-is.cpx-err { color: #b3261e; }
-#gfApp .cpx-prop-is b { font-weight: 600; }
-#gfApp .cpx-card .cpx-body { overflow-wrap: anywhere; max-height: 420px; }
-#gfApp .cpx-body:focus-visible { outline: 2px solid #2783f2; outline-offset: -1px; }
-#gfApp .cpx-prop .cpx-go { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
-#gfApp .cpx-prop .cpx-go:hover { background: #323232; }
-#gfApp .cpx-card .cpx-body { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
-#gfApp .cpx-diff > div { position: relative; padding-left: 16px; }
-#gfApp .cpx-diff > .is-in { background: #e4f3e9; }
-#gfApp .cpx-diff > .is-out { background: #fbe9e7; text-decoration: line-through; text-decoration-color: #b3261e80; }
-#gfApp .cpx-diff > .is-in::before, #gfApp .cpx-diff > .is-out::before { position: absolute; left: 4px; content: "+"; }
-#gfApp .cpx-diff > .is-out::before { content: "\2212"; }
-#gfApp .cpx-prop-is .is-out { text-decoration: line-through; }
-@media (max-width: 520px) { #gfApp .skf-card, #gfApp .cpx-prop-is { margin-left: 0; } #gfApp .cpx-prop > .cpx-row { flex-wrap: wrap; } #gfApp .cpx-prop > .cpx-row > .cpx-name { flex-basis: calc(100% - 44px); } #gfApp .cpx-prop > .cpx-row > .cpx-btn:first-of-type, #gfApp .cpx-prop > .cpx-row > .cpx-on:first-of-type { margin-left: 44px; } }
-@media (--gf-dark) {
-  #gfApp .cpx-diff > .is-in { background: #1f3a2a; }
-  #gfApp .cpx-diff > .is-out { background: #47241f; }
-  #gfApp .cpx-head b, #gfApp .cpx-name b { color: #efefef; }
-  #gfApp .cpx-name span { color: #c6c6c6; }
-  #gfApp .cpx-ic { background: #2b2b2b; color: #d5d5d5; }
-  #gfApp .cpx-btn { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
-  #gfApp .cpx-body { background: #1b1b1b; color: #d5d5d5; }
-}
-/* The suggestion card's warning and its See details link (2026-12-09). */
-#gfApp .cpx-cardwarn { margin: 4px 0 2px; font-size: 12.5px; color: #6b5a3a; padding: 0; }
-#gfApp .cpx-note .cpx-link { border: 0; background: none; font: inherit; font-size: 13px; color: #474747; text-decoration: underline; padding: 0; cursor: pointer; }
+/* (What a change takes out and puts in, line by line.) */
+.cpx-diff > div { position: relative; margin: 0 -12px; padding: 0 12px 0 26px; } .cpx-diff > .is-in { background: var(--ga-add); } .cpx-diff > .is-out { background: var(--ga-del); }
+.cpx-diff > .is-in::before, .cpx-diff > .is-out::before { position: absolute; left: 12px; content: "+"; } .cpx-diff > .is-out::before { content: "\2212"; }
 .pgx-body .cx-in { max-width: none; margin: 0; padding: 0; }
 .pgx-pane > .cx-bar:first-child, .pgx-pane > .cx-in > .cx-alloff:first-child { margin-top: 0; }
 .pgx-scol { justify-content: flex-end; gap: 10px; }

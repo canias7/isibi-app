@@ -135,7 +135,7 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^◇HelperReview the TODOs( · \d+s)?View transcript$/);
     // (A workflow run is a card now, its phases as nodes: the owner's option E, 2026-12-09, test/wfcard-1209.test.mjs.)
-    assert.match(await page.textContent(".cd-wfc-hd"), /^✓audit-files\s*Workflow · 2 agents · 7s · 1 phase›$/);
+    assert.match((await page.innerText(".cd-wfc")).replace(/\s+/g, " "), /^✓ Audit files › Workflow · 2 helpers · 7s · 1 step /);
     assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
     // (A finished helper: its steps are counted on a small line under its header, not drawn: mockup 39, 2026-12-11.)
     assert.equal(await page.$$eval(".cd-hl-kids .cd-fold1", (n) => n.length), 0);
@@ -150,10 +150,10 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     assert.ok(tr.includes("Find the TODOs") && tr.includes("grep -rn TODO src"), tr); assert.doesNotMatch(tr, /SubagentHandback/);
     await shot(page, "transcript");
     await page.click("[data-bg-back]");
-    await page.click(".cd-bgp-x[data-bg-close]");
+    await page.click(".cd-bgp [data-bg-close]");
     await page.click(".cd-wfc-chev");
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
-    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Workflow");
+    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Helper team");
     assert.ok((await page.textContent(".cd-bgp-body")).includes("src/b.js"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

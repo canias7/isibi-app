@@ -761,15 +761,16 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   const { readFileSync } = await import("node:fs");
   const { pushesFor } = await import("../src/coder-push.mjs");
   const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,4000}<b class="cd-secret-t">Mate wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
+  assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,7000}<b class="cd-secret-t">Mate wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
   // (Since 2026-11-10, the docs: a card one of the owner's rules asked for says "Not now" and "Allow", as Grok Bot's.)
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| e\.kind === 'connector'\);/);
   assert.match(ui, /const yes = e\.byRule \|\| !ruleOffered \? 'Allow' : 'Allow once', nay = e\.byRule \? 'Not now' : 'Deny';/);
   assert.match(ui, /<button type="button" class="cd-card-no" data-approve="deny" data-card="' \+ esc\(e\.id\) \+ '">' \+ nay \+ '<\/button>' \+ \(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' \+ esc\(e\.id\) \+ '"[^>]*>Always allow<\/button>'\) \+ '<button type="button" class="cd-card-yes" data-approve="once" data-card="' \+ esc\(e\.id\) \+ '">' \+ yes \+ '<\/button>/);
   // (Since 2026-11-12, GL131: a field the owner's own browser leaves alone, with an eye; "saved to your Vault".)
-  assert.match(ui, /'<label class="cd-secret-l" for="cdSignPass">Password<\/label>' \+ secretField\('cdSignPass'\)/);
-  assert.match(ui, /What you type goes straight into Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ '\. Mate never sees it, and it’s saved to your Vault unless you turn that off below\./);
-  assert.match(ui, /<button type="button" class="cd-card-no" data-signin-skip="' \+ esc\(e\.id\) \+ '">Not now<\/button>' \+ take \+ '<button type="button" class="cd-card-yes" data-signin="' \+ esc\(e\.id\) \+ '" disabled>Sign in<\/button>/);
+  // (Since 2026-12-31 the gray ask card: cards-mates-1231.test.mjs.)
+  assert.match(ui, /field\('cdSignPass', 'Password', secretField\('cdSignPass', '', 'cd-el-in'\)\)/);
+  assert.match(ui, /What you type goes straight into Mate’s browser on ' \+ site \+ '\. Mate never sees it, and it’s saved to your Vault unless you turn that off below\./);
+  assert.match(ui, /btns: btn\('gf-askc-no', 'signin-skip', 'Not now'\) \+ btn\('gf-askc-yes', at, yes, ' disabled'\), more: btn\('gf-askc-n', 'signin-take', 'Take over'/); assert.match(ui, /two\('signin', 'Sign in'\)/);
   // Found while writing these: the secret card's handlers are bound by its button classes, so the cards' buttons have
   // their own (a Deny would also have sent "I declined the secret for undefined.").
   for (const block of [/else if \(e\.type === 'approval'\) \{[\s\S]*?\n      \}/, /else if \(e\.type === 'signin'\) \{[\s\S]*?\n      \}/]) assert.doesNotMatch(block.exec(ui)[0], /cd-secret-no|cd-secret-save|cdSecretIn/);
@@ -2049,7 +2050,7 @@ test("GL50 (2026-11-09) on the page: in Mate's chat the key card says the key is
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\);/, "the box in this card, not Coder's");
   assert.doesNotMatch(ui, /getElementById\('cdSecretIn'\)/);
   assert.match(ui, /if \(!pid\) return send\(\(GLOOPY \? 'I saved the key for ' : 'I saved the secret for '\) \+ host \+ '\.'\);/);
-  assert.match(ui, /<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so Mate can sign in to ' \+ esc\(e\.site \|\| 'the site'\) \+ ' for you next time<\/span><\/label>/, "since 2026-11-12: to your Vault");
+  assert.match(ui, /<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so Mate can sign in to ' \+ esc\(site\) \+ ' for you next time<\/span><\/label>/, "since 2026-11-12: to your Vault");
   assert.match(ui, /save: !!\(keep && keep\.checked\)/);
 });
 
@@ -2405,12 +2406,12 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
 test("GL55 (2026-11-09) on the page: the card form names the shop, the total and the payment service; offers saved cards (brand, last 4, expiry) or another card; asks a saved card only for its security code; Save is never the security code; every box is emptied as it is sent", async () => {
   const ui = pageWords();
   const block = /else if \(e\.type === 'pay'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
-  assert.match(block, /<b class="cd-secret-t">' \+ \(e\.brief \? 'Add your card to finish paying ' \+ esc\(e\.total \|\| ''\) : 'Pay ' \+ esc\(e\.total \|\| ''\)\) \+ ' on ' \+ esc\(e\.site \|\| 'the site'\) \+ '<\/b>/);
-  assert.match(block, /Your card goes straight into the payment form in Mate’s browser on ' \+ esc\(e\.site \|\| 'the site'\) \+ \(e\.via \? ' \(its card fields are from ' \+ esc\(e\.via\) \+ '\)' : ''\) \+ '\. Mate never sees it\. Nothing is paid until Mate places the order\./);
+  assert.match(block, /title: \(e\.brief \? 'Add your card to finish paying ' : 'Pay '\) \+ String\(e\.total \|\| ''\) \+ ' on ' \+ site/);
+  assert.match(block, /Your card goes straight into the payment form in Mate’s browser on ' \+ esc\(site\) \+ \(e\.via \? ' \(its card fields are from ' \+ esc\(e\.via\) \+ '\)' : ''\) \+ '\. Mate never sees it\. Nothing is paid until Mate places the order\./);
   assert.match(block, /esc\(c\.brand\) \+ ' ending ' \+ esc\(c\.last4\)/);
   assert.match(block, /> Another card<\/label>/);
   // (2026-11-13, as Grok Bot's Vault: a saved card keeps its security code; the form asks for one only when it isn't kept.)
-  assert.match(block, /\(use \? \(usedCard && usedCard\.code \? '<p class="cd-secret-p">Its security code is in your Vault\.<\/p>' : cvcBox\)\n/, "a saved card: its security code only when it isn't kept");
+  assert.match(block, /\(use \? \(usedCard && usedCard\.code \? '<p class="gf-askc-l">Its security code is in your Vault\.<\/p>' : cvcBox \? '<div class="cd-key-f">' \+ cvcBox \+ '<\/div>' : ''\)\n/, "a saved card: its security code only when it isn't kept");
   assert.match(block, /<input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time Mate fills it in without asking you<\/span><\/label>/, "ticked, as Grok Bot's");
   assert.match(block, /const first = e\.use \? saved\.find\(\(c\) => c\.id === e\.use\) : saved\.find\(\(c\) => c\.default\) \|\| saved\[0\];/, "the card Mate named and no other (2026-12-28: never the default in its place); none named, the default");
   assert.match(block, /type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4"/);
@@ -2598,10 +2599,10 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
 test("GL58 (2026-11-09) on the page: a webhook's card shows its address, and its key only when the owner asks; a webhook's approval card is its own OK (no Always allow)", async () => {
   const ui = pageWords();
   const block = /else if \(e\.type === 'hook'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
-  assert.match(block, /<b class="cd-secret-t">Webhook: ' \+ esc\(e\.name \|\| ''\) \+ '<\/b>/);
-  assert.match(block, /<code class="cd-hook-v">' \+ esc\(e\.url \|\| ''\) \+ '<\/code>/);
-  assert.match(block, /\(key \? '<code class="cd-hook-v">' \+ esc\(key\) \+ '<\/code>' : '<button type="button" class="cd-card-no cd-hook-show" data-hook-key="' \+ esc\(e\.id\) \+ '">Show key<\/button>'\)/);
-  assert.match(block, /Send the key as the header <code>Authorization: Bearer &lt;key&gt;<\/code>\. For a GitHub webhook: the address as the Payload URL, content type application\/json, and the key as the Secret\./);
+  assert.match(block, /<b class="gf-askc-q">Web address for alerts: ' \+ esc\(e\.name \|\| ''\) \+ '<\/b>/);
+  assert.match(block, /<span class="cd-hook-v">' \+ esc\(e\.url \|\| ''\) \+ '<\/span>/);
+  assert.match(block, /\(key \? '<span class="cd-hook-v">' \+ esc\(key\) \+ '<\/span>' : '<span class="cd-hook-no">Hidden<\/span>'\) \+ keys\(\(key \? '' : '<button type="button" class="gf-askc-no" data-hook-key="' \+ esc\(e\.id\) \+ '">Show key<\/button>'\)/);
+  assert.match(block, /Send the key as the header <code>Authorization: Bearer &lt;key&gt;<\/code>\.<\/p><p>For a GitHub webhook: the address as the Payload URL, content type application\/json, and the key as the Secret\./);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/webhooks', \{ method: 'POST', body: JSON\.stringify\(\{ reveal: id \}\) \}\)/);
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| e\.kind === 'connector'\);[\s\S]{0,4000}\(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always"/);
   const { pushesFor } = await import("../src/coder-push.mjs");
@@ -3264,15 +3265,15 @@ test("GL70 (2026-11-10) the sign-in card's answers on Coder's Worker: a code goe
   // The page: the code card, Use your saved login, Take over, the warning.
   const { readFileSync } = await import("node:fs");
   const ui = pageWords(), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /<b class="cd-secret-t">Enter the code for ' \+ site \+ '<\/b>' \+ warn/);
-  assert.match(ui, /<input id="cdSignCode" class="cd-secret-in cd-sign-code" type="text" autocomplete="one-time-code"/);
-  assert.ok(ui.includes(`data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : '') + '</button>'`), "since 2026-11-12: one for each saved login, with its nickname and hint");
-  assert.match(ui, /data-signin-take="' \+ esc\(e\.id\) \+ '"' \+ \(S\.webOK \? '' : ' disabled'\)/);
+  assert.match(ui, /title: 'Enter the code for ' \+ site, lines: [\s\S]{0,400}\{ \.\.\.warn, \.\.\.two\('signin-code', 'Enter code'\)/);
+  assert.match(ui, /<input id="cdSignCode" class="cd-el-in cd-sign-code" type="text" autocomplete="one-time-code"/);
+  assert.ok(ui.includes(`btn('gf-askc-no cd-sign-saved', 'signin-saved', 'Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : ''), ' data-login="' + esc(l.id || '') + '"')`), "since 2026-11-12: one for each saved login, with its nickname and hint");
+  assert.match(ui, /btn\('gf-askc-n', 'signin-take', 'Take over', \(S\.webOK \? '' : ' disabled'\)/);
   assert.match(ui, /if \(box\) box\.value = '';\n      cardAnswer\(id, 'signin', \{ code \}, 'The code could not be sent\.'\);/, "the code leaves its box as it is sent");
   assert.match(ui, /p\.kind === 'signin' && S\.signTake === p\.id \? \{ \.\.\.p, task:/);
   assert.match(ui, /const asSignin = ho\.kind === 'signin'[\s\S]{0,500}JSON\.stringify\(asSignin \? \{ id: ho\.id, tookOver: true, go \} : \{ id: ho\.id, done: true, go \}\)/, "by the card's kind since 2026-11-13 (GL149)");
   assert.doesNotMatch(ui, /S\.\w+ = [^;\n]*\bcode\b(?!\w)/, "a code is never put in the page's state");
-  assert.match(css, /\.cd-sign-warn\.is-danger\{/);
+  assert.match(ui, /const site = String\(e\.site \|\| 'the site'\), warn = e\.warn && e\.warn\.text \? \{ warn: String\(e\.warn\.text\), bad: e\.warn\.level === 'danger' \} : \{\}/);
   // What Gloopy is told.
   const { SIGN_IN_TOOL, HANDOFF_TOOL } = await import("../container/gloopy-agent.mjs");
   assert.match(SIGN_IN_TOOL.function.description, /When the site asks for a code it sent the owner \(by text message, email or an app\), give code_ref \(the code field\) instead of password_ref/);
@@ -3726,12 +3727,12 @@ test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's 
   // Preview: on PDFs and pictures only; the viewer over the chat with Download; Escape closes it.
   assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\) \|\| \(GLOOPY/);
   assert.match(ui, /data-file-view="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Preview<\/button>/);
-  assert.match(ui, /\(v\.type === 'application\/pdf' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/);
+  assert.match(ui, /\(v\.type !== 'video\/mp4' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/); assert.match(ui, /if \(!\/\^\(application\\\/pdf\|video\\\/mp4\)\$\/\.test\(r\.data\.type \|\| ''\)\) return window\.gfPhoto\.show\(/, "a picture: the one view of a picture (phone-photo.js)");
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\) \+ '\/view'\)/);
   assert.match(ui, /if \(e\.key === 'Escape' && S\.view\) \{ S\.view = null; draw\(\); \}/);
   // The sign-ins card.
-  assert.match(ui, /data-signout="' \+ esc\(x\.site\) \+ '">Sign out<\/button>/);
-  assert.match(ui, /data-login-forget="' \+ esc\(l\.id\) \+ '">Forget<\/button>/);
+  assert.match(ui, /data-signout="' \+ esc\(x\.site\) \+ '" aria-label="' \+ esc\('Sign out of ' \+ x\.site\) \+ '">Sign out<\/button>/);
+  assert.match(ui, /data-login-forget="' \+ esc\(l\.id\) \+ '" aria-label="' \+ esc\('Forget the login for ' \+ l\.site\) \+ '">Forget<\/button>/);
   // The welcome: true in every setting.
   assert.doesNotMatch(ui, /I always ask before I send, buy or delete anything/);
   assert.match(ui, /I never see your passwords or card numbers, and when I work on my own, I ask before I send, buy or delete anything\./);
@@ -4046,7 +4047,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   assert.match(ui, /S\.draft = 'Edit your schedule “' \+ e\.currentTarget\.dataset\.schedEdit \+ '”: '; draw\(\);/);
   assert.match(ui, /if \(!\(await askSure\('Delete this schedule\?', '“' \+ b\.dataset\.name \+ '” won’t run again\.', 'Delete'\)\)\) return;\n\s+schedCall\(\{ remove: b\.dataset\.schedRemove \}, b\);/);
   assert.match(ui, /l\.outcome === 'succeeded' \? '<b class="cd-run-ok">Succeeded<\/b>' : l\.outcome === 'failed' \? '<b class="cd-run-bad">Failed<\/b>' \+ \(l\.why \? ': ' \+ esc\(l\.why\) : ''\) : l\.outcome === 'waiting' \? '<b class="cd-run-wait">Waiting for you<\/b>' : going \? '<b class="cd-run-wait">Running<\/b>'/);
-  assert.match(css, /\.cd-sched-task\{/);
+  assert.match(readFileSync(new URL("../public/ask-card.css", import.meta.url), "utf8"), /\.cd-sched-task \{ display: -webkit-box/);
   // Resume after a stop (dots' Pause and Resume): on the last stop only, in Coder too since 2026-12-31 (chat-notes-1231.test.mjs opens it in both).
   assert.match(ui, /else if \(turnStopped\(e\)\) out\.push\('<div class="cd-note">Stopped\.' \+ \(!S\.running && !S\.sending && i === S\.events\.length - 1 && canWrite\(\) \? ' <button type="button" class="gls-pill is-sm" data-resume="1">Resume<\/button>' : ''\) \+ '<\/div>' \+ \(GLOOPY \? hereUndoHTML\(i\) : ''\)\);/);
   assert.match(ui, /on\('\[data-resume\]', 'click', \(e\) => \{[\s\S]{0,400}: 'Carry on with what you were doing when I stopped you\.'\);/);
@@ -6160,8 +6161,8 @@ test("GL119 (2026-11-11) hardware security keys, from Mate's step to the card an
   // THE PAGE: the card, the live view's bar, and only the Go Farther app reaches the key.
   const ui = pageWords();
   assert.match(ui, /const DESKTOP_KEY = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.securityKey \? window\.gofartherDesktop\.securityKey : null;/);
-  assert.match(ui, /<b class="cd-secret-t">Use your security key for ' \+ site \+ '<\/b>/);
-  assert.match(ui, /Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there\./);
+  assert.match(ui, /title: 'Use your security key for ' \+ String\(e\.site \|\| 'the site'\) \+ '\?'/);
+  assert.match(ui, /Your key works in the Go Farther app on your Mac or Windows computer\. Plug it in and open this chat there\./);
   assert.match(ui, /r = await DESKTOP_KEY\.get\(\{ origin: ev\.origin, name: 'Mate', request: ev\.request \}\);/);
   assert.match(ui, /cardAnswer\(id, 'key', \{ credential: r\.credential \}, 'Your key’s answer could not be sent\.'\);/);
   assert.match(ui, /cardAnswer\(id, 'key', \{ skip: true \}, 'Your answer could not be sent\.'\);/);
@@ -6209,7 +6210,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
   assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some("));
-  assert.ok(ui.includes("const h = statusLine(t, results, asks); out.push(GLS() ? GL.dots(h, "));
+  assert.ok(ui.includes("if (!GLS()) out.push(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser));"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
@@ -6760,7 +6761,7 @@ test("GL130 (2026-11-12) on the page: the sign-in card offers each saved login w
   assert.ok(ui.includes("cardAnswer(id, 'signin', { useSaved: true, ...(login ? { login } : {}) }, 'Your saved login could not be used.')"));
   assert.ok(ui.includes("const MASKS = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');"));
   assert.ok(ui.includes(`const PM_OFF = ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"';`));
-  assert.ok(ui.includes(`<input id="cdSignUser" class="cd-secret-in" type="text" name="gf-private-user"' + PM_OFF + '>'`));
+  assert.ok(ui.includes(`<input id="cdSignUser" class="cd-el-in" type="text" name="gf-private-user"' + PM_OFF + '>'`));
   assert.match(css, /\.cd-secret-in\.is-masked\{-webkit-text-security:disc\}/);
   assert.doesNotMatch(ui, /id="cdSignPass"[^>]*type="password"/, "not a password box where browsers can mask text");
   // (The Vault is a page of its own since 2026-12-28: mate-more-page-1228.test.mjs.)

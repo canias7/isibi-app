@@ -130,7 +130,7 @@ test("RD7 a PDF pages list such as 6,9 is refused; one failed read in a batch le
 
 test("RD8 /add-dir and Add another folder…: only the person adds folders, an untrusted one asks first, each listed with a remove button", () => {
   assert.match(PAGE, /async function localAddDir\(arg, \{ trusted = false \} = \{\}\)/);
-  assert.match(PAGE, /askSure\('Trust this folder\?', dir \+ ': ' \+ TRUST_TEXT, 'Trust folder'\)/);
+  assert.match(PAGE, /askSure\('Trust this folder\?', dir \+ ': ' \+ TRUST_TEXT, 'Trust folder', true\)/);
   assert.match(PAGE, /async function localAddDirPick\(\)/);
   assert.match(PAGE, /id="cdDirAdd"><b aria-hidden="true">\+<\/b>Add another folder\\u2026/);
   assert.match(PAGE, /data-rmdir="/);

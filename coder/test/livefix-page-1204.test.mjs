@@ -543,7 +543,7 @@ test("LP6b a local chat's scheduled tasks and its loop wake-up are parked, not i
   await p.waitForSelector(".cd-bgw-win");
   const txt = (await p.textContent(".cd-bgp")).replace(/\s+/g, " ");
   assert.ok(!/nightly build|Push the release branch|waiting on CI/.test(txt), txt);
-  await p.click(".cd-bgp-x");
+  await p.click(".cd-bgp [data-bg-close]");
   // Esc on an empty box: the pending wake-up is cancelled.
   await p.focus("#cdIn");
   await p.press("#cdIn", "Escape");
@@ -588,9 +588,9 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap #cdTrustYes:not([disabled])", { timeout: 10000 });
   const trust = await p.textContent("#cdTrustWrap .cd-sure-text");
-  assert.match(trust, /^Coder will read, change and run files in this folder on this computer\./);
-  assert.match(trust, /its hooks run once you trust it/);
-  assert.match(trust, /its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page/);
+  assert.match(trust, /^Coder can read, change and run files in this folder on this computer\./);
+  assert.match(trust, /the commands in them that start by themselves run once you trust it/);
+  assert.match(trust, /What they allow without asking, and their extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions/);
   await shot(p, "6c-trust-window");
   await p.click("#cdTrustNo");
   // The same text where the Schedule form asks.
@@ -610,7 +610,7 @@ test("LP7b the Tools page's rows: SendUserFile is not offered (it needs no permi
   assert.doesNotMatch(JSON.stringify(row("pushnotification")), /phone/);
   assert.doesNotMatch(PAGE_JS, /In Auto, each tool does what this page says/);
   // One copy of the short trust text is left nowhere on the page.
-  assert.equal(PAGE_JS.split("Coder will read, change and run files in this folder on this computer.").length - 1, 1);
+  assert.equal(PAGE_JS.split("Coder can read, change and run files in this folder on this computer.").length - 1, 1);
 });
 
 // ── LP8: CONSOLE NOISE ────────────────────────────────────────────────────────────────────────────────────────────────────

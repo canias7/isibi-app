@@ -374,7 +374,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   let S0 = { running: true, project: { id: "c1" } };
   let h = html(S0);
   assert.match(h, /^<div class="cd-ask is-live is-many" data-ask="0">/);
-  assert.match(h, /<button type="button" class="cd-ask-skip" data-ask-skip="0">Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="0">Submit answers <kbd>Ctrl ↵<\/kbd><\/button>/);
+  assert.match(h, /<button type="button" class="cd-ask-skip gf-askc-no" data-ask-skip="0">Skip<\/button><button type="button" class="cd-ask-go gf-askc-yes" data-ask-go="0">Submit answers <kbd>Ctrl ↵<\/kbd><\/button>/);
   assert.match(h, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>$/);
   assert.deepEqual(S0.ask.answers.map((x) => x.picked), [[], []], "nothing starts chosen (owner, 2026-12-07)");
   assert.doesNotMatch(h, / checked/, "no option is checked when the card opens");

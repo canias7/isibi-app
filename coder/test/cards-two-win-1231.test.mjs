@@ -27,8 +27,8 @@ for (const [where, o] of [...WAYS, SMALL]) test("TW0 every small window of Coder
   const c = await open(o); await c.p.evaluate(() => { window.MateSkills.ui.ask("Delete this chat?", "Its messages are deleted.", "Delete"); }); await c.p.waitForTimeout(400); const W = await look(c.p, ".mks-box", { title: "h2", text: "p", no: "[data-no]", yes: "[data-yes]" }); await c.p.keyboard.press("Escape");
   if (!(await c.p.evaluate(() => { const b = document.querySelector("#gfApp #cdShare"); if (!b || !b.getClientRects().length) return false; b.click(); return true; }))) { await c.p.evaluate(() => document.querySelector("#cdPhMore").click()); await c.p.waitForTimeout(450); await c.p.evaluate(() => [...document.querySelectorAll("button")].filter((e) => e.innerText.trim() === "Share" && e.getClientRects().length).pop().click()); }
   await c.p.waitForSelector(".cd-share"); await c.p.waitForTimeout(400); await c.p.mouse.move(2, 2);
-  const L = await look(c.p, ".cd-share", { title: ".cd-sure-title", no: "#cdShareDone", choice: "[data-share-vis]" });
-  assert.deepEqual([L.box, L.veil], [W.box, W.veil]); assert.deepEqual(pick(L.title, "font", "color", "left", "top"), pick(W.title, "font", "color", "left", "top")); assert.deepEqual(pick(L.no, ...BTN), pick(W.no, ...BTN)); assert.equal(L.choice.round, "18px"); assert.deepEqual(L.out, [], "nothing outside it");
+  const L = await look(c.p, ".cd-share", { title: ".cd-sure-title", done: "#cdShareDone", choice: "[data-share-vis]" });
+  assert.deepEqual([L.box, L.veil], [W.box, W.veil]); assert.deepEqual(pick(L.title, "font", "color", "left", "top"), pick(W.title, "font", "color", "left", "top")); assert.deepEqual(pick(L.done, ...BTN), pick(W.yes, ...BTN), "Done is the black one"); assert.equal(L.choice.round, "18px"); assert.deepEqual(L.out, [], "nothing outside it");
   await c.p.click("#cdShareDone"); assert.equal(await c.p.locator(".cd-share").count(), 0); await c.end();
 });
 

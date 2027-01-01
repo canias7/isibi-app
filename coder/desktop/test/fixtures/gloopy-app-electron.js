@@ -121,7 +121,7 @@ const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return 
 const ROOT = "document.querySelector('#gfGloopyApp')";
 const send = async (t) => { await until(() => js("!!" + ROOT + ".querySelector('#cdIn') && !" + ROOT + ".querySelector('#cdIn').disabled"), "the box"); await js("(() => { const i = " + ROOT + ".querySelector('#cdIn'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); " + ROOT + ".querySelector('#cdForm').requestSubmit(); return true; })()"); };
 // (Two kinds since 2026-12-30: the ask card, Allow and Decline, and a Mate's own, for its browser, sign-ins and money.)
-const CARDS = ":is(#gfGloopyApp .gf-askc, #gfGloopyApp .gls-ok:not(.is-done))";
+const CARDS = "#gfGloopyApp .gf-askc";
 // ("Always allow this folder" and a row's "Always allow" are on no card now; an app with an older page still sends them, and they count.)
 const choose = (x) => js("(() => { const c = [...document.querySelectorAll('" + CARDS + "')].pop(), b = c && c.querySelector('[data-perm-choice=\"" + (x === "no" ? "no" : "yes") + "\"]'); if (!b) return false; b.dataset.permChoice = '" + x + "'; b.click(); return true; })()");
 const card = () => until(() => js("(() => { const c = [...document.querySelectorAll('" + CARDS + "')].pop(); return c && c.querySelector('[data-perm-choice]') ? { text: c.innerText, buttons: [...c.querySelectorAll('button')].map((b) => b.innerText.trim()).filter((t) => t !== 'Show all') } : null; })()"), "a card"); // ("Show all" opens a long box: not an answer)
@@ -282,7 +282,7 @@ async function shells() {
     await send("Now finish the form with me."); const c2 = await card(); out.hand = { ...c2, pane: await js("!!document.querySelector('.gls-brw')") }; await shot("hand");
     await press("[data-here-browser]"); await until(() => js("!!document.querySelector('.gls-brw')"), "its browser"); await wait(700); out.hand.shown = views(); await shot("browser");
     await press(".gls-brw [data-x]"); await wait(500); out.hand.hidden = [await js("!document.querySelector('.gls-brw')"), views()];
-    await press('.gls-ok [data-perm-choice="yes"]'); await idle("The form is in"); 
+    await press('.gf-askc [data-perm-choice="yes"]'); await idle("The form is in"); 
     // A second one, made by asking the first.
     await send("Make me one that watches my tax letters."); await idle("Letters is in your list"); await until(async () => (await names()).some((x) => x[0] === "Letters"), "the one it made"); out.names = await names();
     out.others = out.tools;

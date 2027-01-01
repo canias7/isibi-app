@@ -28,12 +28,14 @@
   const OFF = 'Mate isn’t switched on yet';
 
   // ── A WINDOW OVER THE PAGE: its title and close; Escape, Tab kept inside, focus given back. Coder's Schedule page (coder-schedule.js) uses it too. ──
+  // (It is New skill's window, mate-skills.css: what is in it goes in `mks-form`, its buttons in `mks-end`, and on a phone it comes from the bottom.
+  // `is-ask`: the small one of "Are you sure", without the X. 2026-12-31.)
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   function dialog(title, inner, cls) {
-    const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
-    veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
-    const box = veil.firstChild;
-    const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
+    const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div'), sure = /\bis-ask\b/.test(cls || ''), U = window.MateSkills.ui;
+    veil.className = 'gls-veil' + (sure ? '' : ' mks-veil is-new'); veil.innerHTML = '<form class="gls-dlg ' + (sure ? '' : 'mks-box ') + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate>' + (sure ? '<div class="gls-dh"><b>' + esc(title) + '</b></div>' : U.head(title)) + inner + '</form>';
+    const box = veil.firstChild, x = box.querySelector('[data-x]');
+    const close = () => { document.removeEventListener('keydown', key, true); if (rest) rest(); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
     const key = (e) => {
       if ([...document.querySelectorAll('.gls-veil')].pop() !== veil || document.querySelector('.gls-veil ~ .cd-sure')) return; // (a question of Coder's own over it has the keys)
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return box.classList.contains('is-kept') && box.parentNode.querySelector(':is(textarea, input, .gls-dlg).is-typed') ? undefined : close(); } // (`is-kept`: what was typed is not lost to a key; a choice in a list alone, such as whose task it is, is nothing typed.)
@@ -45,15 +47,17 @@
     document.addEventListener('keydown', key, true);
     veil.onmousedown = (e) => { if (e.target === veil && !box.querySelector('.is-typed')) close(); };
     box.addEventListener('input', (e) => e.target.classList.add('is-typed'));
-    box.querySelector('.gls-x').onclick = close;
-    document.body.append(veil);
+    veil.addEventListener('pointerdown', (e) => { if (!e.isTrusted) veil.onmousedown(e); }); // (pulled down on a phone, phone-motion.js: as a press beside it)
+    if (x) { x.classList.add('gls-x'); x.onclick = close; }
+    document.body.append(veil); const rest = sure ? null : U.above(veil, true);
     const err = (t) => { const p = box.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
     return { box, close, err };
   }
   /** A yes or no first: true, or false. */
   // (The same window as Coder's own, askSure: mate-skills.css, "ARE YOU SURE". No X, as there: Cancel, Escape and a press outside close it. 2026-12-31.)
-  const ask = (title, text, yes) => new Promise((done) => {
-    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small is-ask'); d.box.querySelector('.gls-x').remove();
+  // (`safe`: a yes deletes nothing for good, so it is black.)
+  const ask = (title, text, yes, safe) => new Promise((done) => {
+    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill ' + (safe ? 'is-main' : 'is-bad') + '">' + esc(yes) + '</button></div>', 'is-ask');
     const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
     o.observe(document.body, { childList: true });
     d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
@@ -447,7 +451,7 @@
     const { dialog, ask } = window.gfDialog; // (a window over the page, and a yes or no: above)
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
-    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, MAY, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
+    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, mine, nameOf, shapeOf: faceOf, fig, dialog, ask, say, isLocal, MAY, short, long, shutSide, openOne, newMate: () => form(), held, menu: () => shutMenu, land, prose: (t) => X.prose(t), think: (at, says) => X.think(at, says), drawSide: () => X.drawSide(), back: () => (PHU() ? back() : '') }) : null;
     const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf: faceOf, nameOf, isLocal, openOne, refresh: () => refresh(true), LOCAL, MAY }) : null;
     const TM = window.makeMateMarks ? window.makeMateMarks({ S, call, esc, draw: () => X.draw(), name: nowName, open: openOne, tell: (t) => X.tell(t) }) : null;
 
@@ -460,7 +464,7 @@
       const used = list().map(shapeOf), tint = tintOf(g), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
       const L = g ? null : MAY(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local')));
       const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + (v === 'cloud' && S.glCloud === false ? ' disabled' : '') + '><span>' + ic(i, 18) + n + '</span></label>';
-      const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(PHU() ? 92 : 88, shape + ' ' + tint) + '</div>' +
+      const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="mks-form"><div class="gls-big">' + fig(PHU() ? 92 : 88, shape + ' ' + tint) + '</div>' +
         (g ? '<div class="gls-acts">' + (SH && !S.glOff ? '<button type="button" class="gls-act" data-share aria-label="Share ' + esc(nameOf(g)) + '" data-tip="Share">' + svg(I.share, 21, 1.8) + '</button>' : '') + '<button type="button" class="gls-act is-look" aria-expanded="false" aria-controls="glsLook">Change its look</button>' +
           '<button type="button" class="gls-act is-trash" data-del aria-label="' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '" data-tip="' + (main ? 'Clear this chat' : 'Delete') + '">' + svg(I.trash, 21, 1.8) + '</button></div>' : '') + '<div id="glsLook"' + (g ? ' hidden' : '') + '>' +
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(PHU() ? 32 : 27, c[0]) + '</span></label>').join('') + '</fieldset>' +
@@ -469,7 +473,7 @@
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="1" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
         // (The choice is the one kept by runs-on.js; none while Mates are only in the cloud.)
         (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'pc', here) + '</div></fieldset>' : '') +
-        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>', 'is-mate');
+        '</div><p class="gls-err" role="alert" hidden></p><div class="mks-end"><button type="submit" class="mks-b is-k">' + (g ? 'Save' : 'Create') + '</button></div>');
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
       const look = $('.is-look'); if (look) look.onclick = () => { const l = $('#glsLook'), on = l.hidden; l.hidden = !on; look.setAttribute('aria-expanded', String(on)); if (on) $('[name="glsShape"]:checked').focus({ preventScroll: true }); };
       const val = (n) => $('[name="' + n + '"]:checked').value, job = $('#glsJob');
@@ -642,7 +646,7 @@
         el.innerHTML = '<section><h3 class="cd-gset-sl">Its computer</h3><div class="cd-gset-card">' + row('State', pc ? PCIS[pc.state] || 'On' : pcSaid ? '' : 'Loading…', '') +
           (can ? Object.keys(PC).map((k) => row(PC[k][0], k === 'update' && pc.update ? 'A newer system is ready. Everything on it is kept.' : PC[k][1], '<button type="button" class="cd-gset-pill" data-pc="' + k + '"' + (pcBusy ? ' disabled' : '') + '>' + PC[k][0] + '</button>')).join('') : '') + '</div>' + (pcSaid ? '<p class="gls-sub" role="status">' + esc(pcSaid) + '</p>' : '') + '</section>';
         el.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => {
-          const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0]))) return;
+          const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0], k !== 'reset'))) return;
           pcBusy = true; pcSaid = 'Working on it. This can take a minute.'; paint();
           const r = await call(at, { method: 'POST', body: JSON.stringify({ do: k }) });
           pcBusy = false; pcSaid = r.status === 200 ? 'Done.' : say(r, 'That did not work. Try again in a minute.'); pcAt = Date.now(); computer(here(), true);
@@ -666,7 +670,6 @@
       bringRow(into, { read: async () => { const x = await call(at); return x.status === 200 && x.data ? String(x.data.notes || '') : null; }, save: async (t) => { const x = await call('/gloopy/notes', { method: 'POST', body: JSON.stringify({ notes: t }) }); return x.status === 200 ? { ok: true } : { error: say(x, '') }; } });
       into.querySelectorAll('form').forEach((f) => { f.onsubmit = async (e) => { e.preventDefault(); e.stopPropagation(); const k = f.dataset.kind, b = f.querySelector('button'), out = f.querySelector('[role="status"]'); b.disabled = true; out.textContent = ''; const x = await call(kinds.find((y) => y[0] === k)[2], { method: 'POST', body: JSON.stringify({ [k]: f.querySelector('textarea').value }) }); b.disabled = false; out.textContent = x.status === 200 ? 'Saved' : say(x, 'It could not be saved. Try again.'); }; });
     }
-    /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: the Mate's own figure left of each of its messages, a card too, none at the line of what it did
     // ("Thinking…" has one while nothing is over it), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
     // (What went wrong has one where an answer starts with it, as Coder's. 2026-12-31.)
@@ -686,10 +689,8 @@
       }
       return res;
     }
-    const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
-      .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
     /** The Mate pressed is there, but its chat could not be read. */
     const lost = () => !!S.openFailed && !(MG && MG.cur()) && !S.glOff && !S.opening && list().some((g) => g.id === S.openFailed);
-    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

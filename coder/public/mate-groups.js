@@ -4,7 +4,7 @@
 // which answers the same requests (window.gfLocalGroups).
 (function () {
   const svg = (d, s, w) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
-  const I = { menu: '<path d="M4 9h16M4 15h10"/>', cloud: '<path d="M7 18.500h10a4.200 4.200 0 0 0 .4-8.400A6 6 0 0 0 6 9.500a4.500 4.500 0 0 0 1 9z"/>', pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', send: '<path d="M12 19V6M6 11l6-6 6 6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', doc: '<path d="M7 3h7l5 5v13H7zM14 3v5h5"/>' };
+  const I = { menu: '<path d="M4 9h16M4 15h10"/>', cloud: '<path d="M7 18.500h10a4.200 4.200 0 0 0 .4-8.400A6 6 0 0 0 6 9.500a4.500 4.500 0 0 0 1 9z"/>', pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', send: '<path d="M12 19V6M6 11l6-6 6 6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', doc: '<path d="M7 3h7l5 5v13H7zM14 3v5h5"/>', asks: '<path d="M12 4c4.700 0 8.500 3.300 8.500 7.500S16.700 19 12 19c-1 0-2-.15-2.900-.45L4.500 20l1.300-3.500A7 7 0 0 1 3.500 11.500C3.500 7.300 7.300 4 12 4z"/><path d="M10.200 9.800c.2-1 .9-1.500 1.800-1.500 1.100 0 1.900.7 1.900 1.650 0 1.250-1.900 1.450-1.900 2.700M12 15.100h.01"/>' };
   const STOP = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>';
   const isGroup = (id) => /^group-[0-9a-f]{12}$/.test(String(id || ''));
   const HELD = { busy: 'Waiting: another chat is using the computer.', offline: 'Its computer is off right now. Your message is kept and goes out by itself.', full: 'All computers are in use. Your message is kept and goes out by itself.' };
@@ -55,13 +55,13 @@
       const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), mates = g ? list().filter((m) => G.mine().includes(m) || g.members.some((x) => x.id === m.id)) : G.mine().filter((m) => MAY() || !isLocal(m)), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
       const picked = new Set(g ? g.members.map((m) => m.id) : []);
       if (!g && pool.length < 2) {
-        const d = dialog('New group', '<div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div><button type="submit" class="gls-pill is-main is-wide">' + svg(I.plus, 20) + 'New Mate</button>', 'is-mate');
+        const d = dialog('New group', '<div class="mks-form"><div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div></div><div class="mks-end"><button type="submit" class="mks-b is-k">' + svg(I.plus, 16) + 'New Mate</button></div>');
         d.box.onsubmit = (e) => { e.preventDefault(); d.close(); if (newMate) newMate(); }; d.box.querySelector('[type="submit"]').focus(); return;
       }
-      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mg-big"></div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
+      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mks-form"><div class="mg-big"></div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
         '<fieldset class="mg-pick"><legend class="gls-l"><span>Who’s in it</span><small id="mgCount" role="status"></small></legend><div>' + pool.map((m) => '<label><input type="checkbox" value="' + esc(m.id) + '"' + (picked.has(m.id) ? ' checked' : '') + '><span class="mg-c">' + fig(ph ? 42 : 40, shapeOf(m)) + '<b>' + esc(nameOf(m)) + '</b>' + (both ? '<small>' + (isLocal(m) ? 'Local' : 'Cloud') + '</small>' : '') + '<i>' + svg(I.check, 13, 3.5) + '</i></span></label>').join('') + '</div></fieldset>' +
         (both ? '<p class="gls-sub">A group is all Cloud or all Local.</p>' : '') +
-        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' + (g ? '<button type="button" class="gls-del">Delete this group</button>' : ''), 'is-mate mg-form');
+        '</div><p class="gls-err" role="alert" hidden></p><div class="mks-end">' + (g ? '<button type="button" class="mks-b is-bin">Delete this group</button><span class="mks-gap"></span>' : '') + '<button type="submit" class="mks-b is-k">' + (g ? 'Save' : 'Create') + '</button></div>', 'mg-form');
       const $ = (s) => d.box.querySelector(s), go = $('[type="submit"]'), name = $('#mgName'), of = (id) => pool.find((m) => m.id === id);
       const sync = () => {
         const l = [...picked].map(of).filter(Boolean), kind = l.length ? isLocal(l[0]) : null, most = ph ? 84 : 80;
@@ -84,7 +84,7 @@
         d.close(); const x = { ...r.data.group, ...(local ? { where: 'local' } : {}) };
         S.mgroups = [x, ...S.mgroups.filter((y) => y.id !== x.id)]; G.drawSide(); open(x.id, x);
       };
-      if (g) $('.gls-del').onclick = async () => {
+      if (g) $('.is-bin').onclick = async () => {
         if (!(await ask('Delete ' + g.name + '?', 'Its messages go away for good. The Mates stay, with everything they remember.', 'Delete'))) return;
         const r = await api('/gloopy/groups/' + g.id, { method: 'DELETE' }, g.where === 'local');
         if (r.status !== 200 && r.status !== 404) return d.err(say(r, 'It could not be deleted. Try again.'));
@@ -201,14 +201,27 @@
         if (e.type === 'user') {
           mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + pic() + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div></div>' + reacts(e, true));
         } else if (e.type === 'said') its(e.by, '<div class="cd-ai"' + Q.attr(e.at) + '>' + G.prose(e.text) + '</div>' + reacts(e, false));
-        else if (e.type === 'need') its(e.by, '<div class="cd-ai mg-need"><p>' + esc(e.text) + '</p>' + ((g.waits || {})[e.by] && lastNeed(e) ? '<button type="button" class="gls-pill is-main" data-go="' + esc(e.by) + '">Answer in ' + esc(member(e.by).name) + '’s chat</button>' : '<small>Answered</small>') + '</div>');
+        else if (e.type === 'need') its(e.by, need(e, (g.waits || {})[e.by] && lastNeed(e)));
         else if (e.type === 'error') its(e.by, '<div class="cd-ai mg-bad"><p>' + esc(e.text) + '</p></div>');
         else if (e.type === 'hand') line(esc(member(e.by).name) + ' handed this to ' + esc(member(e.to).name));
         else if (e.type === 'note') line(esc(e.text));
       }
       const to = g.now ? g.now.to : (g.queue || [])[0];
-      if (to && g.held) line(esc(HELD[g.held] || HELD.offline)); else if (to) its(to, '<div class="cd-ai mg-dotsb" role="status" aria-label="' + esc(member(to).name) + ' is working"><i></i><i></i><i></i></div>', ' is-typing');
+      if (!to || g.held) V.clock = null;
+      if (to && g.held) line(esc(HELD[g.held] || HELD.offline)); else if (to) its(to, G.think(since(to, ev), member(to).name + ' is working'), ' is-typing');
       return out.join('');
+    }
+    /** One of them waits for the person: the gray card of a chat, with where it is answered. (What was kept before 2026-12-31 says it in older words.) */
+    function need(e, waits) {
+      const t = String(e.text || '').replace(/ needs your OK\.?$/, ' asks you something').replace(/\.$/, '');
+      return '<div class="gf-askc mg-need" role="group" aria-label="' + esc(t) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + svg(I.asks, 20, 1.8) + '</span><b class="gf-askc-q">' + esc(t) + '</b></div>' +
+        (waits ? '<div class="gf-askc-b"><button type="button" class="gf-askc-yes" data-go="' + esc(e.by) + '">Answer in ' + esc(member(e.by).name) + '’s chat</button></div>' : '<p class="gf-askc-l">Answered</p>') + '</div>';
+    }
+    /** When the one that works began: its clock goes on from there, also between two looks, and starts again with its next answer. */
+    function since(to, ev) {
+      const last = ev.findLast((x) => ['said', 'need', 'error', 'hand'].includes(x.type)), k = to + ':' + (last ? last.at : 0), now = Date.now(), at = Number((V.g.now || ev.at(-1) || {}).at) || now;
+      if (!V.clock || V.clock.k !== k) V.clock = { k, at: Math.min(at, now) };
+      return V.clock.at;
     }
     /** @name in bold, in the words only. */
     function bold(el) {
@@ -220,8 +233,8 @@
       const g = V.g, m = g.members || [], sub = names([...m.map((x) => x.name), 'you']);
       V.el.setAttribute('aria-label', g.name);
       const h = stack(g) + '<span><b>' + esc(g.name) + '</b><small>' + esc(sub) + '</small></span>', t = $('.mg-t'); if (t._h !== h) { t.innerHTML = h; t._h = h; t.setAttribute('aria-label', g.name + ': ' + sub + '. Name and members'); }
-      const th = $('.mg-thread'), x = html();
-      if (th._h !== x) { const had = document.activeElement && th.contains(document.activeElement) ? document.activeElement.dataset.mm : ''; if (V.touch) V.touch.off(); th.innerHTML = x; th._h = x; th.querySelectorAll('.cd-ai,.cd-bubble').forEach(bold); if (had) { const b = th.querySelector('[data-mm="' + had + '"]'); if (b) b.focus({ preventScroll: true }); } const log = $('.mg-log'); if (V.stick) log.scrollTop = log.scrollHeight; if (window.gfMotion) window.gfMotion.said(V.el, V.id, th); }
+      const th = $('.mg-thread'), now = html(), x = now.replace(/(data-work-from="\d+">)[^<]*/, '$1'); // (its clock ticks by itself: no reason to draw the group again)
+      if (th._h !== x) { const had = document.activeElement && th.contains(document.activeElement) ? document.activeElement.dataset.mm : ''; if (V.touch) V.touch.off(); th.innerHTML = now; th._h = x; th.querySelectorAll('.cd-ai,.cd-bubble').forEach(bold); if (had) { const b = th.querySelector('[data-mm="' + had + '"]'); if (b) b.focus({ preventScroll: true }); } const log = $('.mg-log'); if (V.stick) log.scrollTop = log.scrollHeight; if (window.gfMotion) window.gfMotion.said(V.el, V.id, th); }
       foot();
     }
 

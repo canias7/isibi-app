@@ -172,11 +172,11 @@
   /** The row of days, for a narrow page. `at`: which is chosen. */
   const daysHTML = (week, today, at) => '<div class="mts-days" role="group" aria-label="Day">' + Array.from({ length: 7 }, (_, n) => { const t = plus(week, n); return '<button type="button" id="mtsD' + n + '" data-n="' + n + '" aria-pressed="' + (n === at) + '"' + (+t === today ? ' aria-current="date"' : '') + ' aria-label="' + esc(text(t, { weekday: 'long', month: 'long', day: 'numeric' })) + '"><span>' + text(t, { weekday: 'short' }) + '</span><b>' + t.getDate() + '</b></button>'; }).join('') + '</div>';
   /** A round button of an opened one's top. */
-  const round = (k, l, i) => '<button type="button" class="mts-o' + (k === 'del' ? ' is-bad' : '') + '" data-' + k + ' aria-label="' + l + '" data-tip="' + l + '">' + i + '</button>';
+  const round = (k, l, i) => '<button type="button" class="mks-r' + (k === 'del' ? ' is-bin' : '') + '" data-' + k + ' aria-label="' + l + '" data-tip="' + l + '">' + i + '</button>';
   /** A day's own scrolling: back where it was (`tops`), with a fade at each edge where more is. */
   function fades(body, tops) { body.querySelectorAll('.mts-day').forEach((e) => { const f = () => { e.classList.toggle('is-up', e.scrollTop > 2); e.classList.toggle('is-down', e.scrollHeight - e.clientHeight - e.scrollTop > 2); }; if (tops[e.dataset.day]) e.scrollTop = tops[e.dataset.day]; e.onscroll = f; f(); }); }
-  /** A window's middle, which scrolls: its title stays above, and `foot` below. */
-  const tall = (inner, foot) => '<div class="mts-mid">' + inner + '</div>' + (foot || '');
+  /** A window's middle, which scrolls: its title stays above, and `foot`, its buttons, below. (`err`: what went wrong, over them.) */
+  const tall = (inner, foot, err) => '<div class="mks-form">' + inner + '</div>' + (err ? '<p class="gls-err" role="alert" hidden></p>' : '') + (foot ? '<div class="mks-end">' + foot + '</div>' : '');
   /**
    * After a first alert that notifies, when no device gets notifications (`devices`, from the server): asked once, whether to turn them on
    * here. It is this device's own switch in Settings (coder.js, gfNotifyOffer); where it can't be turned on, nothing is asked.
@@ -184,7 +184,7 @@
   async function offer(devices) {
     const KEY = 'gf_alert_notify_asked'; if (!devices || devices.count !== 0 || !window.gfNotifyOffer) return; try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
     const on = await window.gfNotifyOffer().catch(() => null); if (!on || D.querySelector('.gls-veil')) return; try { localStorage.setItem(KEY, '1'); } catch (e) { /* asked again another time */ }
-    const w = window.gfDialog.dialog('Turn on notifications?', '<p class="gls-p">None of your devices gets notifications yet. Turn them on here to hear from your alerts.</p><p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Not now</button><button type="submit" class="gls-pill is-main">Turn on</button></div>', 'is-small'), go = w.box.querySelector('[type="submit"]');
+    const w = window.gfDialog.dialog('Turn on notifications?', '<p class="gls-p">None of your devices gets notifications yet. Turn them on here to hear from your alerts.</p><p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Not now</button><button type="submit" class="gls-pill is-main">Turn on</button></div>', 'is-ask'), go = w.box.querySelector('[type="submit"]');
     w.box.querySelector('[data-no]').onclick = w.close; w.box.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; const r = await on(); if (r.ok) return w.close(); go.disabled = false; w.err(r.note || 'That did not work. Try again.'); }; go.focus();
   }
   window.gfSched = { offer, esc, hm, svg, two, zone, mid, plus, weekOf, text, dated, daysOf, howClass, cut, copied, up, join, range, sw, press, choice, pickOne, pickMany, grow, notify, notifyHTML, notifyWords, tooLong, asked, shell, wait, errHTML, arrows, weekHTML, daysHTML, round, fades, tall, ICONS: { LEFT, RIGHT, DOWN, GLOBE, TICK } };
@@ -291,9 +291,9 @@
       function opened(x, a) {
         if (!x) return;
         const who = g(x), box = (l, v) => '<h3 class="mts-l">' + l + '</h3><p class="mts-v" dir="auto">' + esc(v) + '</p>', name = nameAt(x);
-        const w = dialog(name, tall('<div class="mts-who"><span class="mts-f">' + fig(38, faceOf(who)) + '</span><div><h2 dir="auto">' + esc(name) + '</h2><small dir="auto">' + esc(nameOf(who)) + '</small></div>' + (x.gone ? '' : '<span class="mts-sws"></span>') + '</div><p class="gls-err" role="alert" hidden></p><p class="mts-bad mts-note" hidden></p>' +
-          (a ? box('What to watch', what(x)) + (x.instructions ? box('What to do', x.instructions) : box('Alert me when', x.when || up(String(x.words || '').replace(/^When /, ''))) + (x.task ? box(x.when ? 'Also do' : 'What to do', x.task) : '')) + box('Notify me', notifyWords(x)) : (x.task ? box('What to do', x.task) : '') + box('When', when(x))) + (isLocal(who) && list().some((z) => !isLocal(z)) ? '<p class="gls-sub">' + HERE + '</p>' : '') + '<div class="mts-times"></div>'), 'mts-open');
-        const $ = (s) => w.box.querySelector(s), dh = $('.gls-dh'), close = $('.gls-x'); close.classList.add('mts-o'); dh.querySelector('b').remove(); if (!x.gone) close.insertAdjacentHTML('beforebegin', round('edit', 'Change', U.ic('pen', 17)) + round('del', 'Delete', U.ic('trash', 17)));
+        const w = dialog(name, tall('<div class="mts-who"><span class="mts-f">' + fig(38, faceOf(who)) + '</span><small dir="auto">' + esc(nameOf(who)) + '</small>' + (x.gone ? '' : '<span class="mts-sws"></span>') + '</div><p class="gls-err" role="alert" hidden></p><p class="mts-bad mts-note" hidden></p>' +
+          (a ? box('What to watch', what(x)) + (x.instructions ? box('What to do', x.instructions) : box('Alert me when', x.when || up(String(x.words || '').replace(/^When /, ''))) + (x.task ? box(x.when ? 'Also do' : 'What to do', x.task) : '')) + box('Notify me', notifyWords(x)) : (x.task ? box('What to do', x.task) : '') + box('When', when(x))) + (isLocal(who) && list().some((z) => !isLocal(z)) ? '<p class="gls-sub">' + HERE + '</p>' : '') + '<div class="mts-times"></div>', x.gone ? '' : round('del', 'Delete', U.ic('trash', 17)) + '<span class="mks-gap"></span>' + round('edit', 'Change', U.ic('pen', 17))), 'mts-open');
+        const $ = (s) => w.box.querySelector(s), close = $('.gls-x');
         const state = () => { const y = find(x.id); if (!y) return; const s = $('.mts-sws'), off = isOff(y, a), f = D.activeElement && D.activeElement.closest('.mts-sws'), n = a ? W.status(y) : (off && y.failed) || ''; // (a task that paused by itself says why)
           if (s) { s.innerHTML = sw(a ? !off : !off, name, d && d.paused && !y.here ? ' disabled' : ''); s.firstChild.onclick = async () => { s.firstChild.setAttribute('aria-busy', 'true'); w.err(await flip(y, a, s.firstChild.getAttribute('aria-checked') !== 'true')); if (w.box.isConnected) state(); }; if (f) s.firstChild.focus(); } $('.mts-note').textContent = n; $('.mts-note').hidden = !n; };
         const times = () => { const y = find(x.id) || x, h = recents(y, a), e = $('.mts-times'); if (e.dataset.was === h) return; const at = e.querySelector('.mts-rec'), top = at ? at.scrollTop : 0, k = [...e.querySelectorAll('[data-chat]')].indexOf(D.activeElement); e.dataset.was = h; e.innerHTML = h; const b = [...e.querySelectorAll('[data-chat]')]; b.forEach((c) => { c.onclick = () => { w.close(); openOne(who.id); }; }); if (at && b.length) e.querySelector('.mts-rec').scrollTop = top; if (k >= 0 && b[k]) b[k].focus(); };
@@ -311,9 +311,9 @@
       // ── NEW, AND CHANGED ──
       const LONG = 2000, WORDS = 4000;
       const opt = (v, n, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(n) + '</option>', DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
-      const foot = (x) => '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (x ? 'Save' : 'Create') + '</button>';
+      const foot = (x) => '<button type="submit" class="mks-b is-k">' + (x ? 'Save' : 'Create') + '</button>';
       function form(title, x, inner, send) {
-        const w = dialog(title, tall('<div class="mts-whose"></div>' + hereNote(g(x || { chat: S.project ? S.project.id : MAIN })) + inner, foot(x)), 'mts-form is-kept'), $ = (s) => w.box.querySelector(s);
+        const w = dialog(title, tall('<div class="mts-whose"></div>' + hereNote(g(x || { chat: S.project ? S.project.id : MAIN })) + inner, foot(x), true), 'mts-form is-kept'), $ = (s) => w.box.querySelector(s);
         const who = whose($('.mts-whose'), x, (id) => { const y = list().find((z) => z.id === id); $('.mts-here').outerHTML = hereNote(y); }); let going = false;
         w.box.addEventListener('input', () => { w.err(''); asked(w.box, null, ''); }); // (What was wrong is being put right.)
         w.box.onsubmit = async (e) => {

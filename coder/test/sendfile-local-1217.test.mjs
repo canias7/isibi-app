@@ -245,7 +245,7 @@ async function site(browser, { sent = true, win = false, W = 1280, H = 900, even
 }
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 
-test("SF4+SF6 page: a reopened chat draws the picture inline under \"Sent 2 files\" with the caption above, the PDF as a file line with Open and Show in Finder; a file deleted since says \"File no longer there\"", skip, async () => {
+test("SF4+SF6 page: a reopened chat draws the picture inline under \"Sent 2 files\" with the caption above, the PDF as a file's gray card with Show in Finder and Open; a file deleted since says \"File no longer there\"", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -263,12 +263,11 @@ test("SF4+SF6 page: a reopened chat draws the picture inline under \"Sent 2 file
     // Floating: no white card around it.
     const bg = await block.evaluate((el) => getComputedStyle(el).backgroundColor);
     assert.ok(bg === "rgba(0, 0, 0, 0)" || bg === "transparent", bg);
-    // The PDF's line: its type, name, pages and size, Open and Show in Finder.
-    const row = block.locator(".cd-sentf-row");
-    assert.equal(await row.count(), 1);
-    assert.equal(await txt(row.locator(".cd-sentf-badge")), "PDF");
-    assert.equal(await txt(row.locator(".cd-sentf-t")), "report.pdf 12 pages · 344 KB");
-    assert.deepEqual(await row.locator(".cd-sentf-btn").allInnerTexts(), ["Open", "Show in Finder"]);
+    // The PDF's gray card: its name, pages and size, Show in Finder and Open. The file deleted since is one too, below.
+    const row = p.locator(".gf-askc.cd-sentf-row").first();
+    assert.equal(await p.locator(".cd-sentf-row").count(), 2);
+    assert.equal(await txt(row), "report.pdf 12 pages · 344 KB Show in Finder Open");
+    assert.deepEqual(await row.locator("button").allInnerTexts(), ["Show in Finder", "Open"]);
     // (The screenshots before any button is pressed.)
     if (SHOT) {
       await p.locator(".cd-thread").screenshot({ path: join(SHOT, "sendfile-1217-picture.png") });
@@ -281,12 +280,12 @@ test("SF4+SF6 page: a reopened chat draws the picture inline under \"Sent 2 file
     assert.deepEqual(calls.filter((c) => c[0] === "open" || c[0] === "show"), [["open", LOCALP_ID(), PDF], ["show", LOCALP_ID(), PDF]]);
     assert.ok(calls.some((c) => c[0] === "check" && c[1] === LOCALP_ID()));
     // The file deleted since: its name and "File no longer there", no picture, no buttons.
-    const gone = p.locator(".cd-sentf").nth(1);
+    const gone = p.locator(".cd-sentf-row").nth(1);
     assert.equal(await gone.locator("img").count(), 0);
     assert.equal(await gone.locator("button").count(), 0);
-    assert.equal(await txt(gone), "PNG old.png File no longer there");
+    assert.equal(await txt(gone), "old.png File no longer there");
     // (No "Open it on your computer" here: this is the computer.)
-    assert.equal(await p.locator(".cd-sentf-away").count(), 0);
+    assert.equal(await p.locator(".cd-thread", { hasText: "Open it on your computer" }).count(), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -296,8 +295,8 @@ test("SF4 page on Windows: the button says Show in Explorer", skip, async () => 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { win: true });
-    await p.waitForSelector(".cd-sentf-row .cd-sentf-btn");
-    assert.deepEqual(await p.locator(".cd-sentf-row").first().locator(".cd-sentf-btn").allInnerTexts(), ["Open", "Show in Explorer"]);
+    await p.waitForSelector(".cd-sentf-row button");
+    assert.deepEqual(await p.locator(".cd-sentf-row").first().locator("button").allInnerTexts(), ["Show in Explorer", "Open"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -308,23 +307,23 @@ test("SF5 page: a tap opens the picture full size over the page; Escape closes i
     const { p, errors } = await site(browser);
     await p.waitForSelector(".cd-sentf-img img");
     await p.click(".cd-sentf-img");
-    await p.waitForSelector("#cdSentLb img");
-    const img = await p.locator("#cdSentLb img").boundingBox();
+    await p.waitForSelector("#phPhoto img"); await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || !a.effect.target || !a.effect.target.closest("#phPhoto")));
+    const img = await p.locator("#phPhoto img").boundingBox();
     assert.ok(img.width > 400, "full size: " + img.width);
-    assert.equal(await p.locator("#cdSentLb").getAttribute("aria-label"), "chart.png");
+    assert.match(await p.textContent("#phPhoto .phv-n"), /^chart\.png/); assert.equal(await p.locator('#phPhoto [aria-label="Download"]').count(), 1);
     if (SHOT) await p.screenshot({ path: join(SHOT, "sendfile-1217-lightbox.png") });
     await p.keyboard.press("Escape");
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     await p.click(".cd-sentf-img");
-    await p.waitForSelector("#cdSentLb img");
+    await p.waitForSelector("#phPhoto img"); await p.waitForTimeout(500);
     // (A click on the picture itself keeps it open; outside it, closes.)
-    await p.click("#cdSentLb img");
-    assert.equal(await p.locator("#cdSentLb").count(), 1);
+    await p.click("#phPhoto img");
+    assert.equal(await p.locator("#phPhoto").count(), 1);
     await p.mouse.click(20, 450);
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     await p.click(".cd-sentf-img");
-    await p.click("#cdSentLbX");
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.click('#phPhoto [aria-label="Close"]');
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -333,11 +332,9 @@ test("SF7 page with no desktop bridge for files (the phone, a browser): the name
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { sent: false });
-    const block = p.locator(".cd-sentf").first();
-    assert.equal(await block.locator("img").count(), 0);
-    assert.equal(await block.locator("button").count(), 0);
-    assert.deepEqual((await block.locator(".cd-sentf-t").allInnerTexts()).map((x) => x.trim()), ["chart.png", "report.pdf"]);
-    assert.equal(await txt(block.locator(".cd-sentf-away")), "Open it on your computer");
+    const rows = p.locator(".cd-sentf-row");
+    assert.equal(await p.locator(".cd-sentf img, .cd-sentf-row img, .cd-sentf-row button").count(), 0);
+    assert.deepEqual((await rows.allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["chart.png", "report.pdf", "old.png"].map((x) => x + " Open it on your computer"));
     if (SHOT) await p.locator(".cd-sentf").first().screenshot({ path: join(SHOT, "sendfile-1217-phone.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -381,7 +378,7 @@ test("without a plan what a chat shows still opens: a picture that was sent, a p
     const { p, errors } = await site(browser, { events: [{ ...RECORD[0], text: RECORD[0].text + "\n\n" + long, pastes: [long.length], images: 1, thumbs: [dot], files: [{ name: "list.zip", size: 900 }] }, ...RECORD.slice(1)] });
     await p.waitForSelector(".cd-sentf-img img"); await p.evaluate(() => { window.gfPlan.locked = () => true; });
     assert.equal(await p.evaluate(() => window.gfPlanLock.on()), true);
-    for (const [press, shown] of [[".cd-sentf-img", "#cdSentLb img"], ["[data-upeek-pic]", "#cdPeek .cd-peek-img"], ["[data-upeek-file]", "#cdPeek .cd-peek-none"], ["[data-upeek-paste]", "#cdPeek .cd-peek-text"]]) {
+    for (const [press, shown] of [[".cd-sentf-img", "#phPhoto img"], ["[data-upeek-pic]", "#phPhoto img"], ["[data-upeek-file]", "#cdPeek .cd-peek-none"], ["[data-upeek-paste]", "#cdPeek .cd-peek-text"]]) {
       await p.locator(press).first().click(); await p.waitForTimeout(250); assert.equal(await p.locator(".gf-lock").count(), 0, press + ": the card about plans came instead");
       await p.waitForSelector(shown); await p.keyboard.press("Escape"); await p.waitForSelector(shown, { state: "detached" });
     }
