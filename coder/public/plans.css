@@ -48,7 +48,6 @@ html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; 
 .pl-btn:hover:not(:disabled, [aria-disabled="true"]) { background: var(--pl-hv); }
 .pl-btn.is-main { background: var(--pl-dk); color: var(--pl-dkt); border-color: var(--pl-dk); }
 .pl-btn.is-main:hover:not(:disabled, [aria-disabled="true"]) { background: var(--pl-dk); opacity: .88; }
-.pl-btn.is-bad { color: var(--pl-bad); }
 .pl-btn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: default; }
 .pl-page [tabindex="-1"]:focus { outline: none; }
 .pl-btn:focus-visible, .pl-link:focus-visible, .pl-pickone:focus-visible, .pl-x:focus-visible, .pl-in:focus-visible, .pl-pick:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
@@ -60,7 +59,7 @@ html[data-theme="dark"] { --pl-bg: #262626; --pl-ln: #3a3a3a; --pl-tx: #efefef; 
 .pl-box { margin: 0 0 14px; display: grid; gap: 8px; }
 .pl-page .pl-box { border: 0; border-radius: 20px; padding: 18px 20px; margin-bottom: 12px; background: var(--ac-box); }
 .pl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; } .pl-page .pl-box.pl-head { display: flex; } .pl-head > div:first-child { flex: 1; min-width: 0; } .pl-head h2 { font-size: 18px; font-weight: 650; } .pl-head p { color: var(--pl-dm); } .pl-page .pl-head p.pl-warn { color: var(--pl-tx); font-weight: 500; }
-.pl-hr { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; } .pl-hr span { color: var(--pl-dm); } .pl-hr b { font-size: 16px; font-weight: 650; color: var(--pl-tx); } .pl-hr .pl-btn { border-radius: 20px; padding: 8px 18px; font-weight: 600; }
+.pl-hr { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; } .pl-hr span { color: var(--pl-dm); } .pl-hr b { font-size: 16px; font-weight: 650; color: var(--pl-tx); } .pl-hr .pl-btn { padding: 8px 18px; font-weight: 600; }
 .pl-uset { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .pl-uset span { color: var(--pl-dm); font-size: 13.5px; }
 @media (max-width: 760px) { .pl-page .pl-box { border-radius: 24px; padding: 17px 18px; font-size: 16px; } .pl-head { flex-direction: column; gap: 4px; } .pl-head h2 { font-size: 19px; } .pl-hr { align-items: stretch; align-self: stretch; gap: 14px; } .pl-hr .pl-btn { min-height: 44px; font-size: 16px; } }
 .pl-use { display: grid; gap: 6px; padding: 8px 0; }

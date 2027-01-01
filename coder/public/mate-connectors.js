@@ -198,7 +198,7 @@
     /** Off here, and maybe not at the service itself: another connector here may be on the same sign-in, so it isn't ended there by itself. */
     const stays = (r, name) => { const s = r.data && r.data.stays; if (!s) return ''; const own = s.other && s.other !== name; return ' ' + name + ' may still list Go Farther as signed in: ' + (own ? s.other : 'another ' + name + ' connection') + ' here may use the same sign-in. To end it there too, remove Go Farther in your ' + name + ' account’s settings, then sign in to ' + (own ? s.other : 'the other one') + ' again.'; };
     async function disconnect(c) {
-      const name = nameOf(c); if (V.gone || !(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      const name = nameOf(c); if (V.gone || !(await ui.ask('Disconnect ' + name + '?', S.who + ' won’t be able to use it anymore. Nothing in your ' + name + ' is deleted. You can connect it again later.', 'Disconnect')) || !alive()) return;
       V.gone = c.id; draw(); await line; V.saves++; const r = await (c.via ? c.via.drop() : call('/' + encodeURIComponent(c.id), undefined, 'DELETE')); V.saves++; V.gone = ''; if (!alive()) return;
       if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, name + ' could not be disconnected. Try again.'); return draw(); }
       V.list = V.list.filter((y) => y.id !== c.id); V.note = name + ' is disconnected.' + stays(r, name); if (V.id === c.id) leave(); draw();
@@ -206,7 +206,7 @@
     const use = (c, a, on) => { const undo = () => { const x = one(c.id), y = x && (x.accounts || []).find((z) => z.id === a.id); if (y) y.on = !on; }; a.on = on; c.noneOn = !c.accounts.some((y) => y.on); V.note = ''; draw(); save('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id) + '/use', { on }, c.id, '', undo).then(() => { if (alive() && !waiting) draw(); }); };
     /** One of its accounts disconnected; the others stay. */
     async function dropAccount(c, a) {
-      if (V.gone || !(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect', 'Cancel', true)) || !alive()) return;
+      if (V.gone || !(await ui.ask('Disconnect ' + a.name + '?', S.who + ' won’t be able to use this ' + nameOf(c) + ' account anymore. Nothing in it is deleted. You can add it again later.', 'Disconnect')) || !alive()) return;
       V.gone = a.id; draw(); await line; V.saves++; const r = await call('/' + encodeURIComponent(c.id) + '/accounts/' + encodeURIComponent(a.id), undefined, 'DELETE'); V.saves++; V.gone = ''; if (!alive()) return;
       if (!r || (r.status !== 200 && r.status !== 404)) { V.note = why(r, a.name + ' could not be disconnected. Try again.'); return draw(); }
       V.note = a.name + ' is disconnected.' + stays(r, nameOf(c)); await read();

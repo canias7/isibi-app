@@ -1886,7 +1886,7 @@
         });
         body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
           const id = V.id, n = Number(b.dataset.pgRestore);
-          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
+          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore', true))) return;
           const r = await post({ restore: id, version: n });
           if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
           // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
@@ -2294,7 +2294,7 @@
       choose: async () => {
         try {
           const f = await DESKTOP_LOCAL.choose(); if (!f) return null;
-          if (!f.trusted) { if (!(await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'))) return null; if (!(await DESKTOP_LOCAL.trust(f.path))) return { error: 'That folder can’t be trusted. Choose a folder inside your home folder instead.' }; }
+          if (!f.trusted) { if (!(await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder', true))) return null; if (!(await DESKTOP_LOCAL.trust(f.path))) return { error: 'That folder can’t be trusted. Choose a folder inside your home folder instead.' }; }
           return { path: f.path };
         } catch (er) { return { error: 'The folder could not be opened.' }; }
       },
@@ -2606,7 +2606,7 @@
       on('[data-sc-all]', () => loadRuns(false)); on('[data-sc-more-runs]', () => loadRuns(true));
       on('[data-sc-del]', async (e) => {
         const c = chatItems[Number(e.currentTarget.dataset.scDel)], wake = c.kind === 'wake';
-        if (!(await askSure(wake ? 'Stop the loop wake-up?' : 'Delete this scheduled prompt?', (wake ? 'The loop in “' : 'It will not run again in “') + (c.chatTitle || 'its chat') + (wake ? '” will not wake up again.' : '”.'), wake ? 'Stop' : 'Delete'))) return;
+        if (!(await askSure(wake ? 'Stop the loop wake-up?' : 'Delete this scheduled prompt?', (wake ? 'The loop in “' : 'It will not run again in “') + (c.chatTitle || 'its chat') + (wake ? '” will not wake up again.' : '”.'), wake ? 'Stop' : 'Delete', wake))) return;
         const r = await call('/schedules?chat=' + encodeURIComponent(c.chat || ''), { method: 'POST', body: JSON.stringify(wake ? { stopWake: true } : { cancel: c.id }) });
         if (r.status !== 200) { err = (r.data && r.data.error) || 'That could not be changed.'; return paint(); }
         load();
@@ -2880,7 +2880,8 @@
   // answers the first with no, and moving to another page or chat answers any open one with no (sureCloseAll).
   const SURE_OPEN = new Set();
   function sureCloseAll() { for (const end of [...SURE_OPEN]) end(false); }
-  function askSure(title, text, yes) {
+  // (`safe`: nothing is deleted or gone for good by a yes, so it is black. Red is for what can't be got back. 2026-12-31.)
+  function askSure(title, text, yes, safe) {
     sureCloseAll();
     return new Promise((done) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
@@ -2889,7 +2890,7 @@
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
       const row = document.createElement('div'); row.className = 'cd-sure-row';
       const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
-      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = yes;
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes' + (safe ? ' is-main' : ''); ok.textContent = yes;
       row.append(no, ok); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
       const end = (v) => { if (!SURE_OPEN.has(end)) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); done(v); };
       SURE_OPEN.add(end);
@@ -15601,7 +15602,7 @@
     const now = localDirs(p.id);
     if (now.includes(dir) || dir === p.folder) return note(dir + ' is already a working directory of this chat.');
     if (!trusted && !(await trustedDirs()).includes(dir)) {
-      const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder');
+      const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder', true);
       if (!ok) return note('Not added: ' + dir + ' was not trusted.');
     }
     if (!S.project || S.project.id !== p.id) return;
@@ -15621,7 +15622,7 @@
     try { f = await DESKTOP_LOCAL.choose(); } catch (er) { return note('The folder could not be opened.'); }
     if (!f || !f.path) return;
     if (!f.trusted) {
-      const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder');
+      const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder', true);
       if (!ok) return note('Not added: ' + f.path + ' was not trusted.');
       let t = false; try { t = await DESKTOP_LOCAL.trust(f.path); } catch (er) { t = false; }
       if (!t) return note('That folder can\u2019t be trusted. Choose a folder inside your home folder instead.');
@@ -17425,7 +17426,7 @@
     }
     if (RC.settings && RC.settings.never) { note('Remote Control is turned off on this computer. Settings > Remote Control > Never allow Remote Control on this computer.'); return false; }
     if (!(RC.settings && RC.settings.explained)) {
-      const ok = await askSure('Turn on Remote Control?', 'Your chat keeps running on this computer. Your phone is only a window into it.', 'Turn on');
+      const ok = await askSure('Turn on Remote Control?', 'Your chat keeps running on this computer. Your phone is only a window into it.', 'Turn on', true);
       if (!ok) return false;
       RC.settings = { ...(RC.settings || {}), ...(await DESKTOP_REMOTE.save({ explained: true }).catch(() => ({}))), explained: true };
     }
@@ -17475,7 +17476,7 @@
       '<div class="cd-sure-text">Your chat keeps running on this computer. Your phone is only a window into it. Scan this with your phone, signed in to the same account, to open the chat in the Go Farther app.</div>' +
       (st.state === 'failed' ? '<p class="cd-rc-err">' + esc(st.reason || 'Remote Control failed') + '</p>' : '') +
       '<div class="cd-rc-qr">' + qr + '</div>' +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdRcClose">Close</button><button type="button" class="cd-sure-yes cd-rc-off" id="cdRcOff">Disconnect</button></div>';
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdRcClose">Close</button><button type="button" class="cd-sure-yes is-main" id="cdRcOff">Disconnect</button></div>';
     wrap.append(box); document.body.append(wrap);
     const end = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') end(); };

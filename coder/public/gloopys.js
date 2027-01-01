@@ -55,8 +55,9 @@
   }
   /** A yes or no first: true, or false. */
   // (The same window as Coder's own, askSure: mate-skills.css, "ARE YOU SURE". No X, as there: Cancel, Escape and a press outside close it. 2026-12-31.)
-  const ask = (title, text, yes) => new Promise((done) => {
-    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-bad">' + esc(yes) + '</button></div>', 'is-small is-ask'); d.box.querySelector('.gls-x').remove();
+  // (`safe`: a yes deletes nothing for good, so it is black.)
+  const ask = (title, text, yes, safe) => new Promise((done) => {
+    const d = dialog(title, '<p class="gls-p">' + esc(text) + '</p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill ' + (safe ? 'is-main' : 'is-bad') + '">' + esc(yes) + '</button></div>', 'is-ask');
     const veil = d.box.parentNode, o = new MutationObserver(() => { if (!veil.isConnected) { o.disconnect(); done(said); } }); let said = false;
     o.observe(document.body, { childList: true });
     d.box.querySelector('[data-no]').onclick = d.close; d.box.onsubmit = (e) => { e.preventDefault(); said = true; d.close(); };
@@ -645,7 +646,7 @@
         el.innerHTML = '<section><h3 class="cd-gset-sl">Its computer</h3><div class="cd-gset-card">' + row('State', pc ? PCIS[pc.state] || 'On' : pcSaid ? '' : 'Loading…', '') +
           (can ? Object.keys(PC).map((k) => row(PC[k][0], k === 'update' && pc.update ? 'A newer system is ready. Everything on it is kept.' : PC[k][1], '<button type="button" class="cd-gset-pill" data-pc="' + k + '"' + (pcBusy ? ' disabled' : '') + '>' + PC[k][0] + '</button>')).join('') : '') + '</div>' + (pcSaid ? '<p class="gls-sub" role="status">' + esc(pcSaid) + '</p>' : '') + '</section>';
         el.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => {
-          const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0]))) return;
+          const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0], k !== 'reset'))) return;
           pcBusy = true; pcSaid = 'Working on it. This can take a minute.'; paint();
           const r = await call(at, { method: 'POST', body: JSON.stringify({ do: k }) });
           pcBusy = false; pcSaid = r.status === 200 ? 'Done.' : say(r, 'That did not work. Try again in a minute.'); pcAt = Date.now(); computer(here(), true);

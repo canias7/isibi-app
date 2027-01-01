@@ -22,7 +22,7 @@ html[data-theme="dark"] .mcx-st.is-ok { color: #6fcf97; } html[data-theme="dark"
 .mcx-hd { display: flex; align-items: center; gap: 8px; } .mcx-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .mcx-hd h1 { min-width: 0; margin: 0; font: inherit; font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; } .mcx-hd h1:focus { outline: 0; }
 .mcx .mks-sw { font: 600 12.5px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: right; color: var(--mks-t); cursor: pointer; } .mcx .mks-sw[aria-checked="true"] { background: var(--mks-k); color: var(--mks-kt); text-align: left; } .mcx .mks-sw:disabled { cursor: default; opacity: .55; }
-.mcx .mcx-dis { height: 36px; padding: 0 14px; font-size: 14px; color: var(--mks-red); }
+.mcx .mcx-dis { height: 36px; padding: 0 14px; font-size: 14px; }
 .mcx-hd + .cx-note { margin: 14px 0 0; } .mcx-p { margin: 10px 0 0; color: var(--mks-d); overflow-wrap: anywhere; } .mcx-bad { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .mcx-bad .mcx-st { overflow-wrap: anywhere; white-space: normal; }
 .mcx-m .cx-warnbox { margin: 14px 0 0; overflow-wrap: anywhere; } .mcx-m .cx-warnbox code { white-space: normal; } .mcx-as1 b { font-weight: 600; color: var(--mks-t); } .mcx-m h2 { margin: 26px 0 0; font: inherit; font-size: 15px; font-weight: 600; } .mcx-m .cx-plist { margin-top: 8px; }
 .mcx-m.is-off :is(.mcx-who, .mcx-dim) { opacity: .45; } .mcx-m.is-off .mcx-who { user-select: none; }

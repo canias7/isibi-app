@@ -94,7 +94,7 @@
 
   // ── WHAT IS DRAWN ──
   // (The one that was pressed keeps the keyboard while it waits, so it is only said to be out of use; `act` takes no second press.)
-  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + (o && o.bad ? ' is-bad' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
+  const btn = (a, words, o) => '<button type="button" class="pl-btn' + (o && o.main ? ' is-main' : '') + '" data-pl="' + a + '"' + (o && o.say ? ' aria-label="' + esc(o.say) + '"' : '') + (st.busy && st.busy === a ? ' aria-disabled="true"' : st.busy || (o && o.off) ? ' disabled' : '') + '>' + (st.busy && st.busy === a ? 'One moment…' : esc(words)) + '</button>';
   const err = () => (st.err ? '<p class="pl-err" role="alert">' + esc(st.err) + '</p>' : '');
   const way = () => (v.other ? 'payment method' : 'card'); // (Cash App, Klarna and the like)
   const name = () => (v.plan ? v.plan.name : 'plan'), per = (e) => (e === 'year' ? 'a year' : 'a month');
@@ -203,7 +203,7 @@
   const stops = () => (v.state === 'free' ? !!(v.pays && v.plan) : ['active', 'past_due', 'unpaid'].includes(v.state) || (v.state === 'disputed' && !v.stops)), packable = () => !!(!inApp() && v.more && v.pack && v.state !== 'free' && (running() || packs()));
   const mainBtn = () => { const S = v.state; return S === 'active' ? btn('plans', 'Manage plan', { main: 1 }) : S === 'free' || running() || S === 'unpaid' || S === 'disputed' ? '' : btn('plans', 'See plans', { main: 1 }); };
   /** What cancelling does, and the button that does it. */
-  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your ' + way() + ' isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { bad: 1 }) + '</div></div>'; };
+  const sureHTML = () => { const S = v.state, free_ = S === 'free'; return '<div class="pl-sure"><p>' + (free_ ? 'It won’t renew, and you won’t be charged for it again.' : S === 'past_due' || S === 'unpaid' ? 'Your plan ends now and your ' + way() + ' isn’t tried again.' : S === 'disputed' ? 'Your plan won’t renew, and you won’t be charged for it again.' : 'Your plan runs until ' + esc(day(v.end)) + ', then stops. You won’t be charged again.') + (free_ ? '' : ' Your chats, files and settings stay.') + '</p><div class="pl-row">' + btn('keep', free_ ? 'Keep paying' : 'Keep plan') + btn('cancel', 'Cancel plan', { main: 1 }) + '</div></div>'; };
   /** (What went wrong is said in the row it was pressed in.) */
   const KIT = { v: () => v, st, esc, btn, day, usd, call, draw: () => draw(), words: planWords, main: mainBtn, sure: sureHTML, stops, packable, err: (row) => (st.err && st.at === row ? err() : '') };
   function billingHTML() {
