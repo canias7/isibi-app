@@ -2499,5 +2499,6 @@ test("CD-GH1 GitHub's first return without the cookie is finished by the signed-
   // SIGN-OUT KEEPS THE GITHUB LINK: the logout route never touches the saved connection.
   const signin = readFileSync(new URL("../src/coder-signin.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(signin, /github|forgetConnection/i, "sign-out must not drop GitHub");
-  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /g === 'finish'[^\n]*\/github\/finish/, "the page finishes it");
+  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /g === 'finish'[^\n]*SigninAgain\.finish\(call, \{[^}]*\}, true\)/, "the page finishes it");
+  assert.match(readFileSync(new URL("../public/signin-again.js", import.meta.url), "utf8"), /github \? '\/github\/finish'/, "with GitHub's own call");
 });
