@@ -23,7 +23,7 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.match(PAGE, /What do you want to work on\?/);
   assert.match(PAGE, /placeholder="Search environments"/);
   assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
-  assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
+  assert.match(PAGE, /id="cdNlNewEnv">' \+ PLUS_IC \+ '<span>New environment<\/span>/);
   assert.doesNotMatch(PAGE, /id="cdNlNoFolder"/);
   assert.match(PAGE, /id="cdNlOpenFolder" data-tip="' \+ esc\(on \? L\.pick : 'Open a folder on this computer'\) \+ '"/); // (one button in the middle, 2026-12-24)
   assert.equal(/cd-nl[^\n]*SSH/.test(PAGE), false, "no SSH entry");

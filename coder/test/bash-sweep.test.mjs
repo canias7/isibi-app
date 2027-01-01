@@ -118,7 +118,7 @@ test("CD292 (docs check: Claude Code's tasks list shows a background task's outp
   assert.match(ui, /if \(bgList\(\)\.some\(\(b\) => b\.id === o\.id\)\) S\.bgOutTimer = setTimeout\(bgOutTick, BG_OUT_POLL_MS\);/);
   assert.match(ui, /stopBgWatch\(\); stopBgOut\(\); S\.bgOut = null;/, "closed when another chat opens");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-bg-outlines \{ margin: 0; max-height: 260px; overflow: auto;[^}]*background: none; color: #181818; border: 1px solid/, "see-through with a thin line, as the tool line's box");
+  assert.match(css, /\.cd-bg-outlines \{ margin: 0; max-height: 260px; overflow: auto;[^}]*background: var\(--ga-in\); color: var\(--ga-tx\); border: 0/, "gray without a line, as the tool line's box");
 });
 
 test("CD293 (docs check: Claude Code's CLAUDECODE=1 and, in its cloud sessions, CLAUDE_CODE_REMOTE_SESSION_ID, \"Read this to construct a link back to the session transcript\") every command of Coder's has GOFARTHER_CODER=1 and the chat's id and link, set after the owner's variables so none of theirs hides them; the setup script gets GOFARTHER_CODER=1", async () => {
