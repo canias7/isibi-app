@@ -460,6 +460,8 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   const cands = [...d.items.filter((c) => (c.fire ?? c.next) <= now).map((c) => ({ kind: "cron", it: c, at: c.fire ?? c.next })), ...(d.wake && d.wake.at <= now ? [{ kind: "wake", it: d.wake, at: d.wake.at }] : [])].sort((a, b) => a.at - b.at);
   const due = cands[0];
   if (!due) { await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "none"; }
+  // (`held`: since when one of them waits for the plan's limit. What waited was stopped meanwhile: this one is a new wait, said again. 2027-01-01.)
+  if (due.at > d.held) delete d.held;
   // Its next time, or gone: a one-shot cron and a wake-up after one run; a recurring cron after its final run past its 30 days.
   const onward = () => {
     if (due.kind === "wake") { d.wake = null; return; }
