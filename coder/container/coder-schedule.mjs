@@ -38,7 +38,7 @@ export const HOOK_RX = /^hook_[0-9a-z]{16}$/;
 export const HOOKS_PER_TRIGGER = 3;
 /** Page sizes for list_runs and get_run_log (cursor pages through them). */
 export const RUNS_PAGE = 10, LOG_PAGE = 40;
-export const EFFORTS = Object.freeze(["low", "medium", "high"]);
+export const EFFORTS = Object.freeze(["low", "medium", "high", "xhigh"]); // (those a chat has: the form offers them all. 2027-01-01.)
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 const posInt = (v, d, lo, hi) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };

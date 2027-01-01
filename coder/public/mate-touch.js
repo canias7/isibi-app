@@ -103,8 +103,8 @@
     /** The turn step `i` is in, as [from, last answer in it, or -1]: a suggested routine shows under that answer. */
     const turnOf = (i) => { let a = i, last = -1; while (a > 0 && S.events[a].type !== 'user') a--; for (let j = a + 1; j < S.events.length && S.events[j].type !== 'user'; j++) if (['text', 'done'].includes(S.events[j].type)) last = j; return [a, last]; };
     const under = (e) => { const i = S.events.indexOf(e), [a, last] = i < 0 ? [0, -1] : turnOf(i); return emo(esc, e.react, false, 'You') + (i >= 0 && last === i ? S.events.slice(a, i).filter((x) => x.type === 'routine').map(offer).join('') : ''); };
-    /** "every Monday at 09:00 (Europe/Madrid)", as said to a person who is there: "every Monday at 9 AM". */
-    const said = (w) => { let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (er) { /* none */ } return String(w || 'again').replace(' (' + z + ')', '').replace(/\b(\d\d):(\d\d)\b/, (t, h, m) => new Date(2000, 0, 1, +h, +m).toLocaleTimeString([], { hour: 'numeric', ...(+m ? { minute: '2-digit' } : {}) })); };
+    /** "every Monday at 09:00 (Europe/Madrid)", as said to a person who is there: "every Monday at 9 AM", or "at 9:00" where the clock has 24 hours (it read "at 09"). */
+    const said = (w) => { let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (er) { /* none */ } return String(w || 'again').replace(' (' + z + ')', '').replace(/\b(\d\d):(\d\d)\b/, (t, h, m) => new Date(2000, 0, 1, +h, +m).toLocaleTimeString([], { hour: 'numeric', ...(+m || !Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12 ? { minute: '2-digit' } : {}) })); };
     /** The events of its own it may leave: → html, or null when it is not one of these. */
     function line(e, i) {
       if (e.type === 'react') return '';

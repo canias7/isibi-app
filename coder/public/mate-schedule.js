@@ -191,7 +191,9 @@
 
   window.makeMateSchedule = function (U) {
     const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, ask, dialog, openOne, refresh, shutSide, PHU } = U;
-    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : U.say(r, t));
+    // (No connection is said of no one Mate: the page is for all of them, and the one whose chat was open last has no part in it.)
+    const said = (r, t) => (r && r.status === 0 ? 'Mate could not be reached. Check your connection.' : U.say(r, t));
+    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : String(said(r, t)).replace(/^(?:at|days|hours|until): (.)/, (_, c) => c.toUpperCase())); // (the server's checks are the Mate's own tool's too, and name its fields)
     const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : '');
     const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: x.chat || MAIN, name: 'Mate' };
     const hoursWords = (x) => (Number(x.hours) > 1 ? 'Every ' + x.hours + ' hours' : 'Every hour');
@@ -220,16 +222,17 @@
       let d = null, ws = null, cs = [], apps = {}, devs = null, bad = '', wBad = '', tab = 'tasks', week = weekOf(Date.now()), day = mid(Date.now()), today = +mid(Date.now()), wide = true, busy = new Set(), clock = 0, look = 0, live = null, ro = null, tops = {}, H = null;
       H = shell({ paint: () => { tab = H.tab(); paint(); }, closed: () => { clearInterval(clock); clearInterval(look); if (ro) ro.disconnect(); } }); const { wrap, body, tell } = H; tab = H.tab();
 
-      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = U.say(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
+      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = said(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
       const post = async (b) => { const r = await call(base(), { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) set(r); return r; };
-      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = U.say(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
+      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = said(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
       const wpost = async (b) => { const r = await call(AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) { wset(await call(AT)); call(base()).then((s) => { if (s.status === 200 && s.data) { d = s.data; } }); } return r; };
       const tasks = () => (d && d.schedules) || [], log = () => (d && d.log) || [], isOff = (x, a) => (a ? !!(x.paused || x.ended) : !!x.paused) || (!!(d && d.paused) && !x.here);
-      /** On or off, from a row or the opened window: one press at a time. */
+      const oops = (a, t) => { if (a) wBad = t; else bad = t; paint(); };
+      /** On or off, from a row or the opened window: one press at a time. '' or why not. */
       async function flip(x, a, to) {
         const k = x.id; if (busy.has(k)) return; busy.add(k);
         const r = a ? await wpost({ action: to ? 'resume' : 'pause', id: x.id }) : await post(to ? { resume: x.id } : { pause: x.id }); busy.delete(k);
-        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (r.status === 404) { if (a) wset(await call(AT)); else set(await call(base())); } if (a) wBad = t; else bad = t; paint(); return t; }
+        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (r.status === 404) { if (a) wset(await call(AT)); else set(await call(base())); oops(a, t); } return t; } // (said where it was pressed: in the opened window, or on the page; on the page too when what is gone closes the window)
         tell.textContent = nameAt(x) + (to ? ' is on' : ' is off'); return '';
       }
       const nameAt = (x) => x.title || x.name || 'Mate';
@@ -252,12 +255,12 @@
       const allOff = () => (d && d.paused ? '<p class="gls-sub mts-all">All of them are off. <button type="button" class="gls-link" id="glsAllOn">Turn them on</button></p>' : '');
       const listHTML = (l) => '<ul class="mts-list">' + l.join('') + '</ul>';
       function row(x, sub, note, off, a) {
-        return '<li data-id="' + esc(x.id) + '"' + (off ? ' class="is-off"' : '') + '><button type="button" class="mts-row" id="mts-' + esc(x.id) + '" data-open><span class="mts-f">' + fig(38, faceOf(g(x))) + '</span><span class="mts-t"><b dir="auto">' + esc(nameAt(x)) + '</b><small dir="auto">' + esc(sub) + '</small>' + (note ? '<small class="mts-bad" dir="auto">' + esc(note) + '</small>' : '') + '<span class="gls-sr-only">, ' + esc(nameOf(g(x))) + (off ? ', off' : '') + '</span></span></button>' + (x.gone ? '' : sw(a ? !off : !x.paused && !off, nameAt(x), ' id="mtsw-' + esc(x.id) + '"' + (d && d.paused && !x.here ? ' disabled' : ''))) + '</li>';
+        return '<li data-id="' + esc(x.id) + '"' + (off ? ' class="is-off"' : '') + '><button type="button" class="mts-row" id="mts-' + esc(x.id) + '" data-open><span class="mts-f">' + fig(38, faceOf(g(x))) + '</span><span class="mts-t"><b dir="auto">' + esc(nameAt(x)) + '</b><small dir="auto">' + esc(sub) + '</small>' + (note ? '<small class="mts-bad' + (a ? '' : ' mts-fail') + '" dir="auto">' + esc(note) + '</small>' : '') + '<span class="gls-sr-only">, ' + esc(nameOf(g(x))) + (off ? ', off' : '') + '</span></span></button>' + (x.gone ? '' : sw(a ? !off : !x.paused && !off, nameAt(x), ' id="mtsw-' + esc(x.id) + '"' + (d && d.paused && !x.here ? ' disabled' : ''))) + '</li>';
       }
       function tasksHTML() {
         const head = '<div class="mts-h"><h2 aria-live="polite">' + esc(range(week, PHU() ? 'short' : 'long')) + '</h2>' + arrows + NEW + '</div>' + err(bad) + allOff();
         const empty = d && !tasks().length && !log().some((e) => e.once), say0 = none('owl black', 'No tasks yet', 'Your Mates can do things for you at the time you choose.'), waits = !d && !bad ? wait : '';
-        if (wide) return head + weekHTML(week, today, (i, k) => (d ? on1(week, i) : []).map((o) => '<button type="button" class="mts-it' + (o.off ? ' is-off' : '') + (o.off && o.x.failed ? ' is-failed' : '') + '" id="mts-' + k + '-' + esc(o.x.id) + '" data-id="' + esc(o.x.id) + '"' + (o.x.gone ? ' data-gone="' + k + '"' : '') + ' aria-label="' + esc(nameAt(o.x) + ', ' + nameOf(g(o.x)) + ', ' + time(o) + (o.off ? ', off' : '') + (o.off && o.x.failed ? ', failed' : '')) + '"><span class="mts-f">' + fig(24, faceOf(g(o.x))) + '</span><b dir="auto">' + esc(nameAt(o.x)) + '</b><span>' + (o.off ? 'Off' : esc(time(o))) + '</span>' + (o.off && o.x.failed ? '<em class="mts-bad">Failed</em>' : '') + '</button>'), empty ? say0 : waits, empty || !d);
+        if (wide) return head + weekHTML(week, today, (i, k) => (d ? on1(week, i) : []).map((o) => '<button type="button" class="mts-it' + (o.off ? ' is-off' : '') + (o.off && o.x.failed ? ' is-failed' : '') + '" id="mts-' + k + '-' + esc(o.x.id) + '" data-id="' + esc(o.x.id) + '"' + (o.x.gone ? ' data-gone="' + k + '"' : '') + ' aria-label="' + esc(nameAt(o.x) + ', ' + nameOf(g(o.x)) + ', ' + time(o) + (o.off ? ', off' : '') + (o.off && o.x.failed ? ', failed' : '')) + '"><span class="mts-f">' + fig(24, faceOf(g(o.x))) + '</span><b dir="auto">' + esc(nameAt(o.x)) + '</b><span>' + (o.off ? 'Off' : esc(time(o))) + '</span>' + (o.off && o.x.failed ? '<em class="mts-bad mts-fail">Failed</em>' : '') + '</button>'), empty ? say0 : waits, empty || !d);
         const i = Math.round((day - week) / DAY), l = d ? on1(week, i) : [];
         return head + daysHTML(week, today, i) +
           (empty ? '<div class="mts-line"></div>' + say0 : !d ? waits : l.length ? listHTML(l.map((o) => row(o.x, time(o), o.off && o.x.failed ? 'Failed' : '', o.off, false))) : '<div class="mts-line"></div><p class="gls-none">Nothing on this day.</p>');
@@ -274,18 +277,20 @@
         const move = (n) => { week = plus(week, n); day = plus(day, n); paint(); }; by('#mtsPrev', () => move(-7)); by('#mtsNext', () => move(7));
         body.querySelectorAll('.mts-days button').forEach((b) => { b.onclick = () => { day = plus(week, Number(b.dataset.n)); paint(); }; });
         body.querySelectorAll('.mts-it').forEach((b) => { b.onclick = () => opened(find(b.dataset.id), false); });
-        body.querySelectorAll('.mts-list li').forEach((li) => { const x = find(li.dataset.id), a = tab === 'alerts'; li.querySelector('[data-open]').onclick = () => opened(x, a); const s = li.querySelector('.mts-sw'); if (s) s.onclick = () => { if (busy.has(x.id)) return; s.setAttribute('aria-busy', 'true'); flip(x, a, s.getAttribute('aria-checked') !== 'true'); }; });
+        body.querySelectorAll('.mts-list li').forEach((li) => { const x = find(li.dataset.id), a = tab === 'alerts'; li.querySelector('[data-open]').onclick = () => opened(x, a); const s = li.querySelector('.mts-sw'); if (s) s.onclick = () => { if (busy.has(x.id)) return; s.setAttribute('aria-busy', 'true'); flip(x, a, s.getAttribute('aria-checked') !== 'true').then((t) => { if (t) oops(a, t); }); }; });
         fades(body, tops);
       }
       const find = (id) => (tab === 'alerts' ? (ws || []).find((x) => x.id === id) : tasks().find((x) => x.id === id) || (() => { const e = log().find((y) => y.id === id && y.once); return e && { id, name: e.name, chat: e.chat, once: true, next: e.at, gone: true }; })());
 
       // ── OPENED ──
-      const HOW = (e) => (e.result === 'skipped' ? 'Skipped' : e.outcome === 'failed' ? 'Didn’t finish' : e.outcome === 'waiting' ? 'Waiting for you' : e.outcome === 'succeeded' ? 'Done' : 'Started');
+      // (In Coder's words for the same, and its red Failed: coder-schedule.js, runRows. 2027-01-01.)
+      const cut = (e) => e.outcome === 'failed' && e.why === 'You stopped it.'; // (not a fault: Cancelled, as in Coder's)
+      const HOW = (e) => (e.result === 'skipped' ? 'Skipped' : cut(e) ? 'Cancelled' : e.outcome === 'failed' ? 'Failed' : e.outcome === 'waiting' ? 'Needs your answer' : e.outcome === 'succeeded' ? 'Done' : 'Started');
       /** The last times: a task's runs, an alert's alerts. Pressed, that Mate's chat. */
       function recents(x, a) {
-        const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
+        const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), bad: e.outcome === 'failed' && e.result !== 'skipped' && !cut(e), why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
         const day = daysOf(l);
-        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span><small dir="auto"' + howClass(e.how) + '>' + esc(e.how) + '</small>' + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
+        return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span>' + (e.bad ? '<em class="mts-fail">Failed</em>' : '<small dir="auto"' + howClass(e.how) + '>' + esc(e.how) + '</small>') + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
       }
       const what = (x) => (x.kind === 'page' ? String(x.url || '').replace(/^https:\/\//, '').replace(/\/$/, '') : x.kind === 'github' ? 'GitHub, ' + (x.repo || '') : x.app || { mail: 'Email', calendar: 'Calendar', linear: 'Linear', sentry: 'Sentry', pagerduty: 'PagerDuty' }[x.kind] || (cs.find((c) => c.id === x.connector) || {}).name || x.connector || 'A connector');
       function opened(x, a) {
@@ -318,9 +323,9 @@
         w.box.addEventListener('input', () => { w.err(''); asked(w.box, null, ''); }); // (What was wrong is being put right.)
         w.box.onsubmit = async (e) => {
           e.preventDefault(); if (going) return; const stop = (t, at) => { w.err(t); const b = at && $(at); if (b) b.focus(); return null; }, b = send(who.value(), stop, $, w); if (!b) return;
-          const go = $('[type="submit"]'), was = go.textContent; going = true; w.err(''); go.disabled = true; if (b.look) go.textContent = 'Checking…';
+          const go = $('[type="submit"]'), was = go.textContent, on = D.activeElement === go; going = true; w.err(''); go.disabled = true; if (b.look) go.textContent = 'Checking…';
           const had = tasks().map((y) => y.id), had0 = !(ws || []).length, r = b.look ? await wpost(b.look) : await post(b.task); going = false; if (r.status === 200) { if (b.look && !x && had0 && b.look.notifyOn) setTimeout(() => offer(devs), 0); if (b.task) seen(tasks().find((y) => (x ? y.id === x.id : !had.includes(y.id)))); tell.textContent = x ? 'Saved' : 'Created'; return w.close(); }
-          go.disabled = false; go.textContent = was; if (r.data && r.data.question && $('#mtsWhen')) return asked(w.box, $('#mtsWhen'), say(r, '')); w.err(say(r, 'That did not work. Try again.'));
+          go.disabled = false; go.textContent = was; if (on && !D.activeElement.matches('input, select, textarea')) go.focus(); if (r.data && r.data.question && $('#mtsWhen')) return asked(w.box, $('#mtsWhen'), say(r, '')); w.err(say(r, 'That did not work. Try again.'));
         };
         return { ...w, $ };
       }

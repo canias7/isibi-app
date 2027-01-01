@@ -27,6 +27,11 @@
   const low = (t) => t.charAt(0).toLowerCase() + t.slice(1), EACH = (who) => 'Each run counts as a message to ' + who + '.';
   const asks = (t) => { const s = flat(t).replace(/[.:]+$/, ''); return !s ? '' : /[?]$/.test(s) ? cap(s) : cap(s) + '?'; };
 
+  /** A Mate's schedule's times as the Schedule page and Coder's card have them: "every day at 08:00 (Europe/Madrid)" is "every day at 8:00 AM", and another zone is said by its place. A name in “…” stays as it is. (2027-01-01) */
+  // (Its day too: "Mon 4 Jan" is "Mon, Jan 4" where the month is said first, as in Coder's list.)
+  const monthFirst = () => /^\D/.test(new Date(2000, 0, 4).toLocaleDateString([], { month: 'short', day: 'numeric' }));
+  const clocks = (t) => String(t == null ? '' : t).split(/(“[^”]*”)/).map((s, i) => (i % 2 ? s : s.replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)(?=, \d)/g, (m, w, d, mo) => (monthFirst() ? w + ', ' + mo.slice(0, 3) + ' ' + d : m)).replace(/(^|[ ,])([01]\d|2[0-3]):([0-5]\d)(?![\d:]|\s?[AP]M\b)/g, (m, b, h, mi) => b + new Date(2000, 0, 1, +h, +mi).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })).replace(/ \((UTC|[A-Za-z_]+(?:\/[\w+-]+)+)\)/, (m, z) => { let own = ''; try { own = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* none */ } return z === own ? '' : ' (' + z.split('/').pop().replace(/_/g, ' ') + ' time)'; }))).join('');
+
   /** Where "what: which" is parted: the first ": " that is not inside “a name”, or -1. ("Publish the page “Sales: March”: …" is not a page called “Sales”.) */
   const colon = (t) => { for (let i = 0, q = 0; i < t.length; i++) { if (t[i] === '“') q++; else if (t[i] === '”') q = Math.max(0, q - 1); else if (!q && t[i] === ':' && t[i + 1] === ' ') return i; } return -1; };
 
@@ -300,7 +305,7 @@
     if (e.tool === 'create_scheduled_task') {
       const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || '')), mode = { default: 'In Manual, it asks you first, as your Permissions say.', plan: 'In Plan, it looks and plans, and changes nothing.', auto: 'In Auto, it works on its own, and the safety check stops risky steps.' }[e.schedMode] || '';
       // (The question as a Mate's schedule has it: "Run “Morning news” every day at 8:00 AM?". A time that can't be said so has its own line. 2026-12-31)
-      if (m) { const at = X.when(m[2]).replace(/^Weekdays at /, 'Every weekday at '), so = /^(?:Every |Once, )/.test(at); return w('Run “' + m[1] + '” ' + (so ? low(at) : 'on this schedule') + '?', [so ? '' : at, EACH(X.who()), mode, why], full ? whole() : m[3] ? words(X, m[3]) : null); }
+      if (m) { const at = X.when(m[2]).replace(/^Weekdays at /, 'Every weekday at '), so = /^(?:Every |Once, |On the )/.test(at); return w('Run “' + m[1] + '” ' + (so ? low(at).replace(/^once, (Today|Tomorrow) /, (t, d) => 'once, ' + low(d) + ' at ') : 'on this schedule') + '?', [so ? '' : at, EACH(X.who()), mode, why], full ? whole() : m[3] ? words(X, m[3]) : null); }
     }
     if (e.tool === 'cron_create') { const m = /^Schedule a prompt \(([^)]*)\): ([\s\S]*)$/.exec(flat(e.what)); if (m) return w('Schedule this message?', [X.when('on ' + m[1]), why], full ? whole() : ends(words(X, m[2]), e.what, 300)); }
     const t = flat(e.what).replace(/^(?:Coder|Mate) wants to /, ''), k = colon(t), caps = X.caps(e), pg = e.tool === 'artifact' && !full ? page(X, e, t, why, w) : null; if (pg) return pg;
@@ -318,7 +323,7 @@
   const KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
   function mate(e, X) {
     if (!e || e.order || ['price', 'order'].includes(e.kind) || (!e.sure && ['login', 'security'].includes(e.cat))) return null;
-    const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', why = reason(X.say(e.why)).replace(/\bEach run is a message for (.+?), so it uses Grok\./, (t, who) => EACH(who)).replace('(each run uses Grok)', '(each run counts as a message)'), step0 = flat(e.step || e.what), warn = warned(flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), step0), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
+    const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', why = reason(X.say(e.why)).replace(/\bEach run is a message for (.+?), so it uses Grok\./, (t, who) => EACH(who)).replace(/First run: .*$/, (t) => (e.kind === 'schedule' ? clocks(t) : t)).replace('(each run uses Grok)', '(each run counts as a message)'), step0 = flat(e.step || e.what), warn = warned(flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), step0), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
     const same = (t) => flat(t).replace(/[’']/g, '’'), w = (q, l, box, ic) => ({ ic: ic || TOOL, q, l: [...l.filter((t) => !warn || same(t) !== same(warn)), rule], box: box || null, warn: X.say(warn) });
     if (e.sure && e.sure.kind === 'delete' && e.kind === 'connector' && !strs(e.lines).length) { const c = goneIn(X, e, e.step || e.what || '', e.detail || '', X.say(warn)); return { ic: c.ic, q: c.q, l: [...c.l, rule], box: c.box, warn: c.warn }; }
     if (e.sure && typeof e.sure === 'object' && !(e.card && typeof e.card === 'object')) {
@@ -341,7 +346,7 @@
       return w(asks(c.title), [at, ...l.slice(inBox)], inBox ? list(X, l.slice(0, inBox)) : null);
     }
     // (A button or a link is said by its name alone, as in Coder's; a box to tick or a choice stays called that.)
-    const step = flat(X.plain(e.step || e.what)).replace(/^Click the (?:button|link) (?=“)/, 'Click '), detail = e.detail ? String(e.detail) : '';
+    const step = flat(X.plain(e.kind === 'schedule' ? clocks(e.step || e.what) : e.step || e.what)).replace(/^Click the (?:button|link) (?=“)/, 'Click '), detail = e.detail ? String(e.detail) : '';
     if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, lost(c), why], c.box, c.ic); }
     const k = colon(step), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
     if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD);
@@ -452,5 +457,5 @@
   }
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-askc') : null; if (c) see(c); });
   const back = () => { const c = D.querySelector('.gf-askc.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
-  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL, lock: LOCK } };
+  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, clocks, icons: { command: CMD, tool: TOOL, lock: LOCK } };
 })();

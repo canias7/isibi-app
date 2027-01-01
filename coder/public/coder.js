@@ -2245,6 +2245,13 @@
     if (s.kind === 'github') return 'GitHub event: ' + (s.events || []).map(scEvName).join(', ') + ' in ' + s.repo;
     return '';
   }
+  /** A cron as a card asks with it (2027-01-01): the days and times the Schedule page itself can say are said here too; the card showed "Custom: 30 18 * * 1,4". */
+  function cronAsked(cron) {
+    const t = window.coderWeek && window.coderWeek.formOf(cron), both = (l) => l.join(', ').replace(/, ([^,]+)$/, ' and $1'), at = t ? ' at ' + both(t.times.map(lscTime)) : '', n = (x) => x + (x % 10 === 1 && x !== 11 ? 'st' : x % 10 === 2 && x !== 12 ? 'nd' : x % 10 === 3 && x !== 13 ? 'rd' : 'th'), m = /^(?:\*\/(\d+) \*|(\d+) \*\/(\d+)) \* \* \*$/.exec(String(cron).trim());
+    if (m && m[1] && +m[1] && 60 % +m[1] === 0) return +m[1] === 1 ? 'Every minute' : 'Every ' + +m[1] + ' minutes';
+    if (m && m[3] && +m[3] && 24 % +m[3] === 0 && +m[2] < 60) return (+m[3] === 1 ? 'Every hour' : 'Every ' + +m[3] + ' hours') + (+m[2] ? ' at :' + String(+m[2]).padStart(2, '0') : '');
+    return !t ? '' : t.preset === 'daily' || (t.preset === 'weekly' && t.days.length === 7) ? 'Every day' + at : t.preset === 'weekdays' ? 'Every weekday' + at : t.preset === 'weekly' ? 'Every ' + both([...t.days].sort((a, b) => a - b).map((d) => LSC_DAYS[d])) + at : t.preset === 'monthly' ? 'On the ' + n(t.day) + ' of every month' + at : '';
+  }
   // WHEN A RUN REALLY STARTS (2026-12-04, the re-test: a task set for 11:08 PM said "Every day at 11:08 PM" in one place and
   // "Next run 11:11 PM" in another, and started at 11:11). The delay is on purpose and is the reference app's: "Each task
   // gets a small delay of a few minutes after the scheduled time ... The delay is deterministic: the same task always
@@ -7329,7 +7336,7 @@
           if (l.result === 'skipped') return esc('Skipped' + (l.why ? ': ' + l.why : ''));
           const how = l.page ? 'Started from the page · ' : l.result === 'test' ? 'Test run · ' : l.kind === 'event' ? 'Called · ' : '';
           const going = !l.outcome && S.running && S.project && S.project.run && S.project.run.id === l.id && log.filter((x) => x.id === l.id).at(-1) === l;
-          const word = l.outcome === 'succeeded' ? '<b class="cd-run-ok">Succeeded</b>' : l.outcome === 'failed' ? '<b class="cd-run-bad">Failed</b>' + (l.why ? ': ' + esc(l.why) : '') : l.outcome === 'waiting' ? '<b class="cd-run-wait">Waiting for you</b>' : going ? '<b class="cd-run-wait">Running</b>' : esc(l.kind === 'event' ? 'called' : 'ran');
+          const word = l.outcome === 'failed' && l.why === 'You stopped it.' ? 'Cancelled: you stopped it.' : l.outcome === 'succeeded' ? '<b class="cd-run-ok">Succeeded</b>' : l.outcome === 'failed' ? '<b class="cd-run-bad">Failed</b>' + (l.why ? ': ' + esc(l.why) : '') : l.outcome === 'waiting' ? '<b class="cd-run-wait">Waiting for you</b>' : going ? '<b class="cd-run-wait">Running</b>' : esc(l.kind === 'event' ? 'called' : 'ran');
           return esc(how) + word;
         };
         // YOUR SCHEDULES (the audit, 2026-11-10; Grok Bot's routines: pause, run once, past runs), as /schedules showed them;
@@ -7342,7 +7349,7 @@
         out.push('<div class="gf-askc cd-scheds" role="group" aria-label="Your schedules"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + SIDE_ICON.clock + '</span><b class="gf-askc-q">Your schedules</b></div>' +
           (d.paused ? '<p class="gf-askc-l gf-askc-w">Paused: no schedule, later check or alert from a web address runs until you resume.</p>' : '') +
           // Each one's task too, as Grok Bot's routine shows its Instruction; Edit starts the words in the box, Delete asks first.
-          (d.items.length ? d.items.map((x) => '<div class="cd-scheds-i' + (x.paused ? ' is-paused' : '') + '"><div class="gf-askc-t"><b>' + esc(x.name) + '</b><small>' + esc(x.when) + (x.paused ? ' · Paused' : x.nextLocal ? ' · Next: ' + esc(x.nextLocal) : '') + '</small>' + (x.task ? '<span class="cd-sched-task">' + esc(x.task) + '</span>' : '') + '</div>' +
+          (d.items.length ? d.items.map((x) => '<div class="cd-scheds-i' + (x.paused ? ' is-paused' : '') + '"><div class="gf-askc-t"><b>' + esc(x.name) + '</b><small>' + esc(AK() ? AK().clocks(x.when) : x.when) + (x.paused ? ' · Paused' : x.nextLocal ? ' · Next: ' + esc(AK() ? AK().clocks(x.nextLocal) : x.nextLocal) : '') + '</small>' + (x.task ? '<span class="cd-sched-task">' + esc(x.task) + '</span>' : '') + '</div>' +
             (newest ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sched-run="' + esc(x.id) + '"' + (S.running ? ' disabled' : '') + '>Run now</button><button type="button" class="gf-askc-no" data-sched-' + (x.paused ? 'resume' : 'pause') + '="' + esc(x.id) + '">' + (x.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="gf-askc-no" data-sched-edit="' + esc(x.name) + '">Edit</button><button type="button" class="gf-askc-no cd-sched-del" data-sched-remove="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Delete</button></div>' : '') + '</div>').join('')
             : '<p class="gf-askc-l">No schedules yet. Ask ' + meH() + ' to do something every day or week.</p>') +
           // RECENT RUNS, each with how it went (Grok Bot's run history: Running, Succeeded or Failed, with the reason).
@@ -9981,10 +9988,12 @@
     return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + TEXT_OF + '</p>' + (fold ? '' : list + skills + foot) + '</div>';
   }
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
-  const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
+  // (Its times as everywhere else, 2027-01-01: "every weekday at 9:30 AM · next Sat, Jan 2, 9:30 AM", and a zone only when it is another one. It had "at 09:30 America/New_York" beside "2027-01-02 09:30 America/New_York", and seconds.)
+  const whenOf = (ms) => { try { return new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (x) { return ''; } };
+  const cronSaid = (w) => { const t = String(w || '').replace(/ (UTC|[A-Za-z_]+(?:\/[\w+-]+)+)$/, ' ($1)'); return AK() ? AK().clocks(t) : t; };
   function cronViewHTML(v, i) {
     const li = (head, when, words, button) => '<li><div><b>' + head + '</b><span>' + [when, words].filter(Boolean).join('<br>') + '</span></div><button type="button" class="gls-pill is-sm" ' + button + '</button></li>';
-    const crons = (v.crons || []).map((c) => li(esc(c.humanSchedule) + (c.recurring ? '' : ' (once)'), (c.durable ? 'Also after a restart · next ' : 'Next ') + esc(c.next || whenOf(c.nextFireAt)), esc(String(c.prompt).slice(0, 160)), 'data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel')).join('');
+    const crons = (v.crons || []).map((c) => li(esc(cronSaid(c.humanSchedule)) + (c.recurring ? '' : ' (once)'), (c.durable ? 'Also after a restart · next ' : 'Next ') + esc((Number(c.nextFireAt) && whenOf(Number(c.nextFireAt))) || c.next || ''), esc(String(c.prompt).slice(0, 160)), 'data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel')).join('');
     const wake = v.wake ? li('Loop', 'Next ' + esc(whenOf(v.wake.at)), esc(v.wake.reason || ''), 'data-wake-stop="1" data-sched-ev="' + i + '">Stop') : '';
     const trig = (v.triggers || []).map((t) => '<li><b>' + esc(t.name) + '</b> · ' + esc(t.schedule) + ' · ' + esc(t.repo) + (t.enabled ? '' : ' · off') + '<br><span>' + esc(String(t.prompt).slice(0, 160)) + '</span> <button type="button" class="cd-sched-btn" data-trig-toggle="' + esc(t.id) + '" data-on="' + (t.enabled ? '1' : '') + '" data-sched-ev="' + i + '">' + (t.enabled ? 'Turn off' : 'Turn on') + '</button> <button type="button" class="cd-sched-btn" data-trig-del="' + esc(t.id) + '" data-sched-ev="' + i + '">Delete</button>' + (t.hooks || []).map((h) => h.source === 'github' ? '<div class="cd-sched-hook">GitHub events on <code>' + esc(h.repo) + '</code>: ' + esc((h.events || []).join(', ')) + (h.calls ? ' · ' + h.calls + ' run' + (h.calls === 1 ? '' : 's') : '') + ' <button type="button" class="cd-sched-btn" data-hook-del="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">Remove</button></div>' : '<div class="cd-sched-hook">Web address: <code>' + esc(h.url) + '</code> ' + (h.hasToken ? '(token made)' : '(no token yet)') + ' <button type="button" class="cd-sched-btn" data-hook-token="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">' + (h.hasToken ? 'New token' : 'Make token') + '</button></div>').join('') + '</li>').join('');
     const token = v.token ? '<p class="cd-sched-token">Token (shown once; send it as Authorization: Bearer): <code>' + esc(v.token) + '</code></p>' : '';
@@ -12247,7 +12256,8 @@
   /** The message a card's button sends, as it is shown: a command that writes files by the card's own words, never the command. (What is sent and kept stays. 2026-12-28.) */
   const cardWords = (t) => {
     const m = /^([A-Z][^:\n]{1,30}: )([\s\S]+)$/.exec(String(t || '')), flat = (x) => String(x || '').replace(/\s+/g, ' ').trim(), of = m ? flat(m[2]).replace(/…$/, '') : '', c = of && S.events.findLast((x) => x && x.type === 'approval' && x.step && (flat(x.step) === of || (of.length > 60 && flat(x.step).startsWith(of)) || (flat(x.step).length > 60 && of.startsWith(flat(x.step).replace(/…$/, '')))));
-    return !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
+    const out = !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
+    return AK() && /^(?:(?:Asked you first|Allowed|Denied): (?:Run|Change) “|(?:Scheduled|Changed) “|Will come back )/.test(String(out || '')) ? AK().clocks(out) : out; // (a schedule's times, as on its card)
   };
   const noRef = (t) => ownPath(t).replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
   function permLine(e) {
@@ -12618,7 +12628,7 @@
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
     badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, picks: cardChoices, prose, planKeys: (e) => (!GLOOPY && !e.agent && !e.withheld && isLocalChat() ? MODE_KEY_LABEL + ' approves it with Auto, Esc keeps planning, Ctrl+G opens it in your editor' : ''), posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
-    when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
+    when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? cronAsked(t.slice(3)) || lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
     answer: (id, note, by) => {
       if (S.root) S.root.querySelectorAll('.gf-askc[data-ask] :is(button, textarea)').forEach((b) => { b.disabled = true; });

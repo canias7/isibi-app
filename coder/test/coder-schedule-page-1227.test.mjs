@@ -55,7 +55,7 @@ test("CS5 New task: one repository, some connectors, more times, a mode and what
   const { p, last, end } = await page(); await p.click("#mtsNew"); await p.fill("#cdsWords", "Do it"); await p.waitForFunction(() => document.querySelectorAll("#cdsRepo option").length === 3); await p.selectOption("#cdsRepo", "ana/shop"); assert.equal(await con(p, "GitHub").locator("input").isChecked(), true);
   await con(p, "GitHub").click({ position: { x: 40, y: 10 } }); assert.equal(await p.locator("#cdsRepo").isVisible(), false); await con(p, "GitHub").click({ position: { x: 40, y: 10 } }); assert.equal(await p.inputValue("#cdsRepo"), "ana/shop"); await con(p, "Notion").click();
   await p.selectOption("#cdsMode", "plan"); await p.selectOption("#cdsOften", "weekdays"); await p.click("[data-more]"); await p.locator('.cds-when input[type="time"]').nth(1).fill("17:30"); await p.fill("#mtsNotify", "When one needs me"); await p.click('.gls-dlg [type="submit"]'); assert.match(await p.innerText('.gls-dlg .gls-err[role="alert"]'), /same minutes/);
-  await p.locator('.cds-when input[type="time"]').nth(1).fill("17:00"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); const c = last().create; assert.deepEqual([c.cron_expression, c.connectors, c.repo, c.mode, c.notify], ["0 9,17 * * 1-5", ["github", "Linear"], "ana/shop", "plan", "When one needs me"]); await end();
+  await p.fill("#cdsName", "Look"); await p.locator('.cds-when input[type="time"]').nth(1).fill("17:00"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); const c = last().create; assert.deepEqual([c.cron_expression, c.connectors, c.repo, c.mode, c.notify], ["0 9,17 * * 1-5", ["github", "Linear"], "ana/shop", "plan", "When one needs me"]); await end();
 });
 
 test("CS6 changing a task says only what changed: its repository, connectors, times and mode from before stay", async () => {
@@ -128,7 +128,7 @@ test("CS18 Esc closes an empty window; once something is typed it stays, and Can
 });
 
 test("CS19 with environments of their own a person can choose one, under Advanced settings; with none there is no such row", async () => {
-  const { p, last, end } = await page({ envs: [{ id: "default", name: "Default", isDefault: true }, { id: "e1", name: "Staging" }], cons: CONS }); await p.click("#mtsNew"); await p.fill("#cdsWords", "Do it"); await p.click(".mts-more"); await p.selectOption("#cdsEnv", "e1"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.equal(last().create.environment_id, "e1"); await end();
+  const { p, last, end } = await page({ envs: [{ id: "default", name: "Default", isDefault: true }, { id: "e1", name: "Staging" }], cons: CONS }); await p.click("#mtsNew"); await p.fill("#cdsName", "Look"); await p.fill("#cdsWords", "Do it"); await p.click(".mts-more"); await p.selectOption("#cdsEnv", "e1"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.equal(last().create.environment_id, "e1"); await end();
   const y = await page(); await y.p.click("#mtsNew"); assert.equal(await y.p.locator("#cdsEnv, .mts-more").count(), 0); await y.end();
 });
 
