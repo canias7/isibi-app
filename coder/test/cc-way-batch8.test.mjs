@@ -266,9 +266,9 @@ test("MISS-55 and MISS-63 the page: a file Coder sent shows as a card with its c
     assert.deepEqual([cards[2].preview, cards[2].get], [false, true], "a PDF in a Coder chat: Download (the page's rules don't show PDFs from data: addresses)");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "send-user-file.png"), fullPage: false });
     await page.click(".cd-filecard [data-file-view]");
-    await page.waitForSelector("#cdView img", { timeout: 5000 });
-    assert.match(await page.getAttribute("#cdView img", "src"), /^data:image\/png;base64,/, "shown from the chat's own file, as a data: address (the page's rules block blob: ones)");
-    await page.click("#cdViewClose");
+    await page.waitForSelector("#phPhoto img", { timeout: 5000 });
+    assert.match(await page.getAttribute("#phPhoto img", "src"), /^data:image\/png;base64,/, "shown from the chat's own file, as a data: address (the page's rules block blob: ones)");
+    await page.click('#phPhoto [aria-label="Close"]'); await page.waitForSelector("#phPhoto", { state: "detached" });
     await page.fill("#cdIn", "/export");
     const [dl] = await Promise.all([page.waitForEvent("download"), page.press("#cdIn", "Enter")]);
     assert.match(dl.suggestedFilename(), /^\d{4}-\d\d-\d\d-\d{6}-fix-the-cart-total\.txt$/);

@@ -1,5 +1,5 @@
 // A CHAT'S PICTURES, FULL SCREEN ON A PHONE (2026-12-30): a photo the person sent, a picture that was made, a screenshot in a result, one in a team's
-// chat. The phone apps and the website at a phone's width, upright or turned; a computer keeps its own small window (coder.js, peekPicture and viewHTML).
+// chat. The phone apps and the website at a phone's width, upright or turned; a computer shows one picture the same way, `show`, when coder.js asks (2026-12-31).
 //   a press            opens it, grown from where it is in the chat
 //   two fingers        zoom (up to five times), and move it; a double tap zooms to that place, and back
 //   one finger         a zoomed one is moved; else to the side: the next or the one before, of this chat; down: closed, back to where it was
@@ -8,15 +8,15 @@
 // layers of their own, written once a frame; sizes are read when it opens, when the phone is turned and when it closes, never while a finger moves.
 (function () {
   'use strict';
-  const W = window, D = document; if (W.gofartherDesktop || /GoFartherDesktop\//.test(navigator.userAgent)) return;
+  const W = window, D = document, APP = !!W.gofartherDesktop || /GoFartherDesktop\//.test(navigator.userAgent);
   const LOG = '.cd-log, .ms-log, .tl-list', HOLD = '[data-file-view], .ms-pic', PICS = '.cd-thumbs img, .cd-result-pics img, .cd-cmd-pics img, [data-file-view] img, img.gls-cpic, .ms-pic img';
   const GAP = 20, MOST = 5, TAP = 2.5, EASE = 'cubic-bezier(.32,.72,0,1)', calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const on = () => (W.gfPhoneUI && W.gfPhoneUI.on()) || (innerHeight <= 500 && matchMedia('(pointer: coarse)').matches);
+  const on = () => !APP && !!((W.gfPhoneUI && W.gfPhoneUI.on()) || (innerHeight <= 500 && matchMedia('(pointer: coarse)').matches));
   const shown = (e) => e.getClientRects().length > 0 && !!e.getAttribute('src'), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), soft = (x) => x * 0.35;
   const svg = (d) => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const IC = { x: svg('<path d="M6 6l12 12M18 6 6 18"/>'), share: svg('<path d="M12 15V3.5M7.8 7.5 12 3.3l4.2 4.2M6.5 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5"/>'), save: svg('<path d="M12 4v11.5M7.6 11.3 12 15.7l4.4-4.4M4.5 20h15"/>'), l: svg('<path d="m14.5 5-7 7 7 7"/>'), r: svg('<path d="m9.5 5 7 7-7 7"/>') };
 
-  let v = null, L = [], n = 0, cells = new Map(), log = null, from = null, w = 0, h = 0, raf = 0, leaving = null;
+  let v = null, L = [], n = 0, cells = new Map(), log = null, from = null, w = 0, h = 0, raf = 0, leaving = null, step = false;
   let x = 0, y = 0, s = 1, dx = 0, dy = 0; // (the picture's own place and size; how far the row of pictures is pushed; how far it is pulled down)
   const q = (c) => v.querySelector(c), cell = () => cells.get(n), at = (a, b, k) => 'translate3d(' + a + 'px,' + b + 'px,0) scale(' + k + ')';
   const pulled = () => 1 - clamp(dy / (h * 1.6), 0, 0.4), row = () => 'translate3d(' + (dx - n * (w + GAP)) + 'px,0,0)', pic = () => at(x + (dy ? dx : 0), y + dy, s * pulled());
@@ -39,7 +39,8 @@
     }
     for (const e of v.querySelectorAll('.phv-row, .phv-row img, .phv-bg, .phv-top')) e.getAnimations().forEach((a) => a.cancel());
   }
-  const fit = (o) => { const k = Math.min(w / o.w, h / o.h, 3); return [Math.round(o.w * k), Math.round(o.h * k)]; };
+  // (On a computer never larger than it is, and clear of the two buttons.)
+  const fit = (o) => { const k = v.classList.contains('is-pc') ? Math.min((w - 48) / o.w, (h - 136) / o.h, 1) : Math.min(w / o.w, h / o.h, 3); return [Math.round(o.w * k), Math.round(o.h * k)]; };
   /** The picture that shows, and the ones beside it. */
   function build() {
     for (const [i, c] of cells) if (Math.abs(i - n) > 1) { c.el.remove(); cells.delete(i); }
@@ -47,11 +48,11 @@
       const o = L[i]; if (!o) continue; let c = cells.get(i);
       if (!c) {
         const el = D.createElement('div'), img = D.createElement('img'); el.className = 'phv-p'; img.alt = o.alt; img.draggable = false; img.decoding = i === n ? 'sync' : 'async'; c = { el, img }; cells.set(i, c); el.append(img); q('.phv-row').append(el);
-        img.onload = () => { if (img.naturalWidth && (img.naturalWidth !== o.w || img.naturalHeight !== o.h)) { o.w = img.naturalWidth; o.h = img.naturalHeight; size(i); } }; img.onerror = () => { el.classList.add('is-bad'); el.dataset.say = 'This picture can’t be shown.'; }; img.src = o.src;
+        img.onload = () => { if (o.sized && img.naturalWidth && v) q('.phv-n').textContent = o.said + ' · ' + img.naturalWidth + '×' + img.naturalHeight; if (img.naturalWidth && (img.naturalWidth !== o.w || img.naturalHeight !== o.h)) { o.w = img.naturalWidth; o.h = img.naturalHeight; size(i); } }; img.onerror = () => { el.classList.add('is-bad'); el.dataset.say = 'This picture can’t be shown.'; }; img.src = o.src;
       }
       if (i !== n) { c.img.style.transform = ''; c.el.setAttribute('aria-hidden', 'true'); } else c.el.removeAttribute('aria-hidden'); size(i);
     }
-    q('.phv-n').textContent = L.length > 1 ? n + 1 + ' of ' + L.length : ''; v.setAttribute('aria-label', L.length > 1 ? 'Picture ' + (n + 1) + ' of ' + L.length : 'Picture'); q('[data-go="-1"]').disabled = !n; q('[data-go="1"]').disabled = n === L.length - 1;
+    q('.phv-n').textContent = L.length > 1 ? n + 1 + ' of ' + L.length : L[n].said || ''; v.setAttribute('aria-label', L.length > 1 ? 'Picture ' + (n + 1) + ' of ' + L.length : L[n].said || 'Picture'); q('[data-go="-1"]').disabled = !n; q('[data-go="1"]').disabled = n === L.length - 1;
   }
   function size(i) { const c = cells.get(i), [a, b] = fit(L[i]); c.w = a; c.h = b; c.el.style.left = i * (w + GAP) + 'px'; c.el.style.width = w + 'px'; Object.assign(c.img.style, { width: a + 'px', height: b + 'px', marginLeft: -a / 2 + 'px', marginTop: -b / 2 + 'px' }); }
   const free = (k) => { const c = cell(); return c ? [Math.max(0, (c.w * k - w) / 2), Math.max(0, (c.h * k - h) / 2)] : [0, 0]; };
@@ -60,17 +61,22 @@
   // ── OPENED AND CLOSED ──
   const gather = () => [...(log && log.isConnected ? log : [...D.querySelectorAll(LOG)].find((e) => e.offsetHeight) || D.body).querySelectorAll(PICS)].filter(shown);
   /** Where the picture is in the chat now, if it is in sight. */
-  function home() { const o = L[n], l = gather().filter((e) => e.getAttribute('src') === o.src), e = l.find((k) => k === o.el) || l[0]; if (!e) return null; const r = e.getBoundingClientRect(), b = (e.closest(LOG) || D.body).getBoundingClientRect(); return r.width && r.bottom > b.top + 20 && r.top < b.bottom - 20 ? r : null; }
+  function home() { const o = L[n], l = gather().filter((e) => e.getAttribute('src') === o.src), e = o.el && o.el.isConnected && shown(o.el) ? o.el : l[0]; if (!e) return null; const r = e.getBoundingClientRect(), b = (e.closest(LOG) || D.body).getBoundingClientRect(); return r.width && r.bottom > b.top + 20 && r.top < b.bottom - 20 ? r : null; }
   const toRect = (r) => { const c = cell(); return at(r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, Math.max(r.width / c.w, r.height / c.h)); };
   function open(img) {
-    if (v || leaving) return; log = img.closest(LOG); const l = gather(); if (!l.includes(img)) l.push(img); n = l.indexOf(img); from = D.activeElement;
-    L = l.map((e, i) => { const b = e.closest(HOLD), t = (/^data:image\/([a-z]+)/.exec(e.getAttribute('src')) || [])[1]; return { el: e, src: e.getAttribute('src'), alt: e.getAttribute('alt') || (b && b.dataset.name) || 'Picture ' + (i + 1), name: (b && (b.dataset.fileName || b.dataset.name)) || 'picture-' + (i + 1) + '.' + (t === 'jpeg' || !t ? 'jpg' : t), w: e.naturalWidth || 400, h: e.naturalHeight || 400 }; });
-    const word = W.gfPhone ? (W.gfPhone.platform === 'android' ? 'Save' : 'Share') : canShare() ? 'Share' : 'Save';
-    v = D.createElement('div'); v.className = 'phv'; v.id = 'phPhoto'; v.tabIndex = -1; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true');
-    v.innerHTML = '<div class="phv-bg"></div><div class="phv-row"></div><button type="button" class="phv-go" data-go="-1" aria-label="Previous picture">' + IC.l + '</button><button type="button" class="phv-go is-next" data-go="1" aria-label="Next picture">' + IC.r + '</button><div class="phv-top"><button type="button" class="phv-b" data-x aria-label="Close">' + IC.x + '</button><span class="phv-n" aria-live="polite"></span><button type="button" class="phv-b" data-keep aria-label="' + word + '">' + IC[word.toLowerCase()] + '</button></div>';
+    if (v || leaving) return; log = img.closest(LOG); const l = gather(); if (!l.includes(img)) l.push(img); n = l.indexOf(img);
+    begin(l.map((e, i) => { const b = e.closest(HOLD), t = (/^data:image\/([a-z]+)/.exec(e.getAttribute('src')) || [])[1]; return { el: e, src: e.getAttribute('src'), alt: e.getAttribute('alt') || (b && b.dataset.name) || 'Picture ' + (i + 1), name: (b && (b.dataset.fileName || b.dataset.name)) || 'picture-' + (i + 1) + '.' + (t === 'jpeg' || !t ? 'jpg' : t), w: e.naturalWidth || 400, h: e.naturalHeight || 400 }; }));
+  }
+  /** One picture by itself: `src`, `said` in the middle of the top (`sized`: its size too, once it is there), `name` for its file, `el` it grows from, `keep` in place of the download here. */
+  function show(o) { if (v || leaving) return; const e = o.el; log = null; n = 0; begin([{ ...o, alt: o.said, w: (e && e.naturalWidth) || 400, h: (e && e.naturalHeight) || 400 }]); }
+  function begin(list) {
+    L = list; from = D.activeElement; const phone = on();
+    const word = !phone ? 'Download' : W.gfPhone ? (W.gfPhone.platform === 'android' ? 'Save' : 'Share') : canShare() ? 'Share' : 'Save';
+    v = D.createElement('div'); v.className = 'phv' + (phone ? '' : ' is-pc'); v.id = 'phPhoto'; v.tabIndex = -1; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true');
+    v.innerHTML = '<div class="phv-bg"></div><div class="phv-row"></div><button type="button" class="phv-go" data-go="-1" aria-label="Previous picture">' + IC.l + '</button><button type="button" class="phv-go is-next" data-go="1" aria-label="Next picture">' + IC.r + '</button><div class="phv-top"><button type="button" class="phv-b" data-x aria-label="Close">' + IC.x + '</button><span class="phv-n" aria-live="polite"></span><button type="button" class="phv-b" data-keep aria-label="' + word + '">' + IC[word === 'Share' ? 'share' : 'save'] + '</button></div>';
     D.body.append(v); w = v.clientWidth; h = v.clientHeight; x = y = dx = dy = 0; s = 1; cells = new Map(); build(); put();
     v.addEventListener('touchstart', start, { passive: false }); v.addEventListener('touchmove', move, { passive: false }); v.addEventListener('touchend', end); v.addEventListener('touchcancel', end); v.addEventListener('click', press); W.addEventListener('keydown', keys, true); W.addEventListener('resize', turned);
-    try { history.pushState({ ...(history.state || {}), photo: true }, '', location.href); } catch (e) { /* none */ }
+    step = phone; if (phone) try { history.pushState({ ...(history.state || {}), photo: true }, '', location.href); } catch (e) { /* none */ }
     v.focus({ preventScroll: true }); if (calm.matches) return;
     const r = home(); cell().img.animate([r ? { transform: toRect(r) } : { transform: at(0, 0, 0.92), opacity: 0 }, {}], { duration: 300, easing: EASE }); for (const e of [q('.phv-bg'), q('.phv-top')]) e.animate([{ opacity: 0 }, {}], { duration: 220, easing: 'ease-out' });
   }
@@ -78,27 +84,29 @@
   function close(went) {
     if (!v) return; const e = v, c = cell(), r = calm.matches ? null : home(), a = getComputedStyle(c.img).transform, o = [getComputedStyle(q('.phv-bg')).opacity, getComputedStyle(q('.phv-top')).opacity];
     cancelAnimationFrame(raf); raf = 0; const end = r && toRect(r), parts = [q('.phv-bg'), q('.phv-top')]; W.removeEventListener('keydown', keys, true); W.removeEventListener('resize', turned); v = null; g = null; e.removeAttribute('role'); e.removeAttribute('id'); e.setAttribute('aria-hidden', 'true'); e.classList.add('is-off');
-    if (!went && history.state && history.state.photo) { const mine = leaving = {}; setTimeout(() => { if (leaving === mine) leaving = null; }, 800); history.back(); }
+    if (!went && step && history.state && history.state.photo) { const mine = leaving = {}; setTimeout(() => { if (leaving === mine) leaving = null; }, 800); history.back(); }
     if (from && from !== D.body && from.isConnected && !from.matches('textarea, input') && from.focus) from.focus({ preventScroll: true }); from = null; L = L.map((i) => ({ ...i, el: null })); cells = new Map(); log = null;
     if (calm.matches) return e.remove();
     const t = { duration: r ? 260 : 200, easing: EASE, fill: 'forwards' }; c.img.animate(end ? [{ transform: a, opacity: 1 }, { opacity: 1, offset: 0.7 }, { transform: end, opacity: 0 }] : [{ transform: a, opacity: 1 }, { transform: a, opacity: 0 }], t); parts.forEach((p, i) => p.animate([{ opacity: o[i] }, { opacity: 0 }], { ...t, duration: 200 })); setTimeout(() => e.remove(), t.duration + 20);
   }
   // (Listened to from the start, and this file is loaded before the page's others: at the window the first listener comes first, and each of theirs would
   // close what lies under the picture, or change the place.)
-  W.addEventListener('popstate', (e) => { if (!v && !leaving) return; e.stopImmediatePropagation(); leaving = null; if (v) close(true); }, true);
+  W.addEventListener('popstate', (e) => { if (!v && !leaving) return; if (v && !step) { close(true); return; } e.stopImmediatePropagation(); leaving = null; if (v) close(true); }, true);
   function turned() { if (!v) return; w = v.clientWidth; h = v.clientHeight; halt(); x = y = dx = dy = 0; s = 1; g = null; build(); put(); }
   function keys(e) {
     e.stopImmediatePropagation(); // (nothing under it hears a key: Esc closed the sheet it was opened from)
     if (e.key === 'Escape') { e.preventDefault(); return close(); } if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); return go(e.key === 'ArrowRight' ? 1 : -1); }
     if (e.key === 'Tab') { const b = [...v.querySelectorAll('button:not(:disabled)')], i = b.indexOf(D.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); }
   }
-  function press(e) { const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) close(); else if (b.dataset.go) go(Number(b.dataset.go)); else keep(L[n]); }
+  // (Beside the picture, with a mouse: a finger's touch gives no click here.)
+  function press(e) { const b = e.target.closest('button'); if (!b) return e.target.closest('.phv-p > img') ? undefined : close(); if ('x' in b.dataset) close(); else if (b.dataset.go) go(Number(b.dataset.go)); else keep(L[n]); }
 
   // ── KEPT ── the phone's own sheet (Save Image, Messages, …), or the file.
   const canShare = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(1)], 'a.jpg', { type: 'image/jpeg' })] })); } catch (e) { return false; } };
   const fileOf = async (o) => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(o.src); if (m) return new File([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], o.name, { type: m[1] }); const r = await fetch(o.src); if (!r.ok) throw new Error('no file'); const b = await r.blob(); return new File([b], o.name, { type: b.type }); };
   async function keep(o) {
-    if (!W.gfPhone && canShare()) { try { return await navigator.share({ files: [await fileOf(o)] }); } catch (e) { if (e && e.name === 'AbortError') return undefined; } }
+    if (o.keep) return o.keep();
+    if (!W.gfPhone && on() && canShare()) { try { return await navigator.share({ files: [await fileOf(o)] }); } catch (e) { if (e && e.name === 'AbortError') return undefined; } }
     const a = D.createElement('a'); a.href = o.src; a.download = o.name; a.hidden = true; D.body.append(a); a.click(); a.remove(); return undefined; // (in the apps this very press is phone-app.js's: its own sheet, or Downloads)
   }
 
@@ -144,5 +152,5 @@
     if (e.button || !on() || !e.target.closest || !e.target.closest(LOG)) return; const b = e.target.closest(HOLD), img = e.target.closest(PICS) || (b && b.querySelector(PICS)); if (!img || !shown(img) || img.closest('a[href], .is-held')) return; // (.is-held: a message held down, its menu is open)
     e.preventDefault(); e.stopImmediatePropagation(); if (D.activeElement && D.activeElement.matches('textarea, input')) D.activeElement.blur(); open(img);
   }, true);
-  W.gfPhoto = { open, close: () => close(), on: () => !!v };
+  W.gfPhoto = { open, show, close: () => close(), on: () => !!v };
 })();

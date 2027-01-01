@@ -67,9 +67,9 @@ for (const [where, o] of [...WAYS, ["a small phone", { site: { width: 320 } }]])
 for (const [where, o] of WAYS.slice(0, 2)) test("CS47 Preview still opens a picture and Download still saves the file, in both: " + where, skip, async () => {
   const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   for (const who of WHO) {
-    const c = await open(who, FILES(), o), asked = []; await c.p.route(/\/projects\/[^/]+\/(?:files|file-view|view)\b/, (r) => { asked.push(r.request().url()); return r.fulfill({ contentType: "image/png", body: PNG }); });
+    const c = await open(who, FILES(), o), asked = []; await c.p.route(/\/projects\/[^/]+\/(?:files|file-view|view)\b/, (r) => { const at = r.request().url(); asked.push(at); return /\/view$/.test(at) ? r.fulfill({ json: { url: "data:image/png;base64," + PNG.toString("base64"), type: "image/png" } }) : r.fulfill({ contentType: "image/png", body: PNG }); }); // (a Mate's file has a signed address of its own)
     const [dl] = await Promise.all([c.p.waitForEvent("download"), c.p.click(c.A + '[data-file-get="f2"]')]); assert.equal(dl.suggestedFilename(), "Costs.csv", who);
-    const n = asked.length; await c.p.click(c.A + '.cd-filecard [data-file-view="f1"]'); await c.p.waitForTimeout(500); assert.ok(asked.slice(n).some((x) => /f1/.test(x)), who + ": the picture is asked for"); if (who === "coder") await c.p.waitForSelector("#cdView img"); await c.ctx.close();
+    const n = asked.length; await c.p.click(c.A + '.cd-filecard [data-file-view="f1"]'); await c.p.waitForTimeout(500); assert.ok(asked.slice(n).some((x) => /f1/.test(x)), who + ": the picture is asked for"); await c.p.waitForSelector("#phPhoto img"); await c.ctx.close();
   }
 });
 

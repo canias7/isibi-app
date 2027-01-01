@@ -1074,7 +1074,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-view-x:hover{background:#f1f1f1}
 .cd-view-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#f4f4f4}
 .cd-view-body iframe{width:100%;height:100%;border:0;background:#fff}
-.cd-view-body img{max-width:100%;max-height:100%;object-fit:contain}
 .cd-signins-saved{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}
 /* A card's warning, and a card one of the owner's rules asked for (the docs, 2026-11-10). */
 .cd-card-warn{display:inline-block;font-size:12.5px;font-weight:600;color:#8c1d18;background:#fdecea;border-radius:999px;padding:3px 10px;margin:0 0 8px}
@@ -3094,7 +3093,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, #gfGloopyApp) .cd-peek-x{border:0;background:transparent;color:#545454;font-size:20px;line-height:1;width:28px;height:28px;border-radius:8px;cursor:pointer}
 :is(#gfApp, #gfGloopyApp) .cd-peek-x:hover{background:#f3f3f3}
 :is(#gfApp, #gfGloopyApp) .cd-peek-body{flex:1;min-height:0;margin:12px;border-radius:10px;background:#f7f7f7;overflow:auto;display:flex}
-:is(#gfApp, #gfGloopyApp) .cd-peek-img{margin:auto;max-width:100%;max-height:100%;object-fit:contain;display:block}
 :is(#gfApp, #gfGloopyApp) .cd-peek-text{margin:0;padding:14px 16px;flex:1;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1e1e1e;white-space:pre;overflow:auto}
 :is(#gfApp, #gfGloopyApp) .cd-peek-none{margin:auto;color:#727272;font-size:14px;display:flex;align-items:center;gap:8px}
 :is(#gfApp, #gfGloopyApp) .cd-peek-pdf{flex:1;display:flex;justify-content:center;padding:20px 0 0}
@@ -3467,9 +3465,6 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-sentf-btn:hover { border-color: #888888; }
 #gfApp .cd-sentf-btn:disabled { opacity: .5; cursor: default; }
 #gfApp .cd-sentf-away { margin: 2px 0 0; }
-#gfApp .cd-sent-lb { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 32px; background: rgba(13, 13, 13, .78); cursor: zoom-out; }
-#gfApp .cd-sent-lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; cursor: default; }
-#gfApp .cd-sent-lb-x { position: absolute; top: 14px; right: 18px; width: 34px; height: 34px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
 /* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
    message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while

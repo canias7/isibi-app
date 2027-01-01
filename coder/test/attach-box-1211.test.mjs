@@ -111,9 +111,9 @@ test("AB2 browser: chips in the box, a long paste is a chip, a click previews, E
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => !document.querySelector("#cdPeek"));
     await p.click("#cdForm .cd-pic img");
-    await p.waitForFunction(() => /^Image · 640×400$/.test((document.querySelector("#cdPeek .cd-peek-t") || {}).textContent || ""));
-    await p.click("#cdPeek .cd-peek-x");
-    await p.waitForFunction(() => !document.querySelector("#cdPeek"));
+    await p.waitForFunction(() => /^Image · 640×400$/.test((document.querySelector("#phPhoto .phv-n") || {}).textContent || "")); // (a picture opens full size: windows-coder-1231)
+    await p.click('#phPhoto [aria-label="Close"]');
+    await p.waitForFunction(() => !document.querySelector("#phPhoto"));
     await p.click("#cdForm .cd-paste-chip");
     assert.equal(await p.textContent("#cdPeek .cd-peek-t"), "Pasted text · 84 lines");
     await p.mouse.click(5, 5);
@@ -159,7 +159,7 @@ test("AB3 browser: a sent message's picture and file are small chips above it; a
     await p.waitForTimeout(1200); assert.equal(await p.locator("#cdPeek").count(), 1, "a preview stays until it is closed");
     await p.keyboard.press("Escape");
     await p.click(".cd-user-att .cd-thumbs img");
-    await p.waitForSelector("#cdPeek .cd-peek-img");
+    await p.waitForSelector("#phPhoto img");
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "attach-sent.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

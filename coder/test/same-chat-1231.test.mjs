@@ -69,10 +69,10 @@ for (const [where, o] of WAYS.slice(1)) test("SC7 a picture or a file in the box
     const api = (k) => (/^PUT .*\/files$/.test(k) ? { ok: true, file: { id: "f1", name: "prices.csv", size: 3 } } : undefined), c = await openChat(await browser(), who, [u("See this", { thumbs: [PIC] }), end("Thanks")], { ...o, api });
     await c.p.evaluate(async ([A, pic]) => { const f = document.querySelector(A + "#cdFile"), d = new DataTransfer(); d.items.add(new File(["a,b"], "prices.csv", { type: "text/csv" })); d.items.add(new File([await (await fetch(pic)).blob().catch(() => new Blob())], "a.png", { type: "image/png" })); f.files = d.files; f.dispatchEvent(new Event("change", { bubbles: true })); }, [c.A, PIC]).catch(() => {});
     await c.p.waitForSelector(c.A + "#cdForm .cd-file-chip[data-peek]");
-    seen[who] = []; for (const [q, words] of [[c.A + "#cdForm .cd-file-chip[data-peek]", /^prices\.csv/], [c.A + ".cd-thumbs img", /^Image/]]) {
-      await c.p.click(q); await c.p.waitForSelector("#cdPeek", { state: "visible", timeout: 5000 }); assert.match(await c.p.textContent("#cdPeek .cd-peek-t"), words);
-      seen[who].push(await c.p.evaluate(() => { const r = document.querySelector("#cdPeek").getBoundingClientRect(), k = document.querySelector(".cd-peek-card").getBoundingClientRect(), s = getComputedStyle(document.querySelector(".cd-peek-card")); return { all: [r.x, r.y, r.width, r.height], card: [k.x, k.y, k.width, k.height].map(Math.round), ground: s.backgroundColor, top: document.elementFromPoint(k.x + k.width / 2, k.y + 20).closest("#cdPeek") !== null }; }));
-      await c.p.keyboard.press("Escape"); await c.p.waitForSelector("#cdPeek", { state: "detached" });
+    seen[who] = []; for (const [q, words, win, card, name] of [[c.A + "#cdForm .cd-file-chip[data-peek]", /^prices\.csv/, "#cdPeek", ".cd-peek-card", ".cd-peek-t"], [c.A + ".cd-thumbs img", /^Image · 1×1$/, "#phPhoto", "#phPhoto img", ".phv-n"]]) {
+      await c.p.click(q); await c.p.waitForSelector(win, { state: "visible", timeout: 5000 }); await c.p.waitForTimeout(400); assert.match(await c.p.textContent(win + " " + name), words);
+      seen[who].push(await c.p.evaluate(([win, card]) => { const r = document.querySelector(win).getBoundingClientRect(), k = document.querySelector(card).getBoundingClientRect(), s = getComputedStyle(document.querySelector(card)); return { all: [r.x, r.y, r.width, r.height], card: [k.x, k.y, k.width, k.height].map(Math.round), ground: s.backgroundColor, top: document.elementFromPoint(innerWidth / 2, 20).closest(win) !== null }; }, [win, card]));
+      await c.p.keyboard.press("Escape"); await c.p.waitForSelector(win, { state: "detached" });
     }
     await c.end();
   }

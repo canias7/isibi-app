@@ -1538,8 +1538,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-sentf-badge { color: #979797; background: #323232 }
 #gfApp .cd-sentf-btn { border: 1px solid #4c4c4c }
 #gfApp .cd-sentf-btn:hover { border-color: #858585 }
-#gfApp .cd-sent-lb { background: rgba(231, 231, 231, 0.78) }
-#gfApp .cd-sent-lb-x { background: rgba(38, 38, 38, 0.14); color: #212121 }
 @media (max-height: 330px) {
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2e2e2e, 0 1px 2px rgba(21, 21, 21, 0.04), 0 4px 16px rgba(21, 21, 21, 0.04) }
 }

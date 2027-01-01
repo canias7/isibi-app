@@ -7905,13 +7905,13 @@
     }
     return got ? '<button type="button" class="cd-filecard-inline" data-file-view="' + esc(id) + '" data-file-name="' + esc(name) + '" data-tip="Open the preview"><img src="' + esc(got) + '" alt="' + esc(name) + '"></button>' : '';
   }
-  // A PREVIEW OF A FILE (the audit, 2026-11-10): a PDF or a picture Gloopy made, shown over the chat at its signed address
-  // (10 minutes), with Download; Escape or × closes it.
+  // A PREVIEW OF A FILE (the audit, 2026-11-10): a PDF or a video Gloopy made, shown over the chat at its signed address
+  // (10 minutes), with Download; Escape or × closes it. (A picture: phone-photo.js, as on a phone. 2026-12-31.)
   function viewHTML() {
     const v = S.view;
     return '<div class="cd-view" id="cdView" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><div class="cd-view-box">' +
       '<div class="cd-view-bar"><b>' + esc(v.name) + '</b><button type="button" class="cd-card-no cd-sched-btn" data-file-get="' + esc(v.id) + '" data-file-name="' + esc(v.name) + '">Download</button><button type="button" class="cd-view-x" id="cdViewClose" aria-label="Close">×</button></div>' +
-      '<div class="cd-view-body">' + (v.type === 'application/pdf' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : v.type === 'video/mp4' ? '<video controls playsinline src="' + esc(v.url) + '" aria-label="' + esc(v.name) + '"></video>' : '<img src="' + esc(v.url) + '" alt="' + esc(v.name) + '">') + '</div></div></div>';
+      '<div class="cd-view-body">' + (v.type !== 'video/mp4' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : '<video controls playsinline src="' + esc(v.url) + '" aria-label="' + esc(v.name) + '"></video>') + '</div></div></div>';
   }
 
   // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17; the owner approved the design): the caption as plain
@@ -7970,10 +7970,6 @@
       return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
     };
     return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
-  }
-  function sentLightboxHTML() {
-    const v = S.sentView;
-    return '<div class="cd-sent-lb" id="cdSentLb" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><img src="' + esc(v.url) + '" alt="' + esc(v.name) + '"><button type="button" class="cd-sent-lb-x" id="cdSentLbX" aria-label="Close">×</button></div>';
   }
 
   // A PAGE GLOOPY MADE, OPENED (2026-11-09; src/gloopy-pages.mjs): over the chat, from its own short-lived address, in a
@@ -8695,9 +8691,7 @@
     // (Under the bar, on every width.)
     const under = () => (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
       // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
-      (S.view ? viewHTML() : '') +
-      // (A picture sent in a local chat, full size over the page: 2026-12-17.)
-      (S.sentView ? sentLightboxHTML() : '');
+      (S.view ? viewHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
     const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
@@ -9347,9 +9341,8 @@
     document.addEventListener('keydown', peekKey_, true);
     if (after) after(o);
   }
-  function peekPicture(url) {
-    peekOpen('Image', '<img class="cd-peek-img" src="' + esc(url) + '" alt="">', (o) => { const im = o.querySelector('img'); const t = () => { if (im.naturalWidth) o.querySelector('.cd-peek-t').textContent = 'Image · ' + im.naturalWidth + '×' + im.naturalHeight; }; if (im.complete) t(); else im.addEventListener('load', t); });
-  }
+  /** A picture, full size: the phone's view of one, on a computer too (phone-photo.js). 2026-12-31. */
+  function peekPicture(url, el) { peekClose(); window.gfPhoto.show({ src: url, said: 'Image', sized: true, name: 'picture.' + ((/^data:image\/(png|gif|webp)/.exec(url) || [])[1] || 'jpg'), el }); }
   function peekFile(f) {
     const k = PEEKS.get(peekKey(f)) || (typeof f.data === 'string' ? { b64: f.data, type: f.type || '', pages: f.pages || 0 } : null);
     const pages = f.pages || (k && k.pages) || 0;
@@ -9360,7 +9353,7 @@
         k ? (o) => { peekPdfPages(o, k.b64).catch(() => { /* the words found above stay */ }); } : null);
     }
     const title = f.name + ' · ' + sizeWords(Number(f.size) || 0);
-    if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) return peekOpen(title, '<img class="cd-peek-img" src="data:' + esc(k.type) + ';base64,' + esc(k.b64) + '" alt="">');
+    if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) { peekClose(); return window.gfPhoto.show({ src: 'data:' + k.type + ';base64,' + k.b64, said: title, name: f.name }); }
     if (k && (TEXT_EXT.test(f.name) || /^text\/|json|xml/.test(k.type))) return peekOpen(title, '<pre class="cd-peek-text">' + esc(b64Text(k.b64)) + '</pre>');
     peekOpen(title, '<p class="cd-peek-none">No preview for this kind of file.</p>');
   }
@@ -14449,7 +14442,7 @@
   function nlAs(f) {
     const n = S.nlPending, real = S.project && S.project.id === n.made ? S.project : null, info = (S.local && S.local.info) || {};
     const look = { phase: 'chat', opening: '', openFailed: '', events: [nlEvent(n.text, n.at, n)], queue: [], running: !n.cloud, sending: n.cloud, sendingFor: n.cloud ? n.made || '' : null, ending: false, turnStartAt: 0, drafting: null, localTurnFrom: 0,
-      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false,
+      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, chatSched: null, lpr: null, replyTo: null, rewinding: false,
       project: { ...(n.cloud ? {} : { where: 'local', computer: info.computer || '', computerId: hereCid() || info.computerId || '', folder: n.folder, name: String(n.folder || '').split(/[\\/]/).filter(Boolean).pop() || '', kind: 'folder', localModeSet: true }), turn: 0, status: 'idle', at: n.at, ...n.look, ...(real || {}), id: n.made || (n.private ? 'priv-0000000000000000' : ''), title: (real && real.title) || firstTitle(n.text), mode: n.mode } };
     const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
     Object.assign(S, look);
@@ -20669,20 +20662,19 @@
         // (A data: address, as the page's pictures are: its rules block blob: ones.)
         const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(new Blob([got.blob], { type })); });
         if (!url) { note('That file could not be shown.'); return; }
-        S.view = { id, name, url, type };
-        draw();
-        return;
+        return window.gfPhoto.show({ src: url, said: name, sized: true, name, el: b.querySelector('img') });
       }
       const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files/' + encodeURIComponent(id) + '/view');
       b.disabled = false;
       if (r.status !== 200 || !r.data || !r.data.url) { note((r.data && r.data.error) || 'That file could not be shown.'); return; }
-      S.view = { id, name, url: r.data.url, type: r.data.type || '' };
+      if (!/^(application\/pdf|video\/mp4)$/.test(r.data.type || '')) return window.gfPhoto.show({ src: r.data.url, said: name, sized: true, name, el: b.querySelector('img'), keep: () => getFile({ dataset: { fileGet: id, fileName: name } }) });
+      S.view = { id, name, url: r.data.url, type: r.data.type };
       draw();
     });
     on('#cdViewClose', 'click', () => { S.view = null; draw(); });
     // FILES SENT IN A LOCAL CHAT (2026-12-17): the picture full size; Open; Show in Finder. The desktop app answers only for
     // the paths this chat sent; one deleted since is drawn as "File no longer there".
-    on('[data-sent-view]', 'click', (e) => { const b = e.currentTarget, chat = (S.project && S.project.id) || ''; const s = S.sentState && S.sentState[sentKey(chat, b.dataset.sentView)]; if (s && s.url) { S.sentView = { url: s.url, name: b.dataset.sentName || '' }; draw(); } });
+    on('[data-sent-view]', 'click', (e) => { const b = e.currentTarget, chat = (S.project && S.project.id) || ''; const s = S.sentState && S.sentState[sentKey(chat, b.dataset.sentView)]; if (s && s.url) window.gfPhoto.show({ src: s.url, said: b.dataset.sentName || 'Image', sized: true, name: b.dataset.sentName || 'picture', el: b.querySelector('img') }); });
     const sentDo = async (b, how) => {
       const chat = (S.project && S.project.id) || '', path = how === 'open' ? b.dataset.sentOpen : b.dataset.sentShow;
       if (!DESKTOP_SENT || !chat || !path) return;
@@ -20695,9 +20687,6 @@
     };
     on('[data-sent-open]', 'click', (e) => sentDo(e.currentTarget, 'open'));
     on('[data-sent-show]', 'click', (e) => sentDo(e.currentTarget, 'show'));
-    on('#cdSentLb', 'click', (e) => { if (e.target === e.currentTarget) { S.sentView = null; draw(); } });
-    on('#cdSentLbX', 'click', () => { S.sentView = null; draw(); });
-    if (!S.sentEsc) { S.sentEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sentView) { S.sentView = null; draw(); } }); }
     on('#cdGset', 'click', () => { PAGE.open('mate-settings'); });
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
@@ -21144,7 +21133,7 @@
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
     on('[data-peek]', 'click', (e) => { if (e.target.closest && e.target.closest('button')) return; peekFrom(e.currentTarget.dataset.peek); });
     on('[data-upeek-paste]', 'click', (e) => { const n = Number(e.currentTarget.dataset.upeekPaste); if (e.currentTarget.dataset.upeekPaste === '') return; const t = [...PASTE_SENT.keys()].find((k) => PASTE_SENT.get(k) === n); if (t) peekPaste({ text: t, lines: t.replace(/\n$/, '').split('\n').length }); });
-    on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic));
+    on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic, e.currentTarget.matches('img') ? e.currentTarget : e.currentTarget.querySelector('img')));
     on('[data-upeek-file]', 'click', (e) => { const d = e.currentTarget.dataset; const f = { name: d.upeekFile, size: Number(d.upeekSize) || 0, pages: Number(d.upeekPages) || 0 }; if (!PEEKS.has(peekKey(f)) && d.fileGet) return; e.stopImmediatePropagation(); peekFile(f); });
     on('[data-unattach]', 'click', (e) => { e.stopPropagation(); S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
