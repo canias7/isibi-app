@@ -1373,6 +1373,7 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   sum from the prices is in the file) are sent in full as before, and so is one its app marks alwaysLoad. Where it costs more: a short job in a long chat that has to open a tool pays for one step more.
   A call through `connector_use` becomes the tool's own call the moment the AI's answer is in (`ownCalls`), so cards, choices, limits, accounts, hooks, steps and the chat's record only know
   the tool; `asSent` turns it back in the history the AI reads, as its calls must agree with its list. A tool is open while its text is in the chat (`isOpen`), so after a summary it is opened again.
+  A tool that isn't there any more (set to Never, its app turned off or signed out) is answered with that reason (`awayWhy`), not with "no such tool".
   An input is checked against the top of the tool's text before any card, as the AI's service only does that for tools on the list. A Mate's helpers and Local Mates use the same; Coder's chats
   keep `tool_search`. Tests: `mate-apptools-0101`.
 - **What an app asks in the middle of a Mate's step** (2026-12-30, an MCP elicitation, a form or a page to open; `container/mate-asks.mjs`) has its card in the Mate's chat, in the cloud and on the
@@ -3955,6 +3956,9 @@ that takes only an app registered with it by hand. Go Farther has its own app th
   which goes on to the service's own page for that. What the service wrote is never shown.
 - A sign-in that did not finish, of any connector, comes back with a short code the page shows ("Code: AADSTS70000", "ended", "browser", "plan"):
   the service's own number or word, or ours (`signInCode`). `check-connector-keys.yml` asks Microsoft whether the two settings are right.
+- A secret just made is not known to all of Microsoft's machines for some minutes, and one that doesn't know it says it is wrong. That answer is asked again
+  (`codeCall`, `SOON_WAITS`), and then said as "try again in a few minutes". The return page loaded twice says both times what came of the sign-in. When a
+  tool of ours is refused with a 401, the sign-in is asked about by itself: still good, only that tool is said not to work, and nobody has to sign in again.
 
 *Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts. It is the name over six connectors
 (2027-01-01), each with its own Connect, page, sign and tools, 91 in all, and only its own permissions (beside `offline_access` and `User.Read`):
@@ -3989,7 +3993,8 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 - A mail rule made here can't forward or redirect mail, nor delete it for good. One that does is listed as such, and can only be switched off or deleted.
 - A file is saved through an upload session, with the mark of the version that was seen, so nobody's change is written over. A Word or PowerPoint file
   goes to the computer as it is, is changed there and comes back through `start_upload`, an address of Microsoft's for that one file.
-- What others shared is opened by its sharing link, or as the search for it gives it. Microsoft's own lists "shared with me" and "recent" end in November
+- What others shared is opened by its sharing link, or as the search for it gives it. A shortcut to it in the person's own OneDrive is listed, opened and read;
+  moving and deleting it is refused, as the address would be the other person's file. Microsoft's own lists "shared with me" and "recent" end in November
   2026 and are not used.
 - Excel: a work account's workbook is changed by Excel at Microsoft (`ms365-excel*.mjs`), which Microsoft has for work and school accounts only. A personal
   account's, and for both what Microsoft 1.0 doesn't have (copying a sheet, freezing, colour rules, limits, notes), is changed in the file itself

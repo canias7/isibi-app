@@ -46,7 +46,7 @@
 
   // ── SIGN-INS ── the provider's, GitHub's and a connector's page in the browser sheet; its end comes back as gofarther://…
   function signIn(url) { waiting = true; return sheet(new URL(url, location.href).href); }
-  const BACK = ['github', 'connector', 'for', 'pay', 'code', 'state', 'iss'];
+  const BACK = ['github', 'connector', 'for', 'pay', 'code', 'state', 'iss', 'why'];
   function cameBack(link) {
     let u; try { u = new URL(String(link || '')); } catch (e) { return false; }
     if (u.protocol !== 'gofarther:') return false;

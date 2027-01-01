@@ -9,6 +9,8 @@ const L = createRequire(import.meta.url)("../links.js"), read = (f) => readFileS
 test("CB1 the link: its known parts only; anything else is nothing", () => {
   assert.deepEqual(L.connectorBackOf("gofarther://back?connector=finish&for=mates&code=c%2B1&state=s1&iss=https%3A%2F%2Fa.example.com&evil=1"), { connector: "finish", for: "mates", code: "c+1", state: "s1", iss: "https://a.example.com" });
   assert.deepEqual(L.connectorBackOf("gofarther://back/?connector=failed&for=x"), { connector: "failed" });
+  // (Why not, in a short code and nothing else; only of one that failed. 2027-01-01.)
+  assert.deepEqual(L.connectorBackOf("gofarther://back?connector=failed&for=mates&why=AADSTS7000215"), { connector: "failed", for: "mates", why: "AADSTS7000215" }); for (const w of ["a%20b", "%3Cb%3E", "", "x".repeat(41)]) assert.deepEqual(L.connectorBackOf("gofarther://back?connector=failed&why=" + w), { connector: "failed" }); assert.equal(L.connectorBackOf("gofarther://back?connector=finish&code=a&state=b&why=ended").why, undefined);
   for (const u of ["", null, "gofarther://back", "gofarther://back?connector=finish", "gofarther://back?connector=finish&code=a", "gofarther://back?connector=connected&for=mates", "gofarther://back?github=finish&code=a&state=b", "gofarther://signin?connector=failed", "https://gofarther.dev/?connector=failed", "xgofarther://back?connector=failed", "gofarther://back?connector=finish&state=s&code=" + "a".repeat(9000)]) assert.equal(L.connectorBackOf(u), null, String(u));
   assert.equal(L.signinIdOf("gofarther://back?connector=failed"), L.signinIdOf("gofarther://back"), "it signs nobody in");
 });

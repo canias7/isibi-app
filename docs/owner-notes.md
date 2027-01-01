@@ -30,7 +30,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   - Sorting does not tear a table apart.
   - Sheets of 100,000 rows fit.
 - All six kinds of charts were opened in LibreOffice and looked at: they come out right.
-- OneDrive, OneNote and the sign-in are still being checked.
+- **OneDrive**: with a personal account it never found what others shared with you. It does now. Shortcuts to other people's folders open, and can't be moved or deleted by mistake. Word, PowerPoint and Excel files are read whole, or it says what is missing.
+- **OneNote**: a long list was cut without a word, and two notebooks with the same name showed each other's sections. Both are right now.
+- **Signing in**: right after a new key is made, a part of Microsoft doesn't know it yet, and a sign-in could fail without a reason. It is tried again by itself now, and if it still fails the page says why. One tool that Microsoft turns down no longer signs the whole app out.
+- **A Mate** knows why an app's tool isn't there any more (set to Never, the app turned off or signed out) and says it.
+- **What you see**: Coder says "Excel is connected.", as a Mate does. Typing "microsoft" finds all six under Yours too. The card asks "Share this file in OneDrive?", not "Share one drive file in OneDrive?". On a phone "2 accounts" no longer touches the line under it.
 - Not tried yet: a real account for these, and the real Excel opening the files.
 
 ## 2027-01-01: a connector's sign-in says why it did not finish

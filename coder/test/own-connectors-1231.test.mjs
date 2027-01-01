@@ -25,6 +25,8 @@ const begin = async (x, side = "coder", h = {}, name = NAME) => { const was = (a
 const signIn = async (x, side = "coder", name = NAME) => { const r = await x.go.back((await begin(x, side, {}, name)).signIn); assert.match(r.to, /connector=connected/); return (await list(x.b, side)).find((c) => c.name === name); };
 const call = (x, id, tool, args = {}, { uid = UID, ...o } = {}) => M.callTool(x.env, x.b, uid, id, tool, args, { fetchFn: x.w.fetchFn, ...o });
 
+M.SOON_WAITS.fill(1); // (no real waiting between the tries of a sign-in)
+
 test("OW1 while either key is missing none of the six is anywhere: Discover, suggestions, what fits a task, a team's list, by its address, and the approval link; with both all six are there, together, last in their group", async () => {
   for (const keys of [{}, { MICROSOFT_CLIENT_ID: "a" }, { MICROSOFT_CLIENT_SECRET: "b" }, { MICROSOFT_CLIENT_ID: " ", MICROSOFT_CLIENT_SECRET: "b" }]) {
     const x = rig(microsoft(ME()), { keys }); assert.equal(catalogFor(x.env), CATALOG, "the very same list");
@@ -176,4 +178,34 @@ test("OW14 each by itself: one's sign-in does nothing for another, each can have
   for (const [c, tool] of [[mail, "list_files"], [drive, "search_mail"], [excel, "save_file"]]) { const r = await call(x, c.id, tool, { path: "/a.txt", text: "x" }, side).catch((e) => ({ isError: true, text: e.message })); assert.ok(r.isError, c.name + " has no " + tool); }
   assert.equal((await x.go("DELETE", "/connectors/" + drive.id + "?for=mates")).status, 200); await Promise.all(x.go.later); assert.deepEqual((await list(x.b, "mates")).map((c) => [c.name, c.status]), [["Outlook", "ok"], ["Excel", "ok"]]); assert.match((await call(x, mail.id, "list_mail_folders", {}, side)).text, /Inbox/); x.w.end(); assert.match((await call(x, excel.id, "find_workbooks", {}, side)).text, /b\.xlsx/, "renewed by itself too");
   assert.match((await call(x, (await signIn(x, "mates", "OneDrive")).id, "read_file", { path: "/a.txt" }, side)).text, /x/, "and connected again");
+});
+
+test("OW15 a new secret that a part of Microsoft doesn't know yet, or a short trouble there: the sign-in is tried again by itself and goes through; one that stays is said, as no fault of the person's", async () => {
+  const at = async (answers) => { const w = microsoft(ME()), real = w.fetchFn, seen = [], x = rig({ ...w, fetchFn: async (u, o) => { if (!/\/oauth2\/v2\.0\/token/.test(String(u))) return real(u, o); const a = answers[seen.length] || answers.last; seen.push(new URLSearchParams(o.body).get("code")); return a ? new Response(JSON.stringify(a), { status: a.status || 400, headers: { "content-type": "application/json" } }) : real(u, o); } }); const to = (await x.go.back((await begin(x)).signIn)).to; return { to, tries: seen.length, codes: new Set(seen).size, status: (await list(x.b))[0].status }; };
+  const secret = { error: "invalid_client", error_description: "AADSTS7000215: Invalid client secret provided.", status: 401 }, app = { error: "unauthorized_client", error_description: "AADSTS700016: Application was not found in the directory." }, msa = { error: "invalid_grant", error_description: "AADSTS70012: A server error occurred while authenticating an MSA (consumer) user." }, spent = { error: "invalid_grant", error_description: "AADSTS54005: OAuth2 Authorization code was already redeemed." };
+  for (const l of [[secret], [secret, app, secret], [msa], [{ error: "temporarily_unavailable" }], [{ status: 503 }]]) { const r = await at(l); assert.match(r.to, /connector=connected/, JSON.stringify(l)); assert.deepEqual([r.tries, r.codes, r.status], [l.length + 1, 1, "ok"]); }
+  for (const [l, tries, code] of [[Object.assign([], { last: secret }), 4, "AADSTS7000215"], [[secret, spent], 2, "AADSTS7000215"], [Object.assign([], { last: { error: "invalid_client", error_description: "AADSTS7000222: The provided client secret keys are expired.", status: 401 } }), 1, "AADSTS7000222"], [[spent], 1, "AADSTS54005"]]) { const r = await at(l); assert.deepEqual([r.to, r.tries, r.status], ["/?connector=failed&why=" + code, tries, "auth"]); }
+  assert.match((await at([secret, { error: "invalid_grant", error_description: "AADSTS65001: not consented" }])).to, /^\/\?connector=approve-microsoft-365/, "what the person can do about it comes first");
+  const page = readFileSync(new URL("../public/mate-connectors.js", import.meta.url), "utf8"), said = new Function("FAILED", "return " + /const unfinished = (\(code\) => .+);\n/.exec(page)[1])("F");
+  for (const c of ["AADSTS7000222", "nokey"]) assert.match(said(c), new RegExp("Nothing is wrong with your account\\. This one is ours to put right\\. Code: " + c + "$")); // (our key has run out, or isn't set: waiting doesn't help)
+  for (const c of ["AADSTS7000215", "AADSTS700016", "http503", "unreached"]) assert.match(said(c), new RegExp("Nothing is wrong with your account\\. Try again in a few minutes\\. Code: " + c + "$")); for (const c of ["AADSTS70000", "ended", "http400", "AADSTS70001"]) assert.equal(said(c), "F Code: " + c);
+});
+
+test("OW16 one tool that Microsoft answers with a 401 though the sign-in is good: that tool says so, nobody is asked to sign in again, and the others go on; a sign-in that is over still is", async () => {
+  const w = microsoft(account("ana@outlook.test", { kind: "personal" })), real = w.fetchFn; let shut = false; const x = rig({ ...w, end: w.end, fetchFn: async (u, o) => (/\/me\/mailboxSettings/.test(String(u)) || (shut && /graph\.microsoft\.com/.test(String(u))) ? new Response("{}", { status: 401 }) : real(u, o)) }), c = await signIn(x), status = async () => (await list(x.b))[0].status;
+  const r = await call(x, c.id, "get_out_of_office"); assert.ok(r.isError); assert.match(r.text, /Outlook turned this down, although the sign-in works/); assert.equal(await status(), "ok"); assert.equal(w.asked.length, 1, "and nothing was renewed for it"); assert.ok(!(await call(x, c.id, "search_mail")).isError);
+  shut = true; const no = await call(x, c.id, "search_mail"); assert.ok(no.isError); assert.match(no.text, /sign in again/); assert.equal(await status(), "auth");
+  // Whether it is good can't be asked just now: that passes, and ends nothing.
+  const at = ownServer(MICROSOFT_URL), busy = await at({ method: "POST", headers: { authorization: "Bearer t" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_out_of_office", arguments: {} } }) }, { fetchFn: async (u) => new Response("{}", { status: /mailboxSettings/.test(String(u)) ? 401 : 400 }) }); assert.equal(busy.status, 200); assert.equal((await busy.json()).result.isError, true);
+});
+
+test("OW17 a renewal Microsoft turns down for a trouble of its own signs nobody out, whatever word stands beside its number", async () => {
+  const x = rig(microsoft(ME())), c = await signIn(x); for (const n of ["70012", "90033", "90055", "50033", "50196"]) { x.w.end(); x.w.tokenError = { error: "invalid_grant", error_description: "AADSTS" + n + ": made up" }; assert.ok((await call(x, c.id, "list_mail_folders")).isError); assert.equal((await list(x.b))[0].status, "ok", n); x.w.tokenError = null; assert.match((await call(x, c.id, "list_mail_folders")).text, /Inbox/); }
+});
+
+test("OW18 every end of a sign-in has its own code: an app that changed, a key that is missing, an answer that leads elsewhere; the apps hear it too", async () => {
+  const why = async (change, h = {}, side = "coder") => { const x = rig(microsoft(ME())), d = await begin(x, side, h); change(x); return (await x.go.back(d.signIn)).to; };
+  assert.equal(await why((x) => { x.env.MICROSOFT_CLIENT_SECRET = ""; }), "/?connector=failed&why=nokey"); assert.equal(await why((x) => { x.env.MICROSOFT_CLIENT_ID = "another"; }), "/?connector=failed&why=app");
+  const w = microsoft(ME()), real = w.fetchFn, y = rig({ ...w, fetchFn: async (u, o) => (/v2\.0\/token/.test(String(u)) ? new Response(null, { status: 302, headers: { location: "https://elsewhere.test" } }) : real(u, o)) }); assert.equal((await y.go.back((await begin(y)).signIn)).to, "/?connector=failed&why=redirect");
+  const x = rig(microsoft(ME())), h = (await begin(x, "mates", { "x-gf-app": "1" })).signIn, r = async (e) => (await x.go("GET", "/connectors/callback?error=" + e + "&state=" + stateOf(h))).to; assert.match(await r("server_error"), /^gofarther:\/\/back\?connector=failed&why=server_error&for=mates/); assert.match(await r("access_denied&error_description=made%20up"), /^gofarther:\/\/back\?connector=failed&for=mates/, "their own no isn't explained to them");
 });

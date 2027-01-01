@@ -38,7 +38,11 @@
   const toApprove = (how) => { const m = /^(approve|maybe)-([a-z0-9-]+)$/.exec(how || ''), link = m && location.origin + '/api/coder/connectors/approve/' + m[2], all = m && Object.hasOwn(TOGETHER, m[2]) ? TOGETHER[m[2]] : ''; return !m ? '' : m[1] === 'approve' ? 'Your company has to approve Go Farther first. ' + (all ? 'One approval covers ' + all + '. ' : '') + 'Send this link to its administrator: ' + link : 'The sign-in was not finished. If your company has to approve Go Farther first, send this link to its administrator' + (all ? ' (one approval covers ' + all + ')' : '') + ': ' + link; };
   /** A sign-in that ended with another account than was meant, or needs a company's approval: what is said ("" for any other end). `x`: { how or why, account }. */
   /** Not finished, with the short code that says why (src/coder-mcp.mjs signInCode), so it can be told. 2027-01-01. */
-  const unfinished = (code) => FAILED + (/^[\w.-]{1,40}$/.test(String(code || '')) ? ' Code: ' + code : '');
+  // (Trouble between the service and Go Farther itself isn't the person's, and passes: said so, as pressing again at once would do nothing. 2027-01-01.)
+  // (Our own key there has run out, or isn't set: waiting doesn't help.)
+  const unfinished = (code) => (/^(?:AADSTS(?:70002\d\d|700016|50033|50196|70012|90033|90055)|nokey|temporarily_unavailable|server_error|http5\d\d|http429|unreached)$/.test(String(code || '')) ? 'The sign-in did not finish: the service isn’t taking Go Farther’s sign-ins right now. Nothing is wrong with your account. ' + (/^(?:AADSTS7000222|nokey)$/.test(code) ? 'This one is ours to put right.' : 'Try again in a few minutes.') : FAILED) + (/^[\w.-]{1,40}$/.test(String(code || '')) ? ' Code: ' + code : '');
+  /** Connected, by its name, in the same words for Mates and for Coder (Coder's said only "the connector is ready": not which, of several signed in to one after the other). */
+  const signed = (name) => (name || 'The connector') + ' is connected.';
   const wrongOne = (x, name) => { const ap = toApprove(x.how) || toApprove(x.why); if (ap) return ap; const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
@@ -75,7 +79,9 @@
     const status = (c) => { const [k, t, tip] = words(c), say = tip || (c.status === 'error' && c.error ? say1(c.error) : ''); return '<span class="mcx-st is-' + k + '"' + (say ? ' data-tip="' + esc(say) + '"' : '') + '>' + t + '</span>'; };
     const btn = (c) => c.btn || (c.teamOff ? '' : /^(auth|error)$/.test(c.status) && !c.accounts ? '<button type="button" class="cx-btn' + (c.status === 'auth' ? ' cx-btn-dark' : '') + '" data-cx="sign" data-id="' + esc(c.id) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === c.id ? 'Opening…' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>' : '<button type="button" class="cx-btn" data-cx="open" data-id="' + esc(c.id) + '" aria-label="Manage ' + esc(nameOf(c)) + '">Manage</button>');
     const badge = (n, logo, own) => X.badge(n, logo, own), badgeOf = (c) => c.mark || badge(nameOf(c), c.logo, c.custom);
-    const yours = () => { const q = V.q.trim().toLowerCase(); return [...S.items(), ...(V.list || [])].filter((c) => !q || (c.name + ' ' + c.url).toLowerCase().includes(q)).sort((a, b) => (b.id === 'github') - (a.id === 'github') || AZ(nameOf(a), nameOf(b))); };
+    // (One of several under one name in Discover, as Microsoft 365's are, is found by that name here too. 2027-01-01.)
+    const suiteOf = (c) => (c.url && (V.cat.find((k) => k.suite && X.urlKey(k.url) === X.urlKey(c.url)) || {}).suite) || '';
+    const yours = () => { const q = V.q.trim().toLowerCase(); return [...S.items(), ...(V.list || [])].filter((c) => !q || (c.name + ' ' + c.url + ' ' + suiteOf(c)).toLowerCase().includes(q)).sort((a, b) => (b.id === 'github') - (a.id === 'github') || AZ(nameOf(a), nameOf(b))); };
     const yoursRow = (c) => '<div class="mcx-row' + (c.disabled || c.teamOff || stopped(c) ? ' is-off' : '') + '" data-row="' + esc(c.id) + '"><div class="mcx-n">' + badgeOf(c) + '<span dir="auto">' + esc(nameOf(c)) + (c.accounts ? ' <i>' + c.accounts.length + ' account' + (c.accounts.length > 1 ? 's' : '') + '</i>' : '') + '</span></div><div class="mcx-ty">' + typeOf(c) + '</div>' + status(c) + '<div class="mcx-b">' + btn(c) + '</div></div>';
     /** Discover: each connector once, A to Z. (Two of one company each go by their own name. Several apps under one name, as Microsoft 365 has, stand
      *  together where that name is, 2027-01-01, and are found by it too.) */
@@ -320,6 +326,6 @@
     const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); }, told: (t) => { toList(); V.note = t; draw(); read(); } }; if (side) nowCoder = me; else now = me; return me;
   }
   let now = null, nowCoder = null;
-  window.MateConnectors = { make, wrongOne, unfinished, accountOf, oldApp, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
+  window.MateConnectors = { make, wrongOne, unfinished, signed, accountOf, oldApp, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
     /** What came of a sign-in, said on Coder's page as it is open; false when it isn't. */ told: (t) => { if (!nowCoder || !nowCoder.root.isConnected) return false; nowCoder.told(t); return true; } };
 })();

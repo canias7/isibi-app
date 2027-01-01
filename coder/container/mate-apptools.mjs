@@ -83,10 +83,10 @@ function wordsOf(q) {
 }
 /** A word, and the same one without its plural. */
 const forms = (w) => (/^[a-z]{4,}$/.test(w) ? [w, ...(w.endsWith("ies") ? [w.slice(0, -3) + "y"] : w.endsWith("s") && !w.endsWith("ss") ? [w.slice(0, -1)] : [])] : [w]);
-/** The tools with any of the words, best first: a word in the name counts most (also "mail" for "email"), and one that few tools have counts more. → [[score, tool]] */
+/** The tools with any of the words, best first: a word in the name counts most (also "mail" for "email", and "todo" for "To Do"), and one that few tools have counts more. → [[score, tool]] */
 function ranked(tools, q) {
   const words = wordsOf(q).map(forms); if (!words.length) return [];
-  const rows = tools.map((t) => { const name = fold(t.name + " " + t.label), exact = new Set(split(name)), text = fold(str(t.description) + " " + str(t.searchHint)); return words.map((f) => (f.some((w) => exact.has(w)) ? 4 : f.some((w) => name.includes(w)) ? 3 : [...exact].some((x) => x.length > 3 && f[0].includes(x)) ? 2 : f.some((w) => text.includes(w)) ? 1 : 0)); });
+  const rows = tools.map((t) => { const name = fold(t.name + " " + t.label), tight = letters(t.label), exact = new Set(split(name)), text = fold(str(t.description) + " " + str(t.searchHint)); return words.map((f) => (f.some((w) => exact.has(w)) ? 4 : f.some((w) => name.includes(w) || (w.length > 3 && tight.includes(w))) ? 3 : [...exact].some((x) => x.length > 3 && f[0].includes(x)) ? 2 : f.some((w) => text.includes(w)) ? 1 : 0)); });
   const rare = words.map((_, k) => Math.log(1 + tools.length / Math.max(1, rows.filter((r) => r[k]).length)));
   return tools.map((t, i) => [rows[i].reduce((n, s, k) => n + s * rare[k], 0), t]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]);
 }
@@ -124,15 +124,20 @@ export const findConnectorTools = (tools, query) => look(tools, query).open;
 const near = (tools, name) => ranked(tools, name.replace(/^mcp__/i, "")).slice(0, 5).map(([, t]) => t.name);
 const listed = (names, max = NEAR_MAX) => names.slice(0, max).join(", ") + (names.length > max ? " and " + (names.length - max) + " more" : "");
 const none = (tools, name) => { const l = near(tools, name); return "no connected app has a tool named " + name.slice(0, 80) + (l.length ? ". Names like it: " + l.join(", ") : ""); };
+// (A tool the owner's list has, but not for the Mate now: it is told why, as a call made while that changed is (src/coder-mcp.mjs stoppedNow). Told only that no app has
+// such a tool, with others like it, a Mate took another way to what the owner had set to Never. 2027-01-01.)
+const ASIDE = "Don't do it another way; tell them so.", AWAY = { denied: "the owner has this tool on Never on the Permissions page. " + ASIDE, disabled: "the owner has this plugin turned off now. " + ASIDE, switched_off: "this plugin is turned off in this chat now. " + ASIDE, unclassified: "this tool is turned off in this chat now. " + ASIDE, needs_auth: "this plugin isn't signed in any more. Tell the owner to sign it in again (Plugins, the connector, Sign in) and to ask again." };
+/** Why a tool isn't there (`gone`: the Worker's reasons, by the tool's name), in words, or "". */
+export const awayWhy = (gone, name) => { const k = gone && typeof gone === "object" && Object.hasOwn(gone, name) ? gone[name] : ""; return typeof k === "string" && Object.hasOwn(AWAY, k) ? AWAY[k] : ""; };
 /** A tool in one line, for the list of an app's. */
 const brief = (t, max) => { const d = str(t.description).replace(/^From the .{1,80}? connector \(MCP\)\.\s*/, "").replace(/\s+/g, " ").trim(), c = [...d]; return named(t) + (max && d ? ": " + (c.length > max ? c.slice(0, max).join("").trimEnd() + "…" : d) : ""); };
 /** An app's tools, one line each: shorter lines when there are very many, never fewer tools. */
 const lines = (tools) => { for (const max of [140, 80, 40]) { const l = tools.map((t) => brief(t, max)).join("\n"); if (l.length <= LINES_CHARS) return l; } return tools.map((t) => brief(t, 0)).join("\n"); };
 /**
- * A SEARCH'S ANSWER: the text of what it opens, an app's tools by name, and, in words, everything it does not give. `convo`: what is open already.
+ * A SEARCH'S ANSWER: the text of what it opens, an app's tools by name, and, in words, everything it does not give. `convo`: what is open already. `gone`: awayWhy's.
  * → { text, found } (`found`: the tools it gave, for its step).
  */
-export function searchAnswer(tools, query, convo) {
+export function searchAnswer(tools, query, convo, gone = null) {
   const r = look(tools, query), out = [], sent = [], open = [], now = [], wait = []; let size = 0;
   for (const t of r.open) {
     if (t.alwaysLoad) { sent.push(t.name); continue; }
@@ -146,7 +151,7 @@ export function searchAnswer(tools, query, convo) {
   if (wait.length) out.push("NOT opened, this answer is full: search again for " + wait.join(", "));
   if (r.also.length) out.push("They match too and are not opened: " + listed(r.also.map((t) => t.name)));
   for (const [app, its] of r.apps) out.push(app + " has " + (its.length === 1 ? "1 tool" : its.length + " tools") + ". Open the ones you need by name:\n" + lines(its));
-  for (const n of r.none) out.push("Not found: " + none(tools, n) + ".");
+  for (const n of r.none) { const why = awayWhy(gone, n); out.push(why ? "Not opened: " + n + ": " + why : "Not found: " + none(tools, n) + "."); }
   return { text: out.join("\n\n") || "No tool matches that. Their names are in this tool's description: give exact names, an app's name, or other words (most apps describe their tools in English).", found: [...new Set([...r.open, ...[...r.apps.values()].flat()])] };
 }
 
@@ -170,9 +175,9 @@ const parsed = (a) => { if (typeof a !== "string") return isObj(a) ? a : {}; try
  * THE AI'S ANSWER WITH EACH connector_use AS THE APP TOOL'S OWN CALL, before anything else looks at it. One that can't be made is left as
  * connector_use, and what the AI is told of it is in `no` (by the call's id, as readCalls gives it): nothing is asked, shown or run for it.
  * `tools`: the app tools there are (never one on Never). `own(name)`: whether it is a tool of its own. `held`: names only, so a tool called
- * straight by its name is looked at too. → { msg, no }
+ * straight by its name is looked at too. `gone`: awayWhy's. → { msg, no }
  */
-export function ownCalls(msg, { tools, convo, own, held }) {
+export function ownCalls(msg, { tools, convo, own, held, gone = null }) {
   const no = new Map(); if (!msg || !Array.isArray(msg.tool_calls) || !tools.length) return { msg, no };
   const find = new Map(tools.map((t) => [t.name, t]));
   const calls = msg.tool_calls.map((c, i) => {
@@ -182,7 +187,7 @@ export function ownCalls(msg, { tools, convo, own, held }) {
     const refuse = (why, t) => { no.set(id, "error: " + why + (t && !isOpen(t, convo) ? "\nThe tool's own text, open from now on:\n" + toolText(t) : "")); return fixed ? c : { ...c, function: { ...f, name: USE_TOOL, arguments: JSON.stringify({ name: f.name, input: a }) } }; };
     const name = fixed ? str(a.name).trim() : f.name;
     if (!name) return refuse("give name, the exact name of the app tool (" + SEARCH_TOOL + " has them), and input, what it takes");
-    const t = straight || find.get(name);
+    const t = straight || find.get(name), away = t ? "" : awayWhy(gone, name); if (away) { no.set(id, "not done: " + away); return c; }
     if (!t) return refuse(own(name) ? name + " is a tool of your own: call it by its name, not through " + USE_TOOL : none(tools, name) + ". Find the right one with " + SEARCH_TOOL);
     let input = a;
     if (fixed) {

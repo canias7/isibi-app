@@ -1310,6 +1310,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (mateMoved()) return { status: 400, body: { ok: false, error: mateMoved() } };
         if (mateLook) await withinMs(mateLook, RELOAD_WAIT_MS);
         if (mateSkills && Array.isArray(mateSkills.kept)) b.mateSkills = mateSkills.kept; else if (mateSkills && mateSkills.down) b.mateSkillsDown = true;
+        if (gl && acct.connectorsGone && typeof acct.connectorsGone === "object") b.connectorsGone = acct.connectorsGone; // (why a tool isn't there any more: mate-apptools.mjs awayWhy)
         if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = gl ? null : styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }

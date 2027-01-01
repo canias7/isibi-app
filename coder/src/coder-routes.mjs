@@ -2322,13 +2322,15 @@ export async function handleCoder(request, env, ctx, deps) {
     // (A no that may be their company's: what to do about it is said. In the app's case here, in the browser it opened, as an app from before doesn't know it.)
     const turned = url.searchParams.get("error") ? approvalIn(begun.own, url.searchParams.get("error_description"), url.searchParams.get("error")) : "";
     if (turned && isAppNonce(begun.nonce)) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return notePage("Not connected", approvalWords(turned, back), "gofarther://back?connector=failed" + whose); }
-    if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
-    let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
     // (`why`: the short code of what went wrong, for the page to show. Not for somebody's own no there.)
-    const no = url.searchParams.get("error") ? signInCode(url.searchParams.get("error"), url.searchParams.get("error_description")) : "";
-    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=" + (turned && nonce === begun.nonce ? turned : "failed" + (no && no !== "access_denied" ? "&why=" + encodeURIComponent(no) : "")) + whose); }
+    const said = url.searchParams.get("error") ? signInCode(url.searchParams.get("error"), url.searchParams.get("error_description")) : "", no = said === "access_denied" ? "" : said;
+    if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", why: no, ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
+    let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
+    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=" + (turned && nonce === begun.nonce ? turned : "failed" + (no ? "&why=" + encodeURIComponent(no) : "")) + whose); }
     // (Begun somewhere else: a browser without this one's mark, as when a desktop app from before 0.1.102 opened it. It went to the front page without a word.
     // Not finished, as before; and said. 2026-12-30.)
+    // (Its mark lasts as long as the sign-in, 15 minutes: after that it is the time that ran out, not another browser. 2027-01-01.)
+    if (!cookie && begun.uid && begun.until < Date.now()) return to("?connector=failed&why=ended" + whose);
     if (!cookie && begun.uid) { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: "", fetchFn }).catch(() => {}); return notePage("Not connected", "This sign-in was started somewhere else, like the Go Farther app, so it can’t be finished here. Go back there and try again. If it is the app, update it first."); }
     let id = "", how = "connected";
     try {
@@ -2339,7 +2341,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (Which account it was goes by its id: the page has its name in the list.)
     catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed&why=" + encodeURIComponent(signInCode((e && e.code) || "save"))) + whose); }
-    return to("?connector=" + how + (whose ? whose + "&id=" + id : ""));
+    return to("?connector=" + how + whose + "&id=" + id);
   }
 
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).

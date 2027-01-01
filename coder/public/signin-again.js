@@ -12,12 +12,13 @@
   const whoNow = () => (window.Auth && window.Auth.userId && window.Auth.userId()) || '';
   /** Whether a sign-in that came back (`q`: its connector, for, state, and `at`: whose it is) is the one begun on a card. */
   const mine = (q, w) => !!w && (q.for === 'mates') === w.mates && (q.connector !== 'finish' || q.state === w.state) && (!q.at || !w.of || q.at === w.of);
-  const wrong = (how, w) => (window.MateConnectors && window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or open .*$/, '.')) || FAILED;
+  // (`code`: why not, in short, as the Connectors page says it. 2027-01-01.)
+  const wrong = (how, w, code) => (window.MateConnectors && (window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or open .*$/, '.') || window.MateConnectors.unfinished(code))) || FAILED;
 
   // ── BACK FROM A SIGN-IN ── the address is the chat's from the start, so that chat opens.
   let come = null;
   try {
-    const u = new URLSearchParams(location.search), q = {}; for (const k of ['connector', 'for', 'code', 'state', 'iss', 'at']) q[k] = u.get(k) || '';
+    const u = new URLSearchParams(location.search), q = {}; for (const k of ['connector', 'for', 'code', 'state', 'iss', 'at', 'why']) q[k] = u.get(k) || '';
     const w = q.connector ? store.get() : null;
     if (mine(q, w)) { store.set(null); come = { q, w }; history.replaceState(null, '', (w.mates ? '/gloopy' : '/') + '?chat=' + encodeURIComponent(w.chat)); }
   } catch (e) { /* the page opens as it is */ }
@@ -32,9 +33,9 @@
     async function look() {
       const chat = X.chat(); if (V.chat !== chat) { V.chat = chat; V.card = null; V.busy = false; V.note = V.err = ''; } if (!chat) return;
       if (come && come.w.mates === !!X.mates && come.w.chat === chat) {
-        const { q, w } = come; come = null; let how = q.connector;
-        if (how === 'finish') { const r = await finish(q); how = r && r.status === 200 ? 'connected' : (r && r.data && r.data.why) || 'failed'; }
-        if (how !== 'connected') V.err = wrong(how, w);
+        const { q, w } = come; come = null; let how = q.connector, code = q.why;
+        if (how === 'finish') { const r = await finish(q); how = r && r.status === 200 ? 'connected' : (r && r.data && r.data.why) || 'failed'; code = r && r.data && r.data.code; }
+        if (how !== 'connected') V.err = wrong(how, w, code);
       }
       const n = ++V.n, r = await Promise.resolve(X.call('/connectors/ended?chat=' + encodeURIComponent(chat))).catch(() => null);
       if (n !== V.n || X.chat() !== chat || !r || r.status !== 200 || !r.data) return;
@@ -81,8 +82,8 @@
     async back(q) {
       const w = store.get(); if (!q || !mine({ connector: q.connector || '', for: q.for || '', state: q.state || '' }, w)) return false;
       store.set(null); const v = all.find((x) => x.mates === w.mates); if (!v) return false;
-      let how = 'failed'; if (q.connector === 'finish') { const r = await v.finish(q); how = r && r.status === 200 ? 'connected' : (r && r.data && r.data.why) || 'failed'; }
-      if (how !== 'connected') v.say(wrong(how, w)); await v.look(); return { chat: w.chat, mates: w.mates, ok: how === 'connected' };
+      let how = 'failed', code = q.why; if (q.connector === 'finish') { const r = await v.finish(q); how = r && r.status === 200 ? 'connected' : (r && r.data && r.data.why) || 'failed'; code = r && r.data && r.data.code; }
+      if (how !== 'connected') v.say(wrong(how, w, code)); await v.look(); return { chat: w.chat, mates: w.mates, ok: how === 'connected' };
     },
   };
 })();

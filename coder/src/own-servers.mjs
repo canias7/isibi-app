@@ -43,9 +43,12 @@ export async function answer(server, { method = "GET", headers = {}, body = "", 
     const r = await t.run(server.open(token, net), args), out = typeof r === "string" ? { text: r } : r;
     return ok({ content: [{ type: "text", text: out.text }, ...(out.content || [])] });
   } catch (e) {
-    if (e instanceof SignedOut) return signIn();
-    if (!(e instanceof Say) && !(signal && signal.aborted)) console.log("own server: " + server.title + ", " + String(p.name || m.method).slice(0, 60) + ": " + String((e && e.name) || "error"));
-    const text = e instanceof Say ? e.message : "Something went wrong on Go Farther’s side, so it may not be done. Look before trying again.";
+    // (A tool's own no with a 401 isn't always the sign-in's end: Microsoft says 401 too where a kind of account has no such thing, a personal one most
+    // often. So the sign-in is asked about by itself; still good, it is that tool's trouble only, and nobody is asked to sign in again. 2027-01-01.)
+    let why = e; if (e instanceof SignedOut && m.method === "tools/call") why = await server.check(token, net).then(() => new Say(server.title + " turned this down, although the sign-in works. This account may have nothing of that kind there, or it isn’t offered for this kind of account."), (x) => x);
+    if (why instanceof SignedOut) return signIn();
+    if (!(why instanceof Say) && !(signal && signal.aborted)) console.log("own server: " + server.title + ", " + String(p.name || m.method).slice(0, 60) + ": " + String((why && why.name) || "error"));
+    const text = why instanceof Say ? why.message : "Something went wrong on Go Farther’s side, so it may not be done. Look before trying again.";
     return m.method === "tools/call" ? ok({ content: [{ type: "text", text }], isError: true }) : no(-32000, text);
   }
 }

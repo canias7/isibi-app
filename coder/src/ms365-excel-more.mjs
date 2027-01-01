@@ -5,7 +5,7 @@
 // (ms365-book*.mjs), where only what has to change is changed. What others count on isn't deleted in either: for Excel at Microsoft the file is looked at first.
 import { Say } from "./own-words.mjs";
 import { part, quoted } from "./ms365-graph.mjs";
-import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared } from "./ms365-files.mjs";
+import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared, sought } from "./ms365-files.mjs";
 import { zoneOf } from "./ms365-time.mjs";
 import { sheetOf, rangeOf, rangeName, colName, colNumber, cellsOf, openBook, dayLook, COLS_MAX, ROWS_MAX } from "./ms365-office.mjs";
 import { bookAt, at, onlyWords, sheetsOf, bare, usedOf, onSheet, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
@@ -36,7 +36,7 @@ async function books(g, a) {
     const f = await fileAt(g, a.folder); if (!f.folder && !f.root) throw new Say("“" + f.path + "” is a file, not a folder."); if (f.shared) throw new Say("Not done: for a shared folder ask for the link to the workbook itself."); const r = await g.list(f.at + "/children", { $top: 200, $select: "id,name,size,file,folder,lastModifiedDateTime" }, 500), up = f.path === "/" ? "" : f.path, word = String(a.query || "").toLowerCase(), l = r.items.filter((x) => x.name.toLowerCase().includes(word) && BOOKS.test(x.name)), dirs = r.items.filter((x) => x.folder);
     return (l.length ? l.length + (l.length === 1 ? " workbook in “" : " workbooks in “") + f.path + "”. Times are in " + tz + ".\n" + l.slice(0, n).map((x) => line(x, up + "/" + x.name, tz)).join("\n") + (l.length > n ? "\n- and " + (l.length - n) + " more" : "") : "There are no workbooks in “" + f.path + "”" + (word ? " with that name" : "") + ".") + (dirs.length ? "\nFolders in it: " + dirs.slice(0, 50).map((x) => x.name).join(", ") + "." : "");
   }
-  const r = await g.list("/me/drive/root/search(q=" + part(quoted(a.query || ".xlsx")) + ")", { $top: 200, $select: "id,name,size,file,folder,lastModifiedDateTime,parentReference,remoteItem" }, 200, { keep: (x) => BOOKS.test(x.name || ""), seen: 1000 }), l = [...r.items].sort((x, y) => when(y).localeCompare(when(x))).slice(0, n), out = []; for (const x of l) out.push(line(x, await placed(g, x), tz));
+  const r = await g.list("/me/drive/root/search(q=" + part(quoted(a.query ? sought(a.query) : ".xlsx")) + ")", { $top: 200, $select: "id,name,size,file,folder,lastModifiedDateTime,parentReference,remoteItem" }, 200, { keep: (x) => BOOKS.test(x.name || ""), seen: 1000 }), l = [...r.items].sort((x, y) => when(y).localeCompare(when(x))).slice(0, n), out = []; for (const x of l) out.push(line(x, await placed(g, x), tz));
   return out.length ? (a.query ? out.length + " found" : "The last changed") + (r.items.length > n || r.more ? " (there are more)" : "") + ". Times are in " + tz + ".\n" + out.join("\n") : a.query ? "No workbook was found for “" + a.query + "”." : "There are no workbooks in their OneDrive.";
 }
 async function create(g, a) {

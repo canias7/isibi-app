@@ -131,7 +131,7 @@ import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor
 import { cleanLive } from "./mate-live.mjs";
 import { MATE_PAGE_TOOL_NAMES, pageRowName, pageWords, cardWords } from "./mate-page.mjs";
 import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from "./connector-accounts.mjs";
-import { CONNECTOR_DESC_UPFRONT, CONNECTOR_DESC_FOUND, CONNECTOR_USE_TOOL, SEARCH_TOOL as CONNECTOR_SEARCH, asSent, deferConnectors, ownCalls, searchAnswer, searchTool } from "./mate-apptools.mjs";
+import { CONNECTOR_DESC_UPFRONT, CONNECTOR_DESC_FOUND, CONNECTOR_USE_TOOL, SEARCH_TOOL as CONNECTOR_SEARCH, asSent, awayWhy, deferConnectors, ownCalls, searchAnswer, searchTool } from "./mate-apptools.mjs";
 export { CONNECTOR_DESC_UPFRONT, CONNECTOR_DESC_FOUND, CONNECTOR_UPFRONT_CHARS, deferConnectors, findConnectorTools, searchTool } from "./mate-apptools.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, DEFAULTS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { filesMade, commandRows } from "./mate-commands.mjs";
@@ -8349,7 +8349,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       return end("send", { why: "output token maximum" });
     }
     // (A Mate's call of an app's tool through the fixed tool is that tool's own call from here on: mate-apptools.mjs. 2027-01-01.)
-    const { msg, no: cantUse } = back || !offered || subagent ? { msg: back ? back.msg : answer && answer.message ? answer.message : null, no: new Map() } : ownCalls((answer && answer.message) || null, { tools: mcpTools, convo, own: (n) => offered.has(n) || (gTs && n === TOOL_SEARCH), held: mcpDeferred });
+    const { msg, no: cantUse } = back || !offered || subagent ? { msg: back ? back.msg : answer && answer.message ? answer.message : null, no: new Map() } : ownCalls((answer && answer.message) || null, { tools: mcpTools, convo, own: (n) => offered.has(n) || (gTs && n === TOOL_SEARCH), held: mcpDeferred, gone: tsGone });
     if (!msg) { emit({ type: "error", text: "The AI gave no answer." }); return end("no-tool"); }
     const said = back ? "" : typeof msg.content === "string" ? msg.content.trim() : "";
     const calls = readCalls(msg);
@@ -9264,7 +9264,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "options" || c.name === "find_offers" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "create_image" || c.name === "create_video" || c.name === "watch" || c.name === "todo" || LINE_TOOL_NAMES.includes(c.name) || PHONE_TOOL_NAMES.includes(c.name))) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
-      if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, ...Object.fromEntries(MATE_PAGE_TOOL_NAMES.map((n) => [n, "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is"])), request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
+      if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, ...Object.fromEntries(MATE_PAGE_TOOL_NAMES.map((n) => [n, "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is"])), request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } { const why = subagent ? "" : awayWhy(tsGone, c.name); if (why) { reply("not done: " + why); continue; } } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
       // (Mate's own tools: a list or an object where words are meant would be shown and used as "[object Object]". 2026-12-25.)
       if (offered && offered.has(c.name)) {
         const own2 = tools.find((t) => t && t.function && t.function.name === c.name), props = (own2 && own2.function.parameters && own2.function.parameters.properties) || {};
@@ -13564,7 +13564,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         reply("ok: the owner now sees the Suggested connectors card (Connect, Use or Reconnect for each one that is not connected or is off in this chat, and Browse more connectors; the ones already connected are left out). " + (on.length ? "Connectors on in this chat: " + on.join(", ") + ". " : "No connector is on in this chat. ") + (bad.length ? "Can't be reached: " + bad.join(", ") + ". " : "") + "Tell the owner in a sentence; do not ask for keys.");
       } else if (c.name === "connector_search" && mcpDeferred) {
         // (What it opens is this answer, in the chat; the list of tools stays as it is. mate-apptools.mjs)
-        const { text, found } = searchAnswer(mcpTools, c.args.query, convo);
+        const { text, found } = searchAnswer(mcpTools, c.args.query, convo, tsGone);
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Searched", command: "connectors for " + JSON.stringify(scrub(String(c.args.query || "")).slice(0, 100)) });
         emit({ type: "result", id: c.id, code: 0, output: found.length ? found.map((t) => t.label).join("\n") : "(none found)" });
         reply(text);
