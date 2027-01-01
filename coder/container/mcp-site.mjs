@@ -34,3 +34,17 @@ export function issuerOf(settings, asked) {
   const own = !token || sameSite(named, token) || (named === "https://accounts.google.com" && token.startsWith("https://oauth2.googleapis.com/"));
   return named && (named === asked || own) ? named : asked;
 }
+
+/**
+ * A SIGN-IN THAT LASTS (2027-01-01): what a sign-in page must be asked, beside the scope, for one that can be renewed. → { google, consent }
+ * OpenID Connect 1.0, 11: `offline_access` is ignored "unless the prompt parameter value contains consent", so services that follow it gave one that ended, often after an hour. Every MCP client
+ * made with the official library asks so. Not where the page's own list of prompts (`prompts`) lacks it, and not at Microsoft, which needs none: in a company where only an administrator may
+ * approve apps, asking for the yes again stops everybody, though it was given.
+ * GOOGLE (its own servers, with an app the person registered there) has a way of its own and no scope for it: `access_type` "'online' (default) or 'offline' (gets refresh_token)", and again only with a new yes.
+ */
+const MICROSOFT = /(?:^|\.)(?:microsoftonline\.(?:com|us|cn)|windows\.net|ciamlogin\.com)$/i;
+export function lasting(authorize, scopes, prompts) {
+  let host = ""; try { host = new URL(String(authorize)).hostname; } catch { /* no address */ }
+  const google = host === "accounts.google.com";
+  return { google, consent: (google || scopes.includes("offline_access")) && !MICROSOFT.test(host) && (!Array.isArray(prompts) || prompts.includes("consent")) };
+}

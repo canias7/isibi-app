@@ -74,12 +74,31 @@ test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished t
 });
 
 test("PA3b the app closed by the phone during a connector's sign-in: the link opens it and the sign-in is finished; opened again later from the recent apps, the same link does nothing and says nothing", skip, async () => {
-  const link1 = "gofarther://back?connector=finish&code=c9&state=s9", a = await app({ ready: false, phone: { launch: link1 }, api: (k) => (k === "POST /api/coder/connectors/finish" ? { ok: true, id: "c1", name: "Notion", for: "coder" } : undefined) });
-  const sent = () => a.posts("/connectors/finish").length; for (let i = 0; i < 80 && !sent(); i++) await a.p.waitForTimeout(50); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c9", state: "s9", iss: "" }]);
-  assert.doesNotMatch(await a.p.evaluate(() => JSON.stringify({ ...localStorage })), /c9|s9/, "nothing of the link is kept");
+  const link1 = "gofarther://back?connector=finish&code=c9-once&state=s9-once", a = await app({ ready: false, phone: { launch: link1 }, api: (k) => (k === "POST /api/coder/connectors/finish" ? { ok: true, id: "c1", name: "Notion", for: "coder" } : undefined) });
+  const sent = () => a.posts("/connectors/finish").length; for (let i = 0; i < 80 && !sent(); i++) await a.p.waitForTimeout(50); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c9-once", state: "s9-once", iss: "" }]);
+  assert.doesNotMatch(await a.p.evaluate(() => JSON.stringify({ ...localStorage })), /[cs]9-once/, "nothing of the link is kept");
   // (A new window of the same phone: what the page kept for one run of the app is gone, what it keeps for good is there.)
   const q = await a.ctx.newPage(); await q.goto(ORIGIN + "/"); await q.waitForFunction(() => window.gfPhone && window.__native.of("App.getLaunchUrl").length); await q.waitForTimeout(1500);
   assert.equal(sent(), 1); assert.equal(new URL(q.url()).search, ""); assert.deepEqual(a.errors, []); await a.ctx.close();
+});
+
+test("PA3c a phone with no line for a moment as it comes back from its browser: a connector's sign-in is finished when the line is there; a no from the server is said at once", skip, async () => {
+  const a = await app({ api: (k) => (k === "POST /api/coder/connectors/finish" ? { ok: true, for: "coder", id: "c1", name: "Linear" } : undefined) }); let tries = 0;
+  await a.ctx.route("**/api/coder/connectors/finish**", (r) => (++tries < 3 ? r.abort("connectionreset") : r.fallback()));
+  await a.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2" }); await a.p.waitForSelector("text=Linear is connected."); assert.equal(tries, 3); assert.equal(a.posts("/connectors/finish").length, 1, "it arrived once"); await a.ctx.close();
+  const b = await app(); let n = 0; await b.ctx.route("**/api/coder/connectors/finish**", (r) => { n++; return r.fulfill({ status: 400, json: { error: "The sign-in did not finish. Try again.", code: "ended" } }); });
+  await b.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2" }); await b.p.waitForFunction(() => /The sign-in did not finish/.test(document.body.innerText)); await b.p.waitForTimeout(1500); assert.equal(n, 1); await b.ctx.close();
+});
+
+test("PA3d the same for GitHub: finished when the line is there; arrived though its answer was lost, it is connected; a no is said at once", skip, async () => {
+  const NO = /GitHub did not connect/, back = (a) => a.fire("App", "appUrlOpen", { url: "gofarther://back?github=finish&code=c1&state=s1" }), text = (a) => a.p.evaluate(() => document.body.innerText);
+  for (const [what, was] of [["lost on the way", false], ["lost on the way back", true], ["turned down", false]]) {
+    let gh = was, n = 0; const a = await app({ api: (k) => (k === "GET /api/coder/github" ? { ok: true, connected: gh, login: gh ? "ana" : "" } : undefined) });
+    await a.ctx.route("**/api/coder/github/finish", (r) => (++n < 2 && what !== "turned down" ? r.abort("connectionreset") : what === "lost on the way" ? (gh = true, r.fulfill({ json: { ok: true } })) : r.fulfill({ status: 502, json: { error: "GitHub did not connect. Try again." } })));
+    await back(a); for (let i = 0; i < 60 && n < (what === "turned down" ? 1 : 2); i++) await a.p.waitForTimeout(50);
+    if (what === "turned down") await a.p.waitForFunction(() => /GitHub did not connect/.test(document.body.innerText)); else { await a.p.waitForTimeout(900); assert.doesNotMatch(await text(a), NO, what); assert.equal(gh, true); }
+    assert.equal(n, what === "turned down" ? 1 : 2, what); await a.ctx.close();
+  }
 });
 
 test("PA4 a file a chat made: into Downloads on Android with Share beside it, the share sheet on an iPhone and an older Android", skip, async () => {

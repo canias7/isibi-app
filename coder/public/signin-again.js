@@ -15,6 +15,21 @@
   // (`code`: why not, in short, as the Connectors page says it. 2027-01-01.)
   const wrong = (how, w, code) => (window.MateConnectors && (window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or open .*$/, '.') || window.MateConnectors.unfinished(code))) || FAILED;
 
+  /**
+   * A SIGN-IN THAT CAME BACK TO AN APP, FINISHED (`call`: the page's own; `q`: what came with it). A phone that has just come back from its browser often has
+   * no line for a moment, and the sign-in was lost with that one call. Asked again then: the server finishes each once, and says so the next time. 2027-01-01.
+   * `github`: GitHub's, the same way. Its second no may be for one that arrived though its answer was lost, so it is asked whether GitHub is connected.
+   */
+  async function finishIt(call, q, github) {
+    const ask = (path, o) => Promise.resolve(call(path, o)).catch(() => null), body = JSON.stringify(github ? { code: q.code || '', state: q.state || '' } : { code: q.code || '', state: q.state || '', iss: q.iss || '' });
+    for (let i = 0; ; i++) {
+      const r = await ask(github ? '/github/finish' : '/connectors/finish', { method: 'POST', body, limit: 90000 });
+      if (github && i && r && r.status && r.status !== 200) { const g = await ask('/github'); return g && g.status === 200 && g.data && g.data.connected ? { status: 200, data: {} } : r; }
+      if ((r && r.status && (github || r.status < 500)) || i > 2) return r || { status: 0, data: {} };
+      await new Promise((ok) => setTimeout(ok, [1000, 3000, 6000][i]));
+    }
+  }
+
   // ── BACK FROM A SIGN-IN ── the address is the chat's from the start, so that chat opens.
   let come = null;
   try {
@@ -29,7 +44,7 @@
     const V = { chat: '', card: null, busy: false, note: '', err: '', n: 0 };
     const shown = () => !!X.S.root && X.S.root.isConnected && !!X.S.root.getClientRects().length && !document.hidden;
     const post = (path, b) => Promise.resolve(X.call(path, { method: 'POST', body: JSON.stringify(b) })).catch(() => null);
-    const finish = (q) => post('/connectors/finish', { code: q.code || '', state: q.state || '', iss: q.iss || '' });
+    const finish = (q) => finishIt(X.call, q);
     async function look() {
       const chat = X.chat(); if (V.chat !== chat) { V.chat = chat; V.card = null; V.busy = false; V.note = V.err = ''; } if (!chat) return;
       if (come && come.w.mates === !!X.mates && come.w.chat === chat) {
@@ -62,6 +77,8 @@
     // (Signed in, or put away, on another device or the Connectors page: looked at again often while a card shows, else now and then.)
     let beat = 0; setInterval(() => { beat++; if (shown() && (V.card || beat % 6 === 0)) look(); }, Number(window.__gfSignMs) || LOOK_MS);
     for (const [o, ev] of [[window, 'focus'], [document, 'visibilitychange'], [window, 'gf:signin-closed'], [window, 'gf:signin-done']]) o.addEventListener(ev, () => { if (shown() && X.chat()) look(); });
+    // (The browser's Back from the service's page shows this page as it was left, its Sign in waiting: it can be pressed again. 2027-01-01.)
+    window.addEventListener('pageshow', (e) => { if (!e.persisted || !V.busy) return; V.busy = false; X.draw(); look(); });
     const html = () => {
       const chat = X.chat(); if (chat !== V.chat) setTimeout(look, 0); // (another chat was opened: its own card is asked for)
       const c = chat && chat === V.chat ? V.card : null; if (!c) return '';
@@ -75,7 +92,7 @@
     const me = { html, look, mates: !!X.mates, finish, say: (t) => { V.err = t; } }; all.push(me); return me;
   }
   window.SigninAgain = {
-    make,
+    make, finish: finishIt,
     /** Another sign-in is beginning: its return is its own. */
     forget: () => store.set(null),
     /** The desktop app's link back (coder.js signedBack): true when it was a card's; the page is still on its chat, and the card goes or says why not. */

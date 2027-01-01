@@ -27,7 +27,7 @@ async function computer(run) {
   w.chat = async () => { const m = L.makeLocalMcp({ home, folder, fetchFn: w.fetchFn, auth: w.auth, choicesFile: join(top, "c.json"), wait: async () => {} }); open.push(m); await m.sync(); return m; };
   try { return await run(w); } finally { for (const m of open) await m.close(); rmSync(top, { recursive: true, force: true }); }
 }
-const PASSING = { "down": () => new Response("no", { status: 503 }), "too busy": () => J({ error: "slow_down" }, 429), "a page in place of an answer": () => new Response("<h1>back soon</h1>", { headers: { "content-type": "text/html" } }), "not reached": () => { throw new TypeError("fetch failed"); } };
+const PASSING = { "down": () => new Response("no", { status: 503 }), "too busy": () => J({ error: "slow_down" }, 429), "a page in place of an answer": () => new Response("<h1>back soon</h1>", { headers: { "content-type": "text/html" } }), "a page that stands before it": () => new Response("<h1>Just a moment</h1>", { status: 403, headers: { "content-type": "text/html" } }), "not reached": () => { throw new TypeError("fetch failed"); } };
 const row = (m) => m.status()[0], add = (m) => m.call("mcp__board__add", {});
 
 test("a renewal that fails for a trouble that passes asks for no new sign-in, and the next call works", async () => {

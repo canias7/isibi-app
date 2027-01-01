@@ -135,6 +135,8 @@ test("CT4 a server that lists its tools before sign-in: it connects at once, a t
   assert.equal(a.signIn, undefined, "no sign-in asked for");
   assert.equal(a.connector.status, "ok");
   assert.deepEqual(a.connector.tools.map((t) => t.name), ["whoami"]);
+  // A plain check of a connector that is fine does not open a sign-in.
+  assert.equal((await addConnector(env, bucket, "u1", { id: a.connector.id, nonce: "n2", fetchFn })).signIn, undefined);
   const r = await callTool(env, bucket, "u1", a.connector.id, "whoami", {}, { fetchFn });
   assert.equal(r.isError, true);
   assert.match(r.text, /needs the owner to sign in/);
@@ -142,9 +144,9 @@ test("CT4 a server that lists its tools before sign-in: it connects at once, a t
   // Sign in (the page's Reconnect / Sign in, the same address again): the list still answers without a token, so the sign-in opens.
   const b = await addConnector(env, bucket, "u1", { id: a.connector.id, nonce: "n1", fetchFn });
   assert.match(b.signIn, /^https:\/\/auth\.example\.com\/authorize\?.*client_id=client-9/);
-  // A plain check of a connector that is fine does not open one.
-  const c = await addConnector(env, bucket, "u1", { id: a.connector.id, nonce: "n2", fetchFn });
-  assert.equal(c.signIn, undefined);
+  // Left there and pressed again: it opens again, as nobody has signed in. (Until 2027-01-01 it was called connected then, and the next use asked again.)
+  const c = await addConnector(env, bucket, "u1", { id: a.connector.id, nonce: "n3", fetchFn });
+  assert.match(c.signIn, /^https:\/\/auth\.example\.com\/authorize\?/); assert.equal(c.connector.status, "auth");
 });
 
 test("CT5 the page's code: Discover by company, logos on every row, no Coming later", () => {

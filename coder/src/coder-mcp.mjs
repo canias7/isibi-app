@@ -25,7 +25,7 @@ import { readJson, updateJson, StoreError } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
-import { issuerOf } from "../container/mcp-site.mjs";
+import { issuerOf, lasting } from "../container/mcp-site.mjs";
 // (A chat's session with an app, kept between its calls. 2026-12-30.)
 import { chatSession, endSession, openSessions, TOUCH_MS } from "./connector-sessions.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
@@ -568,6 +568,15 @@ export class NeedsSignIn extends Error {
  * while connecting, says that the sign-in is over.
  */
 const refusedCall = (e) => e instanceof NeedsSignIn && e.status === 403 && e.during === "tools/call";
+/**
+ * SIGNED IN, AND THE APP SAYS NO TO THE WHOLE ACCOUNT (2027-01-01): a 403 while connecting, with a sign-in that is good: just given, just renewed, or not run out.
+ * Its administrator or its plan doesn't allow it, or a page stands before it. Taken for the end of the sign-in, it read "Needs sign-in", and Sign in opened, came
+ * back and was asked for again, for good. It is said as what it is, and the sign-in stays.
+ */
+const NO_ACCESS = "the MCP server said no to this account (403)", CONNECTING = ["initialize", "tools/list", "server/discover"];
+const saidNo = (e) => (e instanceof NeedsSignIn && e.status === 403 && !e.scope && !e.ended && CONNECTING.includes(e.during) ? Object.assign(new Error(NO_ACCESS + (e.said ? ": " + errText(e.said) : "")), { status: 403, during: e.during, noAccess: true }) : e);
+/** Whether a sign-in that can't be renewed is still good: its time isn't over; or, with none given, the app said the same the moment it was made. */
+async function holdsYet(env, c, now) { try { const o = (await unseal(env, c.box)).oauth; return !!o && !o.refresh && (o.expires ? o.expires > now : c.status === "error" && String(c.error || "").startsWith(NO_ACCESS)); } catch { return false; } }
 /** (Said no before anything was done, as far as the protocol tells: never reached, a 4xx, a call it doesn't know. For money: anything else may have gone.) */
 const turnedAway = (e) => !!e && (e.unsent === true || e.moved === true || (e.status >= 400 && e.status < 500 && ![408, 409].includes(e.status)) || [-32700, -32600, -32601, -32602].includes(e.rpcCode));
 /** What is said of it: the app's own words, or which permission it wants (then Reconnect asks for that one). */
@@ -847,7 +856,7 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
     // (A network error as Claude Code counts it, `network`: netError; one of Coder's own time limits is not one: `timedOut`.)
     catch (e) { done(); if (e && e.moved) throw Object.assign(e, { first: method === "initialize" }); if (why) await tellCancelled(); if (why === "stop") throw stoppedCall(); throw Object.assign(transient(new Error(why ? said() : "the MCP server could not be reached")), { first: method === "initialize", ...(why ? { timedOut: true } : netError(e) ? { network: true } : {}), ...(!why && neverLeft(e) ? { unsent: true } : {}) }); }
     // (Claude Code: a server "needs auth" on 401 Unauthorized or 403 Forbidden.)
-    if (res.status === 401 || res.status === 403) { const words = call && res.status === 403 ? wordsOf(await bodyStart(res, ctl.signal)) : ""; done(); throw Object.assign(new NeedsSignIn(res.headers.get("www-authenticate")), { status: res.status, during: method, ...(words ? { words } : {}) }); }
+    if (res.status === 401 || res.status === 403) { const words = res.status === 403 && (call || token) ? wordsOf(await bodyStart(res, ctl.signal)) : ""; done(); throw Object.assign(new NeedsSignIn(res.headers.get("www-authenticate")), { status: res.status, during: method, ...(words ? { [call ? "words" : "said"]: words } : {}) }); }
     // (MCP 2026-07-28: a 400 whose body is the JSON-RPC error for this request is its answer, as Claude Code's transport reads
     // it: an unsupported version, a missing capability, a header that doesn't match the body.)
     if (modern && res.status === 400) {
@@ -1116,7 +1125,7 @@ export async function sseSession(url, token, steps, { fetchFn: fetchAny = fetch,
   // (The connection and each message have the time a request has: a server that took one and never answered was waited for without end. 2026-12-26.)
   try { res = await within(fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }), askMs); }
   catch (e) { ctl.abort(); if (e && (e.timedOut || e.moved)) throw e; throw new Error("the MCP server could not be reached"); }
-  if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
+  if (res.status === 401 || res.status === 403) throw Object.assign(new NeedsSignIn(res.headers.get("www-authenticate")), res.status === 403 ? { status: 403, during: "initialize" } : {});
   if (!res.ok || !res.body) { const w = res.ok ? "" : wordsOf(await bodyStart(res, AbortSignal.timeout(askMs))); throw answered(res, w, { first: true }); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   const cutter = eventCutter(), blocks = [];
@@ -1449,7 +1458,10 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // refresh token comes back and the connector stays signed in.)
   const pin = cleanScopes(pinned);
   const scopes = pin ? pin.split(" ") : askedScopes(prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [], wwwAuth, had);
-  if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
+  // (An app that names no permissions of its own: asked for alone only where that leaves nothing else out, as a service gives its usual ones only when none are named. `lasting` in
+  // coder-catalog.mjs: its sign-in server gives no lasting sign-in without the word, by its own guide. 2027-01-01.)
+  const lists = Array.isArray(as.scopes_supported) ? as.scopes_supported : [];
+  if (lists.includes("offline_access") && !scopes.includes("offline_access") && (scopes.length || lists.every((x) => x === "openid" || x === "offline_access") || (catalogEntryOf(url) || {}).lasting)) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (insideAddress(String(as.token_endpoint))) throw new Error("this MCP server's token address is inside a network, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
@@ -1489,9 +1501,14 @@ export function redirectUri(env) { return String((env && env.CODER_PUBLIC_URL) |
  * nothing has to be registered.
  */
 export const CLIENT_DOC_PATH = "/api/coder/connectors/client.json";
-export function clientDocUrl(env) { return String((env && env.CODER_PUBLIC_URL) || "https://coder.gofarther.dev").replace(/\/+$/, "") + CLIENT_DOC_PATH; }
-export function clientDoc(env) {
-  return { client_id: clientDocUrl(env), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: [redirectUri(env)], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "web" };
+// (`id`, 2027-01-01: EACH SIGN-IN HAS AN ADDRESS OF ITS OWN FOR THE DOCUMENT, as it has an id of its own where the app registers. Many services keep one sign-in
+// for a person and an app id, and end the earlier one: with one id for all, signing in for the Mates signed Coder out, and the other way round. A sign-in from before keeps the shared one.)
+const docPath = (path, id) => (id ? path.replace(/\.json$/, "/" + id + ".json") : path);
+/** The id in such an address's last part, or "". */
+export const docIdOf = (last) => (/^([A-Za-z0-9_-]{16,40})\.json$/.exec(String(last || "")) || [])[1] || "";
+export function clientDocUrl(env, id = "") { return String((env && env.CODER_PUBLIC_URL) || "https://coder.gofarther.dev").replace(/\/+$/, "") + docPath(CLIENT_DOC_PATH, id); }
+export function clientDoc(env, id = "") {
+  return { client_id: clientDocUrl(env, id), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: [redirectUri(env)], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "web" };
 }
 
 /**
@@ -1500,14 +1517,14 @@ export function clientDoc(env) {
  * changes each time, which RFC 8252 lets the sign-in server accept for any port.
  */
 export const LOCAL_CLIENT_DOC_PATH = "/api/coder/connectors/local-client.json";
-export function localClientDoc(origin, env) {
+export function localClientDoc(origin, env, id = "") {
   const base = /^https:\/\/[^/]+$/i.test(String(origin || "")) ? String(origin) : String((env && env.APP_ORIGIN) || "https://gofarther.dev").replace(/\/+$/, "");
-  return { client_id: base + LOCAL_CLIENT_DOC_PATH, client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" };
+  return { client_id: base + docPath(LOCAL_CLIENT_DOC_PATH, id), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" };
 }
 
 /** Coder as a client of that sign-in server: its client document where supported, else registered on the fly (RFC 7591). */
 export async function register(where, redirect, { fetchFn = fetch, env = null } = {}) {
-  if (where.cimd && env) return { id: clientDocUrl(env), secret: "" };
+  if (where.cimd && env) return { id: clientDocUrl(env, rand(16)), secret: "" };
   if (!where.register) throw new Error("this MCP server's sign-in does not let new apps register; it may need a key instead");
   let r;
   if (insideAddress(where.register)) throw new Error("the sign-in server could not be reached");
@@ -1559,7 +1576,10 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   u.searchParams.set("code_challenge_method", "S256");
   if (where.resource) u.searchParams.set("resource", where.resource);
   if (where.scopes) u.searchParams.set("scope", where.scopes);
-  if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) u.searchParams.set("prompt", p); else said.tell = true; }
+  const long = lasting(where.authorize, String(where.scopes || "").split(" "), where.prompts), prompt = long.consent ? ["consent"] : [];
+  if (long.google) u.searchParams.set("access_type", "offline");
+  if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) prompt.unshift(p); else said.tell = true; }
+  if (prompt.length) u.searchParams.set("prompt", prompt.join(" "));
   return u.href;
 }
 
@@ -1600,17 +1620,18 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   let r;
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
-  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw Object.assign(new Error("the sign-in server could not be reached"), { code: "unreached" }); }
+  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw Object.assign(new Error("the sign-in server could not be reached"), { code: "unreached", passing: true }); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw Object.assign(new Error("the sign-in server answered with a redirect, which Go Farther does not follow"), { code: "redirect" });
   const j = await jsonUpTo(r);
   // (Our own app there, `own`: only what is about this person's sign-in ends it. Anything about the app itself, like a secret that ran out, would sign
   // everybody out at once: said as a trouble that passes. What the service wrote is kept beside the error, never in its words: approvalIn.)
   if (client.own && (!r.ok || !j || !j.access_token)) {
     const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said) && !PASSING.test(said);
-    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
+    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, passing: !theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
   }
-  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
-  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))), code: signInCode((j && j.error) || "http" + r.status) });
+  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`. A 403 with no word for it is a page of something that stands
+  // before the service, not the service: nobody's sign-in is over by it. 2027-01-01.)
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401].includes(r.status) || (r.status === 403 && !!j && !!j.error) || (r.ok && !!j && ENDED.test(String(j.error || ""))), passing: r.status === 429 || r.status >= 500, code: signInCode((j && j.error) || "http" + r.status) });
   return j;
 }
 /**
@@ -1619,6 +1640,8 @@ async function tokenCall(endpoint, form, client, fetchFn) {
  * good for a minute, so the tries end before that. What is said in the end is the first no, unless a later one says what the person can do.
  */
 export const SOON_WAITS = [1000, 2500, 5000];
+/** How long a service gets to know a sign-in it just gave, before its tools are asked for a second time. */
+const NEW_WAIT_MS = 1500;
 async function codeCall(endpoint, form, client, fetchFn) {
   let first = null;
   for (let i = 0; ; i++) {
@@ -1825,10 +1848,13 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
   // ITS TOOLS, once the sign-in is safe (2026-12-29): a slow service, or a page closed meanwhile, no longer loses it. Not read, they are at the next look.
   c.status = "ok"; c.error = "";
-  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
+  // (Refused with the sign-in it was given a moment ago: its service doesn't know it everywhere yet. Asked once more a little later: the page said its tools
+  // could not be read, and to sign in. 2027-01-01.)
+  const read = () => listTools(c.url, String(j.access_token), { fetchFn }); let noAccess = false;
+  try { c.tools = await read().catch(async (e) => { if (!(e instanceof NeedsSignIn) || e.scope) throw e; await pause(NEW_WAIT_MS); return read(); }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); } catch (e0) { const e = saidNo(e0); c.status = "error"; c.error = String(e.message || e).slice(0, 200); noAccess = e.noAccess === true; }
   await changeConnector(bucket, p.uid, c.id, (x) => { const at = accountIn(x, c.aid); if (!at || (c.status !== "ok" && !sameBox(at, c))) return false; putFound(x, c); return undefined; }).catch(() => null);
   await ended;
-  return { uid: p.uid, id: c.id, side, name: c.name, ...(c.status === "error" ? { unread: true } : {}), ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
+  return { uid: p.uid, id: c.id, side, name: c.name, ...(c.status === "error" ? { unread: true, ...(noAccess ? { noAccess: true } : {}) } : {}), ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };
 }
 /** The owner's recent sign-in outcomes (the newest 10), for Notification hooks (coder-hookfacts.mjs). */
 export const authNotesKey = (uid) => "connectors/" + uid + "/auth-notes.json";
@@ -1877,7 +1903,7 @@ async function claimRenewal(bucket, uid, c, done) {
     catch (e) { if (!(e instanceof StoreError) || (e.code !== "busy" && ++bad > 3)) throw e; }
     // (Taken away only while it is surely still this copy's own: past its end it may be another's.)
     if (got && got.wrote) return { free: async () => { if (until - Date.now() > 5000 && typeof bucket.delete === "function") await bucket.delete(key).catch(() => {}); } };
-    if (Date.now() > end) throw new Error("the sign-in is still being renewed; try again in a minute");
+    if (Date.now() > end) throw Object.assign(new Error("the sign-in is still being renewed; try again in a minute"), { passing: true });
     await pause(Math.min(1000, 100 + 50 * n));
     if (await done()) return null;
   }
@@ -1953,14 +1979,19 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
     return next.access;
   } finally { if (over) await turn.free(); }
 }
+/**
+ * ONE JUST RENEWED, TURNED AWAY ONCE (2027-01-01): a service with many machines doesn't know its own new token on all of them for a moment, as after a sign-in (NEW_WAIT_MS).
+ * Taken as the end, it signed the app out although its renewal had just worked. Asked once more, with the same one; a 401 ran nothing.
+ */
+const justRenewed = async (first, again = first) => { try { return await first(); } catch (e) { if (!(e instanceof NeedsSignIn) || e.status === 403 || e.ended || e.scope) throw e; await pause(NEW_WAIT_MS); return again(); } };
 /** `fn(token, again)` with a connector's token; one turned away is refreshed and tried once more, as for a tool's call. */
 async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
   try { return await fn(await tokenOf(env, bucket, uid, c, { fetchFn, now }), false); }
   catch (e) {
     if (!(e instanceof NeedsSignIn) || e.ended || c.auth !== "oauth") throw e;
     const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true });
-    if (!token) throw e;
-    return await fn(token, true);
+    if (!token) throw (await holdsYet(env, c, now)) ? saidNo(e) : e;
+    return await justRenewed(() => fn(token, true)).catch((x) => { throw saidNo(x); });
   }
 }
 
@@ -2137,9 +2168,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   if (k.length > KEY_MAX) throw new Error("that key is " + k.length.toLocaleString("en-US") + " characters; a key can have at most " + KEY_MAX.toLocaleString("en-US"));
   if (/[^\x20-\x7e\x80-\xff]/.test(k)) throw new Error("that key holds a line break or a character a key can't have: copy it again");
   // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
-  let kept = !!id;
+  let kept = !!id, since = false;
   const store = async () => {
-    const put0 = kept && (await changeConnector(bucket, uid, c.id, (mine) => putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])])));
+    // (`since`: signed in again in another tab, or by a second press, while this one's server took its time: what it said of the sign-in before is not
+    // said of the new one, which read "Needs sign-in" a moment after it was connected. 2027-01-01.)
+    const put0 = kept && (await changeConnector(bucket, uid, c.id, (mine) => { const at = accountIn(mine, c.aid); since = !k && c.status !== "ok" && !!(at && at.box) && !sameBox(at, c); return since ? false : putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])]); }));
     if (put0) { if (side !== "mates" && put0.asks) c.asks = put0.asks; return; } // (the answer says what is kept)
     if (kept) return;
     // (A new one is this side's alone. The ones the Mates share with Coder are on Coder's list, so they are counted with theirs here.)
@@ -2156,38 +2189,42 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     kept = true;
   };
   const save = async () => { await store(); if (endOld) { const end = endOld; endOld = null; await end(); } };
+  const asNow = async () => (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || c;
   let endOld = k && id ? await openSessions(env, bucket, uid, { fetchFn, id: c.id, aid: c.aid }) : null; // (a new key: the chats' sessions of the old one end once it is saved)
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
-  let token = "";
-  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; token = ""; }
+  let token = "", trouble = null, signedOut = !!id && c.status === "auth", out = false;
+  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; trouble = e instanceof NeedsSignIn ? null : e; signedOut = signedOut || !trouble; token = ""; }
   try {
     try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
       // (Claude Code: on a 401 with a refresh token it refreshes and tries once more.)
       if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
       let fresh = "";
-      try { fresh = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); } catch { fresh = ""; }
-      if (!fresh) throw e;
+      try { fresh = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); trouble = null; } catch (x) { trouble = x instanceof NeedsSignIn ? null : x; }
+      // (Pressed, one that can't be renewed is offered its sign-in: another account may do. Only looked at, it isn't said to have ended.)
+      if (!fresh) throw later && !trouble && (await holdsYet(env, c, now)) ? saidNo(e) : e;
       const again = await readConnectors(bucket, uid, side);
       const mine = again.find((x) => x.id === c.id);
       if (mine && mine.aid === c.aid) c.box = mine.box;
-      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
+      c.tools = await justRenewed(() => listTools(c.url, fresh, { fetchFn })).catch((x) => { throw saidNo(x); }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
     }
-    c.status = "ok"; c.error = "";
+    // (Its list needs no sign-in, its tools do: until there is one it stays "Needs sign-in". A Sign in that was begun and left, or a look, had it read
+    // "Connected"; the next press opened nothing, and its next use asked again. 2027-01-01.)
+    out = signedOut && !token && !k;
+    c.status = out ? "auth" : "ok"; c.error = "";
     await save();
-    if (wantsSignIn && (!token || c.needScope) && !k && !later) {
-      let signIn = "";
-      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, side, said, fetchFn, now }); } catch { signIn = ""; }
-      if (signIn) return { connector: c, signIn, ...said };
-    }
-    return { connector: c };
   } catch (e) {
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
     if (e instanceof NeedsSignIn && !k && c.auth !== "key") {
-      c.status = "auth"; c.error = "";
+      // (Its sign-in couldn't be renewed, and nobody refused it: a bad moment of the sign-in server's. Only opening its page then signed it out for good: marked
+      // "Needs sign-in", it is never tried again by itself. Pressed, no sign-in is opened that the same server couldn't finish. 2027-01-01.)
+      if (trouble && (trouble.noKey || trouble instanceof StoreError)) throw trouble;
+      c.status = trouble ? "error" : "auth"; c.error = trouble ? errText(trouble.message || trouble) : "";
+      if (trouble && (later || trouble.passing)) { await save(); return { connector: since ? await asNow() : c }; }
       // (A new one of the Mates' whose sign-in can't be started is not kept: they have no page that asks for an app's own codes.)
       if (side === "mates" && !id && !later) { const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, side, said, fetchFn, now }).catch(noSignIn); await save(); return { connector: c, signIn }; }
       await save();
+      if (since) return { connector: await asNow() };
       // "SIGN IN WHEN NEEDED" (Claude's custom connector choice): kept on the list, signed in from its page or when a chat
       // needs it.
       if (later) return { connector: c };
@@ -2199,8 +2236,15 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
     c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
     await save();
-    return { connector: c };
+    return { connector: since ? await asNow() : c };
   }
+  if (wantsSignIn && (!token || c.needScope) && !k && !later && !since) {
+    // (One that can't be opened right now is said; that one was called connected. One with no sign-in at all goes on with what works without.)
+    const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, side, said, fetchFn, now }).catch((e) => { if (!out || e.noKey || /could not be reached/.test(String(e.message))) noSignIn(e); return ""; });
+    if (signIn) return { connector: c, signIn, ...said };
+    c.status = "ok"; await save();
+  }
+  return { connector: since ? await asNow() : c };
 }
 
 // ── SEVERAL ACCOUNTS: another one, one signed in again, one disconnected, all looked at (2026-12-27) ──
@@ -2446,8 +2490,8 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   // connection, probed, with its handshake. Refused so again: its words (sessionExpiredWords). An mcp_tool hook's call, a
   // prompt and a resource are not sent again, as Claude Code's are not; their next call connects anew (dropsVerdict).
   let recovered = false;
-  const send = async (force) => {
-    try { return await once(force); }
+  const send = async (force, anew = force) => {
+    try { return await once(force, anew); }
     catch (e) { if (!(e && e.sessionExpired) || e.anew || recovered) throw e; recovered = true; return await once(force, true); }
   };
   try {
@@ -2474,7 +2518,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
     if (e instanceof NeedsSignIn && c.auth === "oauth" && !e.ended) {
       // (Failing now for another reason, that is what is said, and it stays signed in. 2026-12-26.)
-      try { return await send(true); } catch (e2) { if (!(e2 instanceof NeedsSignIn)) e = e2; }
+      try { return await justRenewed(() => send(true), () => send(false, true)); } catch (e2) { const x = saidNo(e2); if (!(x instanceof NeedsSignIn)) e = x; else if (await holdsYet(env, c, now)) e = saidNo(e); }
     }
     // (`needScope`: what the server said it needs, so Reconnect opens a sign-in that asks for it, though the list still works. 2026-12-26.)
     if (refusedCall(e)) { if (e.scope) await wantsMore(bucket, uid, c, e.header); return { text: "error: " + refusedWords(c, e), isError: true, ...(money ? { refused: true } : {}), ...(e.scope ? { more: true } : {}) }; }
@@ -2530,15 +2574,15 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
   const toolsOff = meta && Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
   if ((t && permOf(c, t) === "block") || toolsOff.includes(c.id + ":" + tool)) return { ok: false, body: "", withheld: true, error: hookToolBlocked(server, tool) };
   const totalMs = Math.max(1000, Math.min(CALL_TOTAL_MS, Number(h.timeoutMs) || CALL_TOTAL_MS));
-  const once = async (force) => {
+  const once = async (force, fresh = force) => {
     const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
     // (Its Mcp-Param-* headers on a 2026-07-28 session, as any call's: callTool. On the connection Coder keeps: keptSession.)
-    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: args }, t && Array.isArray(t.headers) && t.headers.length ? paramHeaders(t.headers, args) : null]], { fetchFn, idleMs: totalMs, totalMs }, { fresh: force, keep: { env, side: "coder", chat: id, now } });
+    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: args }, t && Array.isArray(t.headers) && t.headers.length ? paramHeaders(t.headers, args) : null]], { fetchFn, idleMs: totalMs, totalMs }, { fresh, keep: { env, side: "coder", chat: id, now } });
     return hookToolText(r);
   };
   try {
     try { return await once(false); }
-    catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await once(true); throw e; }
+    catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await justRenewed(() => once(true), () => once(false, true)).catch(async (x) => { throw (await holdsYet(env, c, now)) ? saidNo(e) : saidNo(x); }); throw e; }
   } catch (e) {
     if (refusedCall(e)) { if (e.scope) await wantsMore(bucket, uid, c, e.header); return { ok: false, body: "", error: refusedWords(c, e) }; }
     if (e instanceof NeedsSignIn) { await signInOver(bucket, uid, c); return { ok: false, body: "", error: "the " + c.name + " connector " + SIGN_AGAIN }; }

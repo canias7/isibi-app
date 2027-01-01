@@ -389,12 +389,12 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools, appAsks } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, redirectUri, catalogEntryOf, addConnector, removeConnector, finishSignIn, signInCode, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { byName, CALL_TOTAL_MS, cookieFor, docIdOf, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, redirectUri, catalogEntryOf, addConnector, removeConnector, finishSignIn, signInCode, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-helperchat.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
 import { unaskedNote, unaskedWords } from "./coder-elicit.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
-import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
+import { APP_NONCE, isAppNonce, backToApp, stateNonce, begunAt, backTo } from "./coder-appback.mjs";
 import { notePage } from "./coder-oauth.mjs";
 // (Connectors with an app of Go Farther's own at the service: in the directory only while their settings are there. 2026-12-31.)
 import { catalogFor, approveLink, approvalIn, approvalWords } from "./own-connectors.mjs";
@@ -2281,7 +2281,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── THE GITHUB SIGN-IN'S RETURN: a plain visit from GitHub, with no sign-in
   // header; the signed state says whose it is. ──
   if (parts[0] === "github" && parts[1] === "callback") {
-    const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
+    const back = backTo(env, stateNonce(url.searchParams.get("state"))) + "/";
     if (!githubReady(env)) return Response.redirect(back + "?github=unavailable", 302);
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(STATE_COOKIE + "="));
     const uid = await readState(env, url.searchParams.get("state"), Date.now(), cookie ? decodeURIComponent(cookie.slice(STATE_COOKIE.length + 1)) : "");
@@ -2304,15 +2304,16 @@ export async function handleCoder(request, env, ctx, deps) {
   // Go Farther's client document, read by sign-in servers (coder-mcp.mjs, CLIENT_DOC_PATH): public, no sign-in.
   if (parts[0] === "connectors" && parts[1] === "local-client.json" && request.method === "GET") return new Response(JSON.stringify(localClientDoc(new URL(request.url).origin, env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   if (parts[0] === "connectors" && parts[1] === "client.json" && request.method === "GET") return new Response(JSON.stringify(clientDoc(env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
+  // (Each sign-in's own address of it: docPath.)
+  if (parts[0] === "connectors" && /^(?:local-)?client$/.test(parts[1] || "") && parts.length === 3 && docIdOf(parts[2]) && request.method === "GET") return new Response(JSON.stringify(parts[1] === "client" ? clientDoc(env, docIdOf(parts[2])) : localClientDoc(new URL(request.url).origin, env, docIdOf(parts[2]))), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   // THE LINK A PERSON SENDS TO THEIR COMPANY'S ADMINISTRATOR (own-connectors.mjs): on to the service's own page, which asks the administrator to approve.
   if (parts[0] === "connectors" && parts[1] === "approve" && parts.length === 3 && request.method === "GET") { const to = approveLink(env, parts[2], redirectUri(env)); return to ? Response.redirect(to, 302) : notePage("Nothing to approve", "This link doesn’t work any more. Ask the person who sent it for a new one."); }
   if (parts[0] === "connectors" && parts[1] === "callback") {
-    const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     // (This sign-in's own cookie; the one name they all had, for one begun before 2026-12-29.)
     const jar = String(request.headers.get("cookie") || "").split(/;\s*/), cookie = [cookieFor(url.searchParams.get("state")), MCP_COOKIE].map((n) => jar.find((c) => c.startsWith(n + "="))).find(Boolean);
     // (Started in the phone app: finished there, as GitHub's above.)
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
-    const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
+    const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "", back = backTo(env, begun.nonce) + "/";
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
@@ -2338,7 +2339,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Finished also when the page is closed meanwhile.)
       const work = finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
       // (`done`: this page loaded again, after it was connected.)
-      const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
+      const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = d.noAccess ? "noaccess" : "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
     }
     // (Which account it was goes by its id: the page has its name in the list.)
     catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed&why=" + encodeURIComponent(signInCode((e && e.code) || "save"))) + whose); }
@@ -2456,7 +2457,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "start" && request.method === "GET") {
       // The random value goes in a cookie for the whole gofarther.dev (the callback is on coder.gofarther.dev).
-      const nonce = fromApp(request) + newNonce();
+      const nonce = (fromApp(request) || begunAt(env, request)) + newNonce();
       const res = json({ ok: true, url: signInUrl(env, await makeState(env, uid, Date.now(), nonce)) });
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", STATE_COOKIE + "=" + nonce + "; Path=/api/coder/github; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -2466,7 +2467,9 @@ export async function handleCoder(request, env, ctx, deps) {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const who = await readState(env, String(b.state || ""), Date.now());
       if (!who || who !== uid || !b.code) return json({ error: "GitHub did not connect. Try again." }, 400);
-      if (!(await finishGithub(env, bucket, uid, String(b.code), fetchFn))) return json({ error: "GitHub did not connect. Try again." }, 502);
+      // (Finished also when the app's line drops meanwhile, as a connector's.)
+      const work = finishGithub(env, bucket, uid, String(b.code), fetchFn); if (behind(ctx)) behind(ctx)(work);
+      if (!(await work)) return json({ error: "GitHub did not connect. Try again." }, 502);
       return json({ ok: true });
     }
     if (what === "disconnect" && request.method === "POST") {
@@ -2529,9 +2532,11 @@ export async function handleCoder(request, env, ctx, deps) {
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      // (Finished also when the app's line drops meanwhile: it asks again, and is told.)
+      const work = finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
+      try { const d = done = await work.catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", code: signInCode((e && e.code) || "save"), ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
-      return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true } : {}) }); // (`again`: it was finished before)
+      return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true, ...(done.noAccess ? { noAccess: true } : {}) } : {}) }); // (`again`: it was finished before)
     }
     // "SIGN IN TO NOTION AGAIN" (signin-ended.mjs): the card a chat has for a sign-in that ended and that a schedule or an alert needs, and its Not now.
     if (cid === "ended" && parts.length === 2) {
@@ -2567,7 +2572,7 @@ export async function handleCoder(request, env, ctx, deps) {
       return c ? json({ ok: true, connector: await outOne(c) }) : json({ error: "not changed" }, 400);
     }
     // (A desktop app that can take it back by its own link says so for its connectors alone: GitHub's pages stay in its window. 2026-12-26.)
-    const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request)) + newNonce();
+    const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request) || begunAt(env, request)) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }

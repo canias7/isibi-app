@@ -213,7 +213,8 @@ test("B9 local connectors: Go Farther's client document where the server reads t
     return { s, asked, id: new URL(s.url).searchParams.get("client_id") };
   };
   const yes = await run({ client_id_metadata_document_supported: true });
-  assert.equal(yes.id, doc, "the document's address is the id");
+  assert.match(yes.id, /^https:\/\/gofarther\.dev\/api\/coder\/connectors\/local-client\/[\w-]{22}\.json$/, "the document's address is the id");
+  assert.notEqual((await run({ client_id_metadata_document_supported: true })).id, yes.id, "another sign-in has another: one on a second computer doesn't end the first");
   assert.ok(!yes.asked.includes("https://auth.dev/register"), "nothing registered");
   const no = await run({});
   assert.equal(no.id, "registered-1", "falls back to registration");

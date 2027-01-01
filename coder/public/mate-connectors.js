@@ -12,6 +12,7 @@
   'use strict';
   const D = document, W = window, DESK = W.gofartherDesktop || null;
   const FAILED = 'The sign-in did not finish. Try again.', UNREAD = 'Signed in, but its tools could not be read. Press Reconnect in a minute.';
+  const NOACCESS = 'You’re signed in, but it says no to this account. Its plan or its administrator may not allow this.'; // (the same words: src/mate-connectors.mjs)
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = (d, n) => '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const FIND = svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', 16), DOWN = svg('<path d="M6 9l6 6 6-6"/>', 14);
@@ -43,7 +44,7 @@
   const unfinished = (code) => (/^(?:AADSTS(?:70002\d\d|700016|50033|50196|70012|90033|90055)|nokey|temporarily_unavailable|server_error|http5\d\d|http429|unreached)$/.test(String(code || '')) ? 'The sign-in did not finish: the service isn’t taking Go Farther’s sign-ins right now. Nothing is wrong with your account. ' + (/^(?:AADSTS7000222|nokey)$/.test(code) ? 'This one is ours to put right.' : 'Try again in a few minutes.') : FAILED) + (/^[\w.-]{1,40}$/.test(String(code || '')) ? ' Code: ' + code : '');
   /** Connected, by its name, in the same words for Mates and for Coder (Coder's said only "the connector is ready": not which, of several signed in to one after the other). */
   const signed = (name) => (name || 'The connector') + ' is connected.';
-  const wrongOne = (x, name) => { const ap = toApprove(x.how) || toApprove(x.why); if (ap) return ap; const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
+  const wrongOne = (x, name) => { const ap = toApprove(x.how) || toApprove(x.why); if (ap) return ap; const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'noaccess' || x.noAccess ? (name ? name + ': ' : '') + NOACCESS : x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
   // looks like one of the list, and has `via` for its own calls: { perm(tools), state(off), drop(), sign() }, each answering as call does. `page(c)`:
@@ -269,10 +270,10 @@
     const toList = () => { if (V.form) { V.form.drop(); unstep(0); } if (V.id) leave(); V.busy = ''; V.tab = 'yours'; V.q = ''; };
     /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
     async function cameBack(x) {
-      let name = x.name || '', ok = x.how === 'connected' || x.how === 'unread', id = x.id || '', t = unfinished(x.no), is = ' is connected.';
+      let name = x.name || '', ok = /^(?:connected|unread|noaccess)$/.test(x.how), id = x.id || '', t = unfinished(x.no), is = ' is connected.';
       toList();
-      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || (r && r.data && r.data.code ? unfinished(r.data.code) : why(r, FAILED)); }
-      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + (x.how === 'unread' || (c && c.status === 'error') ? ' is signed in, but its tools could not be read. Press Reconnect in a minute.' : is) : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await W.SigninAgain.finish((path, init) => X.call(path + S.q, init), x); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || (r && r.data && r.data.code ? unfinished(r.data.code) : why(r, FAILED)); }
+      V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok && (x.how === 'noaccess' || (c && c.status === 'error' && String(c.error || '').startsWith(NOACCESS))) ? wrongOne({ how: 'noaccess' }, (c && c.name) || name) : ok ? ((c && c.name) || name || 'The connector') + (x.how === 'unread' || (c && c.status === 'error') ? ' is signed in, but its tools could not be read. Press Reconnect in a minute.' : is) : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
     // ── PRESSES ──

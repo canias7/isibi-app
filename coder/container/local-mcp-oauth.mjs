@@ -15,7 +15,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { askedScopes } from "./coder-mcperr.mjs";
-import { sameSite, issuerOf } from "./mcp-site.mjs";
+import { sameSite, issuerOf, lasting } from "./mcp-site.mjs";
 import { readObj, writeWhole, inTurn, oneAtATime } from "./keep-json.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
@@ -168,7 +168,9 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
-  if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
+  // (Alone only where that leaves nothing else out: src/coder-mcp.mjs, discover.)
+  const lists = listed(meta.scopes_supported);
+  if (lists.includes("offline_access") && !scopes.includes("offline_access") && (scopes.length || lists.every((x) => x === "openid" || x === "offline_access"))) scopes.push("offline_access");
   // (MCP: no sign-in with a server whose settings say it has no S256.)
   if (Array.isArray(meta.code_challenge_methods_supported) && !meta.code_challenge_methods_supported.includes("S256")) throw new Error("this MCP server's sign-in does not support PKCE (S256), so Go Farther will not sign in to it");
   // (The sign-in is for this server: a `resource` on another company's site is not it, so this server's own address is asked for,
@@ -187,6 +189,8 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     authMethods: listed(meta.token_endpoint_auth_methods_supported),
     // (Client ID Metadata Documents: the server reads Go Farther's client document by its address, so nothing is registered.)
     cimd: meta.client_id_metadata_document_supported === true,
+    // (What its sign-in page may be asked: mcp-site.mjs, lasting.)
+    prompts: meta.prompt_values_supported,
     // (No settings read, and one of its places gave no answer: it may well have them.)
     busy: busy && !meta.authorization_endpoint,
   };
@@ -279,7 +283,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   const redirect = redirectFor(cb.port);
   let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
   if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
-  else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
+  else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl).replace(/\.json$/, "/" + b64url(randomBytes(16)) + ".json"); // (No secret: the document says "none". An address of its own for each sign-in: a service that keeps one for a person and an app id ended the one on their other computer. 2027-01-01.)
   let busy = ep.busy === true;
   if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register && safeAuthUrl(ep.register)) {
     try {
@@ -303,6 +307,9 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   au.searchParams.set("state", state);
   au.searchParams.set("resource", ep.resource);
   if (ep.scopes.length) au.searchParams.set("scope", ep.scopes.join(" "));
+  const long = lasting(ep.authorize, ep.scopes, ep.prompts);
+  if (long.google) au.searchParams.set("access_type", "offline");
+  if (long.consent) au.searchParams.set("prompt", "consent");
   const client = { client_id: clientId, client_secret: clientSecret, auth_method: authMethod };
   if (cb.expect) cb.expect(state);
   const finished = cb.wait.then(async (got) => {
@@ -348,7 +355,7 @@ async function tokenCall(fetchFn, url, form0, client = {}) {
     if (p.why) return { why: p.why, passing: p.why };
     const r = p.r;
     const j = await r.json().catch(() => null);
-    const over = [400, 401, 403].includes(r.status) || (!!j && ENDED.test(String(j.error || ""))), passing = over || (j && j.access_token) ? {} : { passing: "the sign-in server refused (" + r.status + ")" };
+    const over = [400, 401].includes(r.status) || (r.status === 403 && !!j && !!j.error) || (!!j && ENDED.test(String(j.error || ""))), passing = over || (j && j.access_token) ? {} : { passing: "the sign-in server refused (" + r.status + ")" };
     if (!r.ok || !j) return { why: "the token answer was HTTP " + r.status, ...passing };
     return { ...j, ...passing };
   } catch (e) { return { why: String((e && e.message) || e), passing: "the sign-in server could not be reached" }; }
