@@ -23,7 +23,8 @@ const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 test("PG1 the card styles live under #gfApp, with dark ones, and no product names in the cards", () => {
-  for (const c of ["cd-pgc-grid", "cd-pgc-prev", "cd-pgc-frame", "cd-pgc-more", "cd-pgc-menu", "cd-pgc-mi"]) assert.match(CSS, new RegExp("#gfApp \\." + c + "\\b"), c);
+  for (const c of ["cd-pgc-grid", "cd-pgc-prev", "cd-pgc-frame", "cd-pgc-more", "cd-pgc-menu"]) assert.match(CSS, new RegExp("#gfApp \\." + c + "\\b"), c);
+  assert.match(JS, /"cd-pgc-menu gf-menu"/); // (its rows are the small menus' own, mate-skills.css: 2027-01-01)
   assert.ok(!/^\.cd-pgc/m.test(CSS), "every card rule is scoped");
   assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8"), /\.cd-pgc-more/);
   const part = JS.slice(JS.indexOf("async function showPagesList"), JS.indexOf("async function showSchedule"));

@@ -58,7 +58,7 @@ test("NCP5 one model and effort button opens a Model / Effort menu; no old selec
   assert.doesNotMatch(JS, /<select id="cdModel"|<select id="cdEffort"/);
   assert.match(JS, /on\('\[data-me-effort\]', 'click'[^\n]*pickEffort\(/); assert.match(JS, /function pickEffort\(e\) \{ S\.pick = \{ \.\.\.S\.pick, effort:[^\n]*savePick\(\)/);
   assert.match(JS, /modelEffortHTML\(m\) \+\s*\n\s*localSwitchHTML\('cdNlPlan'/);
-  assert.match(CSS, /\.cd-mdd-me \{ width: 220px; \}/);
+  assert.match(CSS, /\.cd-mdd-me \{ width: 230px; \}/);
   assert.match(JS, /e\.key === 'Escape' && \(S\.ctxOpen \|\| S\.mddOpen\)/);
 });
 
