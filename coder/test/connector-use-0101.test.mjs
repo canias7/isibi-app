@@ -55,3 +55,9 @@ test("U3 a tool that reads or makes says both on its card, and a day there is no
   assert.equal(when("2027-04-31T10:00:00Z"), "Start: 2027-04-31T10:00:00Z"); assert.equal(when("2027-02-29T10:00:00+02:00"), "Start: 2027-02-29T10:00:00+02:00");
   assert.match(when("2028-02-29T10:00:00Z"), /Feb 29, 2028.*\(your time\)$/); assert.match(when("2027-01-01T01:00:00+09:00"), /\(your time\)$/);
 });
+test("U4 a spoken yes is not for an app's tool that deletes, pays or cancels, however its name is written", async () => {
+  const { mayVoice } = await import("../src/gloopy-voice.mjs"), page = { }; page.window = page; vm.runInContext(readFileSync(new URL("../public/mate-voice-logic.js", import.meta.url), "utf8"), vm.createContext(page));
+  const L = page.MateVoiceLogic, e = (step) => ({ type: "approval", kind: "connector", step: "Use " + step, detail: "{}", cat: "none" });
+  for (const s of ["People: batchDeleteContacts", "People: BulkRemove", "Shop: createRefund", "Shop: quickPay", "Plans: eventsCancelAll", "People: batch_delete_contacts"]) assert.deepEqual([mayVoice(e(s)), L.mayVoice(e(s))], [false, false], s);
+  for (const s of ["People: createContact", "Chat: sendMessage", "OneDrive: shareFile", "Board: moveCard"]) assert.deepEqual([mayVoice(e(s)), L.mayVoice(e(s))], [true, true], s);
+});

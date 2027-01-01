@@ -20,7 +20,7 @@
   function mayVoice(e) {
     if (!e || e.sure || e.order || e.webhook || e.screen || e.edit || e.allowFolder) return false;
     if (e.card && !['post', 'write', 'edit', 'download'].includes(e.card.kind)) return false; // (An account, a password, a code, their details or their file: by hand.)
-    if (BY_HAND.test([e.step, e.what, e.detail, e.why, e.path, e.connector && e.connector.tool].map((t) => String(t || '').replace(/_+/g, ' ')).join(' '))) return false;
+    if (BY_HAND.test([e.step, e.what, e.detail, e.why, e.path, e.connector && e.connector.tool].map((t) => String(t || '').replace(/_+/g, ' ')).join(' ') + (e.kind === 'connector' ? ' ' + String(e.step || '').replace(/([a-z\d])([A-Z])/g, '$1 $2') : ''))) return false; // (An app's "batchDeleteContacts" deletes too, 2027-01-01.)
     // (On this computer: its own cards, by what they are for; and a file of its own to write or change.)
     if (e.type === 'permission') return e.tool === 'gloopy' ? e.kind === 'step' && ORDINARY.includes(e.cat) : ['write', 'edit'].includes(e.tool);
     if (['tool', 'connector', 'schedule'].includes(e.kind) && (e.cat === undefined || ORDINARY.includes(e.cat))) return true;
