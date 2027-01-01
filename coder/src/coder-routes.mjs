@@ -50,7 +50,7 @@ import { cleanAl, jobOver, alertTurn } from "./alert-tell.mjs";
 import { runStart, countOf, tellPaused, pausedNote } from "./mate-task-pause.mjs";
 import { runVerdict, cardVerdict } from "../container/mate-core.mjs";
 import { coderOver } from "./coder-alerts.mjs";
-import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
+import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater, markOwn } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
 import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phonetools.mjs";
@@ -6476,6 +6476,7 @@ async function answerCard(g, action, body, meta, p) {
       // off meanwhile, alone or with all the others: not used either. 2026-12-26.)
       const stop = which && !g.again ? await stoppedNow(bucket, uid, meta, which) : null;
       if (g.did && which && !stop) g.did.called = true;
+      if (which && !stop && !g.again) await markOwn(env, meta, clean ? p.connector.clean : p.connector.args); // (an alert's job: gloopy-watches.mjs)
       const r = g.again ? { text: "", isError: true, lost: true } : stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, clean ? p.connector.clean : p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", chat: id, one: oneOf(which), money }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       if (which && !stop && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, clean ? p.connector.clean : p.connector.args, oneOf(which)); // (a schedule's own run: signin-ended.mjs)

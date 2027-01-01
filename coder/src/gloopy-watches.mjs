@@ -10,7 +10,7 @@
 // let nothing start twice in coder/gloopy-once/. A watch of a Mate on the person's own computer (chat "local-…") is looked at only while
 // the app is open: the page asks (`look`), and what is new waits in the item (`ready`) until that computer takes it.
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
-import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
+import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo, stampMarks, marksAt } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
 import { toolTitle, appTitle } from "../container/connector-input.mjs";
@@ -369,6 +369,19 @@ function githubData(event, p) {
   const i = p.pull_request || p.issue || {}, run = p.check_run || p.check_suite || p.workflow_run, words = (p.comment && p.comment.body) || (p.review && p.review.body) || (p.issue && !p.comment && p.issue.body) || (["opened", "reopened"].includes(p.action) && i.body) || "";
   return ["repository: " + p.repository.full_name, "event: " + event + "." + String(p.action || ""), i.number ? "number: " + i.number : "", i.title ? "title: " + String(i.title).slice(0, 300) : "", p.review && p.review.state ? "review: " + p.review.state : "", run ? "check: " + String(run.name || (run.app && run.app.name) || "checks").slice(0, 200) + " " + run.conclusion + "\nbranch: " + String(run.head_branch || (run.check_suite && run.check_suite.head_branch) || "") : "", p.sender ? "by: " + p.sender.login : "", "link: " + String((p.comment && p.comment.html_url) || (p.review && p.review.html_url) || i.html_url || (run && run.html_url) || ""), words ? "\n" + String(words).slice(0, 4000) : ""].filter(Boolean).join("\n");
 }
+// ── NEVER BY ITSELF ── (What its own job wrote there through a connected app came back as news and started it again, and again. Coder's alerts leave
+// their own out too: coder-alerts.mjs. 2027-01-01.)
+const OWN_MS = 60 * MIN, ownKey = async (id, text) => "own " + id + " " + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text).replace(/\s+/g, " ").trim())))].slice(0, 10).map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Before an app is called in an alert's job: a mark for each text it is given. */
+export async function markOwn(env, meta, args, now = Date.now()) {
+  const id = meta && meta.run && meta.run.al ? String(meta.run.id || "") : "", said = Object.entries(args && typeof args === "object" ? args : {}).filter(([k, v]) => /body|title|text|comment|message|content|summary/i.test(k) && typeof v === "string" && v.trim()).slice(0, 10);
+  if (WATCH_ID.test(id) && said.length && alertsDb(env)) await stampMarks(env, await Promise.all(said.map(([, v]) => ownKey(id, v))), now).catch(() => {});
+}
+async function itsOwn(env, id, event, p, now) {
+  const said = p.comment ? p.comment.body : p.review ? p.review.body : event === "issues" ? p.issue && p.issue.title : event === "pull_request" && p.action === "opened" ? p.pull_request && p.pull_request.title : "";
+  if (!String(said || "").trim() || !alertsDb(env)) return false;
+  const k = await ownKey(id, said); return now - ((await marksAt(env, [k])).get(k) ?? -Infinity) < OWN_MS;
+}
 /** A delivery GitHub signed (src/coder-mentions.mjs checked it): each watch of that repository it fits starts its job, once. */
 export async function githubForMate(env, { coder, fetchFn = fetch, allowed, delivery = "" }, event, p, now = Date.now()) {
   const bucket = env.CODER_BUCKET, repo = String((p && p.repository && p.repository.full_name) || ""), news = bucket && repo ? githubNews(event, p) : [], out = [];
@@ -391,7 +404,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
       if (!n || w.paused || (paused && !w.again) || w.until <= now || !(isLocalChat(w.chat) || allowed(email))) continue;
       // (Whoever may no longer see the repository hears nothing of it.)
       if (sees === null) sees = await seesRepo(env, bucket, uid, repo, fetchFn);
-      if (!sees) continue;
+      if (!sees || (await itsOwn(env, w.id, event, p, now))) continue;
       if (paused) { await changeSchedules(bucket, uid, email, (d) => logRun(d, { id: w.id, name: w.name, event: { hook: w.id } }, "skipped", "Mate was paused", now)); out.push("paused"); continue; }
       let ev = null;
       // (The same thing told twice, or the same delivery sent again: once. One that starts once: whichever news came first has ended it.)
