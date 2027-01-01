@@ -30,23 +30,22 @@ export async function relsOf(p, name) {
   return out;
 }
 /** The words of a stretch of Word's or PowerPoint's XML: its text, tabs and line breaks. */
-const wordsIn = (xml) => [...xml.matchAll(/<(?:w|a):t(?:\s[^>]*)?>([^<]*)<\/(?:w|a):t>|<w:tab\/>|<(?:w|a):br\b[^>]*\/>|<w:cr\/>/g)].map((m) => (m[1] !== undefined ? unesc(m[1]) : m[0].startsWith("<w:tab") ? "\t" : "\n")).join("");
+const wordsIn = (xml) => [...xml.matchAll(/<(?:w|a):t(?:\s[^>]*)?>([^<]*)<\/(?:w|a):t>|<w:tab\/>|<w:noBreakHyphen\/>|<(?:w|a):br\b[^>]*\/>|<w:cr\/>/g)].map((m) => (m[1] !== undefined ? unesc(m[1]) : m[0].startsWith("<w:tab") ? "\t" : m[0].startsWith("<w:no") ? "-" : "\n")).join("");
+/** XML without every <tag>…</tag>. Two are left out of what is read, as they say a thing twice: an older look of the same drawing for programs that can't show
+ *  the newer one (mc:Fallback), and, with changes tracked, the place something was moved from (w:moveFrom). */
+const without = (xml, tag) => { let out = "", at = 0; for (const [a, b] of blocks(xml, tag)) { out += xml.slice(at, a); at = b; } return out + xml.slice(at); };
 
 async function docx(p) {
-  const main = [...(await relsOf(p, "")).values()].find((r) => r.type === "officeDocument"), name = main && p.has(main.to) ? main.to : "word/document.xml", xml = await p.text(name);
+  const main = [...(await relsOf(p, "")).values()].find((r) => r.type === "officeDocument"), name = main && p.has(main.to) ? main.to : "word/document.xml", xml = without(without(await p.text(name), "mc:Fallback"), "w:moveFrom");
   if (!xml) throw new Say(DAMAGED);
-  const line = (x) => { const style = attr((/<w:pStyle\b[^>]*>/.exec(x) || [""])[0], "w:val"), h = /^(?:heading|titre|überschrift|título|titolo)\s*(\d)/i.exec(style), t = wordsIn(x); return !t.trim() ? "" : h ? "#".repeat(Number(h[1])) + " " + t : /^title$/i.test(style) ? "# " + t : /<w:numPr\b/.test(x) ? "- " + t : t; };
-  const paras = (x) => [...x.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>|<w:p(?:\s[^>]*)?\/>/g)].map((m) => line(m[1] || ""));
-  // (Tables first, row by row, each then stands as one block in the text. One inside another is read as words of its cell.)
-  const out = []; let at = 0;
-  const body = xml.slice(Math.max(0, xml.indexOf("<w:body")));
-  for (const [from, to] of blocks(body, "w:tbl")) {
-    out.push(...paras(body.slice(at, from)));
-    const table = body.slice(from, to);
-    for (const [a, b] of blocks(table, "w:tr")) { const row = table.slice(a, b); out.push("| " + blocks(row, "w:tc").map(([c, d]) => paras(row.slice(c, d)).filter(Boolean).join(" ").replace(/\s+/g, " ")).join(" | ") + " |"); }
-    at = to;
-  }
-  out.push(...paras(body.slice(at)));
+  const line = (x) => { const style = attr((/<w:pStyle\b[^>]*>/.exec(x) || [""])[0], "w:val"), h = /^(?:heading|titre|(?:ü|)berschrift|t(?:í|)tulo|titolo)\s*(\d)/i.exec(style), t = wordsIn(x); return !t.trim() ? "" : h ? "#".repeat(Number(h[1])) + " " + t : /^title$/i.test(style) ? "# " + t : /<w:numPr\b/.test(x) ? "- " + t : t; };
+  // (A text box stands inside a paragraph and has paragraphs of its own: they come after the paragraph's words. Cut at the first end of a paragraph, the words after
+  // a box were lost. 2027-01-01.)
+  const para = (x) => { const box = blocks(x, "w:txbxContent"); return box.length ? [line(without(x, "w:txbxContent")), ...box.flatMap(([a, b]) => read(x.slice(a + 1, b)))] : [line(x)]; }, paras = (x) => blocks(x, "w:p").flatMap(([a, b]) => para(x.slice(a, b)));
+  // (A table row by row; one inside another is read as words of its cell.)
+  const rows = (t) => blocks(t, "w:tr").map(([a, b]) => { const row = t.slice(a, b); return "| " + blocks(row, "w:tc").map(([c, d]) => paras(row.slice(c, d)).filter(Boolean).join(" ").replace(/\s+/g, " ")).join(" | ") + " |"; });
+  const read = (x) => blocks(x, "(?:w:p|w:tbl)").flatMap(([a, b]) => (x.startsWith("<w:tbl", a) ? rows : para)(x.slice(a, b)));
+  const out = read(xml.slice(Math.max(0, xml.indexOf("<w:body"))));
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 /** Where each outermost <tag>…</tag> begins and ends. */
@@ -63,7 +62,7 @@ async function pptx(p) {
   const rels = await relsOf(p, main), out = []; let n = 0;
   for (const [t] of xml.matchAll(/<p:sldId\b[^>]*>/g)) {
     const r = rels.get(attr(t, "r:id")); if (!r || !p.has(r.to)) continue; n++;
-    const paras = (x) => [...x.matchAll(/<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g)].map((m) => wordsIn(m[1]).trim()).filter(Boolean), s = await p.text(r.to), note = [...(await relsOf(p, r.to)).values()].find((x) => x.type === "notesSlide");
+    const paras = (x) => [...x.matchAll(/<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g)].map((m) => wordsIn(m[1]).trim()).filter(Boolean), s = without(await p.text(r.to), "mc:Fallback"), note = [...(await relsOf(p, r.to)).values()].find((x) => x.type === "notesSlide");
     const notes = note && p.has(note.to) ? blocks(await p.text(note.to), "p:sp") : [], nx = notes.length ? await p.text(note.to) : "", said = notes.map(([a, b]) => nx.slice(a, b)).filter((x) => /type="body"/.test(x)).flatMap(paras);
     out.push("## Slide " + n + (/<p:sld\b[^>]*\bshow="0"/.test(s) ? " (hidden)" : "") + "\n" + (paras(s).join("\n") || "(no words)") + (said.length ? "\nNotes: " + said.join("\n") : ""));
   }
@@ -85,7 +84,8 @@ const DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47, 27, 28, 2
 /** An Excel workbook opened: { parts, main, book (its XML), rels, sheets: [{ name, path, hidden }], strings(), styles(), day0 }. */
 export async function openBook(b) {
   const parts = officeParts(b), root = [...(await relsOf(parts, "")).values()].find((r) => r.type === "officeDocument"), main = root && parts.has(root.to) ? root.to : "xl/workbook.xml", book = await parts.text(main);
-  if (!/<sheets>/.test(book)) throw new Say(/\.bin$/.test(main) ? "That workbook is an .xlsb file, which can’t be read here. Save it as .xlsx in Excel first." : DAMAGED);
+  // (Some programs write every tag with a name in front, "x:sheets". It is a good workbook, and Excel writes it the usual way when it saves it.)
+  if (!/<sheets>/.test(book)) throw new Say(/\.bin$/.test(main) ? "That workbook is an .xlsb file, which can’t be read here. Save it as .xlsx in Excel first." : /<\w+:sheets>/.test(book) ? "That workbook was written by another program in a way that can’t be read here. Open it in Excel and save it once, or take the file to the computer." : DAMAGED);
   const rels = await relsOf(parts, main), sheets = [...book.matchAll(/<sheet\b[^>]*>/g)].map(([t]) => { const r = rels.get(attr(t, "r:id")); return { name: attr(t, "name"), path: r ? r.to : "", hidden: /hidden/i.test(attr(t, "state")), chart: !!r && r.type !== "worksheet" }; });
   let strings = null, styles = null; const of = (type) => ([...rels.values()].find((r) => r.type === type) || {}).to || "";
   return {
@@ -137,7 +137,7 @@ async function xlsx(b) {
   for (const s of book.sheets.filter((x) => !x.chart)) {
     const { cells, rows, cols } = await cellsOf(book, s), to = Math.min(rows, 2000), grid = Array.from({ length: to }, () => []);
     for (const x of cells) if (x.r <= to) grid[x.r - 1][x.c - 1] = x.v || x.f || ""; // (a formula nobody worked out yet is shown as it is)
-    out.push("## Sheet “" + s.name + "”" + (s.hidden ? " (hidden)" : "") + (rows ? "\n" + tableText(grid.map((r) => Array.from({ length: Math.min(cols, 100) }, (_, i) => r[i] ?? "")), 1, 1) + (rows > to ? "\n(" + (rows - to) + " more rows. Read them with excel_read.)" : "") : "\n(empty)"));
+    out.push("## Sheet “" + s.name + "”" + (s.hidden ? " (hidden)" : "") + (rows ? "\n" + tableText(grid.map((r) => Array.from({ length: Math.min(cols, 100) }, (_, i) => r[i] ?? "")), 1, 1) + (rows > to || cols > 100 ? "\n(Not shown: " + [rows > to ? (rows - to).toLocaleString("en-US") + " more rows" : "", cols > 100 ? (cols - 100).toLocaleString("en-US") + " more columns" : ""].filter(Boolean).join(" and ") + ". Ask for the file itself to see them.)" : "") : "\n(empty)"));
   }
   return out.join("\n\n");
 }

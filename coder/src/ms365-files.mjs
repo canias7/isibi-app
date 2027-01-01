@@ -13,7 +13,7 @@ import { Say, cutText } from "./own-words.mjs";
 import { part, quoted, bytesUpTo } from "./ms365-graph.mjs";
 import { officeText } from "./ms365-office.mjs";
 import { decodeText } from "./mate-skill-read.mjs";
-import { zoneOf, said, msOf } from "./ms365-time.mjs";
+import { zoneOf, said, msOf, dayOf } from "./ms365-time.mjs";
 
 const OPEN_MAX = 20_000_000, OUT_MAX = 10_000_000, PICTURE_MAX = 5_000_000, TEXT_MAX = 2_000_000, PIECE = 32 * 320 * 1024, LIST_MAX = 500;
 export const mb = (n) => (!(n >= 0) ? "unknown size" : n < 1000 ? n + " bytes" : n < 1_000_000 ? Math.round(n / 1000) + " KB" : (Math.round(n / 100_000) / 10).toLocaleString("en-US") + " MB");
@@ -37,6 +37,8 @@ const mine = (id) => "/me/drive/items/" + part(id), fileOut = (x, p, at = mine(x
 const SHARED = /^shared:/i, b64url = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
 /** A shared file as the tools name it: its name first, so a card says it. */
 const sharedName = (x, drive, id) => "shared:" + x.name + "|" + drive + "|" + id;
+/** An item of somebody else's that stands in their own OneDrive ("Add shortcut to My files"): how the tools name it, "" for any other. Its own id there opens nothing. */
+const linked = (x) => { const o = x && x.remoteItem, d = o && (o.parentReference || {}).driveId; return d && o.id ? sharedName({ name: o.name || x.name }, d, o.id) : ""; };
 /** Somebody else's file, by its link or as find_shared_files gave it. (Opening a link here is what opening it in the browser is: it is accepted for this account.) */
 async function sharedAt(g, path) {
   let x, drive, id; if (SHARED.test(path)) { const [name, d, i, more] = String(path).trim().slice(7).split("|"); if (!i || more !== undefined) throw new Say("Not done: a shared file is its link, or exactly what find_shared_files gave."); x = await g.get("/drives/" + part(d) + "/items/" + part(i), null, { soft: [404, 403] }); if (x.status) throw new Say("“" + name + "” can’t be opened any more: it isn’t there, or isn’t shared with them now."); if (x.name !== name) throw new Say("Not done: that file is called “" + x.name + "”, not “" + name + "”. Look for it again."); drive = d; id = i; }
@@ -49,7 +51,10 @@ async function sharedAt(g, path) {
 }
 /** What is at this path, or shared with them: { id, at (its address at Graph), name, path, size, eTag, folder, type, download, shared }. A Say when nothing is. */
 export async function fileAt(g, path) {
-  if (isShared(path)) return sharedAt(g, path); const p = pathParts(path), x = await itemAt(g, p); if (!x) throw new Say("There is no “" + shown(p) + "” in their OneDrive. Look for it first."); return fileOut(x, p);
+  if (isShared(path)) return sharedAt(g, path); const p = pathParts(path), x = await itemAt(g, p); if (linked(x)) return sharedAt(g, linked(x));
+  // (Microsoft finds nothing by a path that goes through such a shortcut.)
+  if (!x) { const top = p.length > 1 ? await itemAt(g, p.slice(0, 1)) : null; throw new Say(linked(top) ? "“/" + p[0] + "” is somebody else’s folder, so what is in it can’t be opened by this path. List “/" + p[0] + "” with list_files, and use what that gives." : "There is no “" + shown(p) + "” in their OneDrive. Look for it first."); }
+  return fileOut(x, p);
 }
 /** A file of their own OneDrive by its path, for a connector that only takes one along (Outlook, with Files.Read): null when nothing is there. No link and nothing others shared: Microsoft opens those with Files.ReadWrite at least. */
 export async function ownFile(g, path) { const p = pathParts(path), x = await itemAt(g, p); return x && fileOut(x, p); }
@@ -65,7 +70,7 @@ export async function fileBytes(g, f, max) {
 /** Whether their OneDrive is a work or school one: Microsoft keeps some things for those (Excel's own functions, links for the company only). */
 export async function isWork(g, f = null) { if (f && f.kind) return f.kind !== "personal"; const d = await g.get("/me/drive", { $select: "driveType" }); return String((d && d.driveType) || "").toLowerCase() !== "personal"; }
 /** How the tools name what a search gave: its path, or as a shared file when it is in somebody else's OneDrive. */
-export const placed = async (g, x) => { const o = x.remoteItem, d = o && (o.parentReference || {}).driveId; return d ? sharedName(x, d, o.id) : pathOf(g, x); };
+export const placed = async (g, x) => linked(x) || pathOf(g, x);
 /** Its path from what a search gives, which for a work account leaves it out: then asked for. */
 async function pathOf(g, x) {
   let ref = x.parentReference || {}; if (!ref.path) ref = (await g.get("/me/drive/items/" + part(x.id), { $select: "id,name,parentReference" })).parentReference || {};
@@ -92,9 +97,9 @@ const plain = (b) => { const t = decodeText(b); return t === null || (t.slice(0,
 export async function placeFor(g, path, replace) {
   if (SHARED.test(path) || /^https?:\/\//i.test(String(path).trim())) { const f = await sharedAt(g, path); if (!f.shared) return placeFor(g, f.path, replace); if (f.folder) throw new Say("Not done: “" + f.name + "” is a shared folder. New files go in their own OneDrive."); if (!replace) throw new Say("Not done: “" + f.name + "” is already there. To replace it say so, with \"replace\": true."); return { p: null, old: f, name: f.name }; }
   const p = pathParts(path); if (!p.length) throw new Say("Not done: say the file’s name too, like /Notes/Plan.txt.");
-  const old = await itemAt(g, p); if (old && (old.folder || old.package)) throw new Say("Not done: “" + shown(p) + "” is a folder.");
+  const old = await itemAt(g, p); if (linked(old)) return placeFor(g, linked(old), replace); if (old && (old.folder || old.package)) throw new Say("Not done: “" + shown(p) + "” is a folder.");
   if (old && !replace) throw new Say("Not done: “" + shown(p) + "” is already there. To replace it say so, with \"replace\": true, or give another name.");
-  if (!old && p.length > 1) { const dir = await itemAt(g, p.slice(0, -1)); if (!dir || !(dir.folder || dir.package)) throw new Say("Not done: there is no folder “" + shown(p.slice(0, -1)) + "”. Make it first, or choose another place."); }
+  if (!old && p.length > 1) { const dir = await itemAt(g, p.slice(0, -1)); if (linked(dir)) throw new Say("Not done: “" + shown(p.slice(0, -1)) + "” is a shared folder. New files go in their own OneDrive."); if (!dir || !(dir.folder || dir.package)) throw new Say("Not done: there is no folder “" + shown(p.slice(0, -1)) + "”. Make it first, or choose another place."); }
   return { p, old, name: shown(p) };
 }
 const atOf = (old) => old.at || mine(old.id);
@@ -110,17 +115,21 @@ export async function saveBytes(g, p, old, b) {
 }
 
 // ── THE TOOLS' WORK ──
+/** What is looked for, without the signs no name in OneDrive can have: a "/" in the address of a search leads elsewhere. */
+const sought = (s) => { const t = String(s).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(); if (!t) throw new Say("Not done: say a word that is in its name or in it. What is in a folder: list_files."); return t; };
 async function search(g, a) {
-  const tz = zoneOf(a.time_zone, "UTC"), r = await g.list("/me/drive/root/search(q=" + part(quoted(a.query)) + ")", { $top: Math.min(200, a.count || 25), $select: "id,name,size,file,folder,package,lastModifiedDateTime,parentReference,remoteItem" }, a.count || 25);
+  const tz = zoneOf(a.time_zone, "UTC"), r = await g.list("/me/drive/root/search(q=" + part(quoted(sought(a.query))) + ")", { $top: Math.min(200, a.count || 25), $select: "id,name,size,file,folder,package,lastModifiedDateTime,parentReference,remoteItem" }, a.count || 25);
   if (!r.items.length) return "Nothing found in their OneDrive for “" + a.query + "”."; const paths = []; for (const x of r.items) paths.push(await placed(g, x));
-  return r.items.length + " found" + (r.more ? " (there are more: say it more closely)" : "") + ". Times are in " + tz + ".\n" + r.items.map((x, i) => line(x, paths[i], tz)).join("\n");
+  return r.items.length + " found" + (r.more ? " (there are more: say it more closely)" : "") + ". Times are in " + tz + ".\n" + r.items.map((x, i) => line(seen(x), paths[i], tz)).join("\n");
 }
-export const line = (x, path, tz) => "- " + path + (x.folder ? (SHARED.test(path) ? "" : "/") + " (a folder, " + (x.folder.childCount || 0) + " inside)" : x.package && !x.file ? " (a notebook)" : " (" + mb(x.size) + ", changed " + said(msOf(x.lastModifiedDateTime), tz) + ")");
+/** One of somebody else's with what its own OneDrive says of it, as far as that is given. */
+const seen = (x) => (x.remoteItem ? { ...x, ...x.remoteItem, name: x.remoteItem.name || x.name } : x);
+export const line = (x, path, tz) => "- " + path + (x.folder ? (SHARED.test(path) ? "" : "/") + " (a folder" + (x.folder.childCount >= 0 ? ", " + x.folder.childCount + " inside" : "") + ")" : x.package && !x.file ? " (a notebook)" : " (" + mb(x.size) + (x.lastModifiedDateTime ? ", changed " + said(msOf(x.lastModifiedDateTime), tz) : "") + ")");
 async function list(g, a) {
   const tz = zoneOf(a.time_zone, "UTC"), f = await fileAt(g, a.folder || "/"); if (!f.folder && !f.root) throw new Say("“" + f.path + "” is a file, not a folder.");
-  const r = await g.list(f.at + "/children", { $top: 200, $select: "id,name,size,file,folder,package,lastModifiedDateTime" }, LIST_MAX), base = f.path === "/" ? "" : f.path, drive = f.shared ? f.ref.split("|")[1] : "";
-  r.items.sort((x, y) => !!y.folder - !!x.folder || String(x.name).localeCompare(String(y.name)));
-  return !r.items.length ? "“" + f.path + "” is empty." : r.items.length + " in “" + f.path + "”" + (r.more ? " (the first " + LIST_MAX + "; for others use search_files)" : "") + ". Times are in " + tz + ".\n" + r.items.map((x) => line(x, drive ? sharedName(x, drive, x.id) : base + "/" + x.name, tz)).join("\n");
+  const r = await g.list(f.at + "/children", { $top: 200, $select: "id,name,size,file,folder,package,lastModifiedDateTime,remoteItem" }, LIST_MAX), base = f.path === "/" ? "" : f.path, drive = f.shared ? f.ref.split("|")[1] : "";
+  const isDir = (x) => !!seen(x).folder; r.items.sort((x, y) => isDir(y) - isDir(x) || String(x.name).localeCompare(String(y.name)));
+  return !r.items.length ? "“" + f.path + "” is empty." : r.items.length + " in “" + f.path + "”" + (r.more ? " (the first " + LIST_MAX + "; for others use search_files)" : "") + ". Times are in " + tz + ".\n" + r.items.map((x) => line(seen(x), linked(x) || (drive ? sharedName(x, drive, x.id) : base + "/" + x.name), tz)).join("\n");
 }
 async function read(g, a) {
   const f = await fileAt(g, a.path); if (f.folder || f.root) throw new Say("“" + f.path + "” is a folder. See what is in it with list_files.");
@@ -145,7 +154,7 @@ async function upload(g, a) {
 }
 async function folder(g, a) {
   const p = pathParts(a.path); if (!p.length) throw new Say("Not done: say the folder’s name."); if (await itemAt(g, p)) throw new Say("“" + shown(p) + "” is already there.");
-  const up = await fileAt(g, shown(p.slice(0, -1))); if (!up.folder && !up.root) throw new Say("Not done: “" + up.path + "” is a file.");
+  const up = own(await fileAt(g, shown(p.slice(0, -1))), "making a folder in it"); if (!up.folder && !up.root) throw new Say("Not done: “" + up.path + "” is a file.");
   await g.post("/me/drive/items/" + part(up.id) + "/children", { name: p[p.length - 1], folder: {}, "@microsoft.graph.conflictBehavior": "fail" }); return "Made the folder “" + shown(p) + "”.";
 }
 async function move(g, a) {
@@ -159,8 +168,8 @@ async function bin(g, a) { const f = own(await fileAt(g, a.path), "deleting it")
 async function share(g, a) {
   const f = own(await fileAt(g, a.path), "sharing it"); if (f.root) throw new Say("Not done: that would share the whole OneDrive.");
   if (a.who === "company" && !(await isWork(g))) throw new Say("Not done: links for a company only are for work accounts. Here a link opens for anyone who has it (\"who\": \"anyone\").");
-  const r = await g.post(f.at + "/createLink", { type: a.can, scope: a.who === "company" ? "organization" : "anonymous" }).catch((e) => { if (e.status === 403 && a.who === "anyone") throw new Say("Not done: their company doesn’t allow links that open for anyone. A link for people in the company may work (\"who\": \"company\")."); throw e; }), url = r && r.link && r.link.webUrl;
-  if (!url) throw new Say("Microsoft gave no link. Look in OneDrive whether it is shared before trying again."); return "“" + f.path + "” can now be " + (a.can === "edit" ? "opened and changed" : "opened") + " by " + (a.who === "company" ? "people in their company" : "anyone") + " with this link:\n" + url + "\nIt works until the person stops sharing it in OneDrive.";
+  const r = await g.post(f.at + "/createLink", { type: a.can, scope: a.who === "company" ? "organization" : "anonymous" }).catch((e) => { if (e.status === 403 && a.who === "anyone") throw new Say("Not done: their company doesn’t allow links that open for anyone. A link for people in the company may work (\"who\": \"company\")."); throw e; }), url = r && r.link && r.link.webUrl, end = msOf(r && r.expirationDateTime);
+  if (!url) throw new Say("Microsoft gave no link. Look in OneDrive whether it is shared before trying again."); return "“" + f.path + "” can now be " + (a.can === "edit" ? "opened and changed" : "opened") + " by " + (a.who === "company" ? "people in their company" : "anyone") + " with this link:\n" + url + "\nIt works until " + (end > 0 ? dayOf(end, "UTC") + " (when it ends by itself), or until " : "") + "the person stops sharing it in OneDrive.";
 }
 
 /** Microsoft's own copy of an Office file as a PDF. */
@@ -170,11 +179,12 @@ async function pdf(g, a) {
   const r = await g.get(f.at + "/content", { format: "pdf" }, { as: "res" }).catch((e) => { if ([400, 406, 413, 415, 422].includes(e.status)) throw new Say("Not done: Microsoft didn’t make a PDF of “" + f.name + "”" + (f.size > 2_000_000 ? ". It does that for files up to 2 MB, and this one is " + mb(f.size) : "") + ". Make it on the computer and save it with start_upload."); throw e; }), from = r.headers.get("location"), b = from ? await g.file(from, OPEN_MAX) : await bytesUpTo(r, OPEN_MAX);
   if (!b) throw new Say("Not done: the PDF is too big for this."); if (new TextDecoder("latin1").decode(b.subarray(0, 1024)).indexOf("%PDF-") < 0) throw new Say("Not done: what Microsoft gave is no PDF. Make it on the computer and save it with start_upload."); await saveBytes(g, p, old, b); return "Saved “" + f.path + "” as a PDF: " + name + " (" + mb(b.length) + ").";
 }
-/** Files in other people's OneDrives that they may open. For a personal account Microsoft only gives them beside their own, in the same search. */
+/** Files in other people's OneDrives that they may open. For a personal account Microsoft only gives them beside their own, in the search of the whole drive
+ *  (not in the one of its top folder, which has their own only: Microsoft's page "Search for DriveItems within a drive"). */
 export async function findShared(g, a, only = null) {
   const tz = zoneOf(a.time_zone, "UTC"), n = a.count || 25, d = await g.get("/me/drive", { $select: "id,driveType,webUrl" }), out = []; let more = false, host = ""; try { host = new URL(d.webUrl).origin; } catch { host = ""; }
   const add = (x, drive, id) => { if (!drive || !id || (only && !only.test(x.name || "")) || String(drive).toLowerCase() === String(d.id).toLowerCase() || out.some((o) => o.id === id)) return; if (out.length >= n) { more = true; return; } out.push({ id, x, text: sharedName(x, drive, id), by: (((x.shared || {}).owner || (x.createdBy || {})).user || {}).displayName || "" }); };
-  if (String(d.driveType).toLowerCase() === "personal") for (const x of (await g.list("/me/drive/root/search(q=" + part(quoted(a.query)) + ")", { $top: 200 }, 200)).items) { const o = x.remoteItem; if (o) add({ ...x, ...o, name: o.name || x.name }, (o.parentReference || {}).driveId, o.id); }
+  if (String(d.driveType).toLowerCase() === "personal") for (const x of (await g.list("/me/drive/search(q=" + part(quoted(sought(a.query))) + ")", { $top: 200 }, 200, { keep: (x) => !!x.remoteItem, seen: 1000 })).items) { const o = x.remoteItem; add(seen(x), (o.parentReference || {}).driveId, o.id); }
   else {
     // (Every OneDrive of a company is under /personal/ of one address; its SharePoint sites are elsewhere, and left out.)
     const words = a.query.replace(/["():<>=\\]/g, " ").trim(); if (!words) throw new Say("Not done: say a word that is in its name or in it."); const r = await g.post("/search/query", { requests: [{ entityTypes: ["driveItem"], query: { queryString: words + (host ? " AND path:\"" + host + "/personal\"" : "") }, from: 0, size: 200 }] });
