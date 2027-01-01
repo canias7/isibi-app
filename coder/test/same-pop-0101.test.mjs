@@ -38,3 +38,17 @@ test("SP1 a chat's ⋯ and a Mate's ⋯ are one menu: box, rows, signs and red D
     await end();
   }
 });
+
+const CHAT = (T) => [{ type: "user", text: "The total in the cart looks wrong", at: T, turn: 1 }, { type: "done", text: "You’re right.", at: T, turn: 1 }];
+/** Coder's chat, open, with a stand-in for the files an @ finds. */
+async function chat(o = {}) {
+  const project = { id: "c1", title: "My shop", repo: "ana/shop", branch: "coder/x", base: "main", status: "idle", createdAt: T, at: T }, events = CHAT(T);
+  const s = await site(await browser(), { width: o.phone ? 390 : 1280, height: o.phone ? 844 : 800, touch: !!o.phone, dark: !!o.dark, project, events, api: async (k, y, q) => (/\/files\b/.test(k) ? { files: ["src/cards/", "src/cart.js", "src/cards/list.js"], folders: [] } : o.api ? o.api(k, y, q) : undefined), init: o.init || "" }), p = s.page;
+  await p.waitForSelector("#gfApp #cdIn"); return { p, end: async () => { assert.deepEqual(s.errors, []); await s.ctx.close(); } };
+}
+test("SP3 on a phone the gray behind an @name lies behind its words, also while the box opens, grows and closes", skip, async () => {
+  const { p, end } = await chat({ phone: true }), off = () => p.evaluate(() => { const i = document.querySelector("#gfApp #cdIn").getBoundingClientRect(), h = document.querySelector("#gfApp .cd-in-hl:not(.cd-in-ut)").getBoundingClientRect(); return [Math.round(h.left - i.left), Math.round(h.top - i.top), Math.round(h.height - i.height)]; });
+  await p.focus("#gfApp #cdIn"); await p.keyboard.type("@ca"); await p.waitForTimeout(700); assert.deepEqual(await off(), [0, 0, 0]);
+  await p.keyboard.type("rt.js and a few more words, so that the box needs a second line for them"); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]);
+  await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]); await end();
+});

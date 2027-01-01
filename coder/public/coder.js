@@ -13914,10 +13914,15 @@
   // (The layer's painter, for a chat's box and the new-chat screen's: live fix 2026-12-15, the new-chat box showed the word
   // plain. Its first message goes out as any chat's, so that turn runs at Extra high too. The layer takes the box's own font
   // and padding, as the new-chat box's letters are bigger.)
+  /** What lies behind the words in the box (the gray of an @name) goes with the box: on a phone the box opens after it was drawn, and the gray stayed where the words had been. (2027-01-01) */
+  function boxMarks(input, paint) {
+    if (typeof ResizeObserver !== 'function' || !input.parentNode) return;
+    const ro = new ResizeObserver(() => { if (input.isConnected) paint(); else ro.disconnect(); }); ro.observe(input.parentNode);
+  }
   function utBind(input, ut) {
     if (!input || !ut) return;
     const utPaint = () => { const v = input.value, sp = GLOOPY ? [] : ultrathinkSpans(v); if (!sp.length) { ut.innerHTML = ''; ut.hidden = true; return; } ut.hidden = false; const cs = getComputedStyle(input); ut.style.font = cs.font; ut.style.padding = cs.padding; ut.style.letterSpacing = cs.letterSpacing; ut.style.textAlign = cs.textAlign; ut.style.top = input.offsetTop + 'px'; ut.style.left = input.offsetLeft + 'px'; ut.style.width = input.clientWidth + 'px'; ut.style.height = input.clientHeight + 'px'; let h = '', at = 0; for (const [a, b] of sp) { h += esc(v.slice(at, a)) + '<b class="cd-ut">' + esc(v.slice(a, b)) + '</b>'; at = b; } ut.innerHTML = h + esc(v.slice(at)) + '\n'; ut.scrollTop = input.scrollTop; };
-    input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint();
+    input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint(); boxMarks(input, utPaint);
   }
   function composerHTML() {
     if (GLS() && GL.first()) return ''; // (no Mates yet: nobody to write to)
@@ -21350,7 +21355,7 @@
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
         utBind(input, ut);
-        const paint = () => { if (!hl) return; const v = input.value; if (GLOOPY || !/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; { const cs = getComputedStyle(input); hl.style.font = cs.font; hl.style.padding = cs.padding; hl.style.letterSpacing = cs.letterSpacing; } hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+        const paint = () => { if (!hl) return; const v = input.value; if (GLOOPY || !/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; { const cs = getComputedStyle(input); hl.style.font = cs.font; hl.style.padding = cs.padding; hl.style.letterSpacing = cs.letterSpacing; } hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@&quot;(?:(?!&quot;)[^\n])+&quot;|@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); if (hl) boxMarks(input, paint); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
