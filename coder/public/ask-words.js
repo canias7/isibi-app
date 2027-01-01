@@ -145,6 +145,8 @@
   }
   const bytes = (n) => (n < 1024 ? plural(n, 'byte') : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB');
 
+  // (Which sheet it is when none was named: in a workbook with several that decides what is changed. src/ms365-excel.mjs SHEET, src/ms365-excel-more.mjs)
+  const ALL_SHEETS = ['Replace in a workbook'], FIRST_SHEET = ['Write cells of a workbook', 'Add rows to a workbook', 'Empty cells of a workbook', 'Insert rows or columns', 'Delete rows or columns', 'Sort rows', 'Filter rows', 'Change how cells look', 'Set widths and heights', 'Merge or split cells', 'Freeze rows or columns', 'Make a table', 'Add a chart', 'Change a chart', 'Delete a chart', 'Add a color rule', 'Limit what cells take', 'Delete rules of cells', 'Write a note on a cell', 'Delete a note', 'Protect or unprotect a sheet'];
   function rowsOf(a, tool, T, say) {
     const out = [], no = new Set(T.no ? T.no(a) : []), names = (typeof T.names === 'function' ? T.names(a) : T.names) || {}, name = (k) => (own(names, k) ? names[k] : own(NAMES, k) ? NAMES[k] : label(k)), val = (k, v) => value(k, v, say, T.vals), put = (k, v) => out.push({ k, v });
     const every = (l) => l.map((y) => (more(y) ? y : say(y))).join(', ') || '(none)';
@@ -177,6 +179,7 @@
       l.forEach((r, i) => (Array.isArray(r) ? put(from ? 'Row ' + (from + i) : l.length > 1 ? 'New row ' + (i + 1) : 'New row', r.map((c) => (more(c) ? c : cell(c))).join(' | ') || '(empty)') : out.push({ t: say(r) })));
     };
     const rulesay = tool === 'Add a color rule' ? colors(a, say) : null; if (rulesay) rulesay[1].forEach((k) => no.add(k));
+    const sheet = has(a.sheet) ? '' : ALL_SHEETS.includes(tool) ? 'All of them' : FIRST_SHEET.includes(tool) ? 'The first one' : ''; if (sheet) no.add('sheet');
     let end = null;
     for (const [k, v] of Object.entries(a)) {
       if (no.has(k)) { if (k === 'when') put('Colors cells', rulesay[0]); continue; }
@@ -193,6 +196,7 @@
       else if (k === 'size' && typeof v === 'number' && tool === 'Save a file from the computer in OneDrive' && Number.isInteger(v) && v >= 0) put(name(k), bytes(v));
       else if (/^(?:rows|columns)$/.test(k) && v === 0) put(name(k), 'None');
       else walk(k, v, name(k));
+      if (k === 'path' && sheet) put(name('sheet'), sheet);
     }
     if (end !== null) out.push({ t: end });
     return out;

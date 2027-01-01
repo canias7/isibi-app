@@ -87,3 +87,11 @@ test("MC7 a file is never moved or renamed onto another one: that is looked at h
   await bad(call("move_file", { path: "/a.txt", to_folder: "/B" }), /“\/B\/a\.txt” is already there/); await bad(call("move_file", { path: "/a.txt", new_name: "c.txt" }), /“\/c\.txt” is already there/); await bad(call("move_file", { path: "/c.txt", to_folder: "/B", new_name: "a.txt" }), /“\/B\/a\.txt” is already there/); assert.equal(sent(), 0);
   assert.match(await ok(call("move_file", { path: "/a.txt", to_folder: "/B", new_name: "d.txt" })), /is now “\/B\/d\.txt”/); assert.match(await ok(call("move_file", { path: "/B/d.txt", to_folder: "/" })), /is now “\/d\.txt”/); assert.match(await ok(call("move_file", { path: "/d.txt", new_name: "D.txt" })), /is now “\/D\.txt”/); assert.equal(sent(), 3);
 });
+
+test("MC8 a card that changes a workbook without naming a sheet says which it is: the first one, or for “replace” all of them", async () => {
+  const P = { path: "/B.xlsx" }, SHEETS = Object.values(MICROSOFT).flatMap((s) => s.tools).filter((t) => !t.read && t.input.properties.sheet && !(t.input.required || []).includes("sheet") && t.name !== "excel_create"); assert.equal(SHEETS.length, 22);
+  for (const t of SHEETS) { const is = "Sheet: " + (/Left out: all\./.test(t.input.properties.sheet.description) ? "All of them" : "The first one"), c = card(t.name, { ...P, range: "A1:B2" }); assert.equal(c.filter((l) => l === is).length, 1, t.name + "\n" + c.join("\n")); assert.deepEqual(card(t.name, { ...P, sheet: "" }).filter((l) => l.startsWith("Sheet:")), [is]); assert.deepEqual(card(t.name, { ...P, sheet: "May" }).filter((l) => l.startsWith("Sheet:")), ["Sheet: May"]); }
+  // And so it is: "replace" goes through every sheet, writing takes the first that is shown.
+  const x = rig({ kind: "personal" }); put(x.me, "/B.xlsx", await newBook({ name: "One", rows: [["old"]] })); await ok(x.call("excel_copy_sheet", { ...P, sheet: "One", new_name: "Two" })); await ok(x.call("excel_replace", { ...P, find: "old", replace_with: "new" })); for (const sheet of ["One", "Two"]) assert.match(await ok(x.call("excel_read", { ...P, sheet })), /\tnew/);
+  await ok(x.call("excel_change_sheet", { ...P, sheet: "One", hidden: true })); assert.match(await ok(x.call("excel_write", { ...P, start: "A1", rows: [["z"]] })), /of the sheet “Two”/);
+});
