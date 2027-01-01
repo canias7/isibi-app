@@ -53,8 +53,8 @@ test("ST3 a bare /subtask says its usage and starts nothing", async () => {
 });
 
 test("ST4 /subtask and /tasks (and /bashes) in the / menu; /tasks opens the background panel without an AI call", () => {
-  assert.match(PAGE, /\['\/subtask', 'Start a fork of this conversation/);
-  assert.match(PAGE, /\['\/tasks', 'View and manage background work in this chat, including helpers that have finished', \['bashes'\]\]/);
+  assert.match(PAGE, /\['\/subtask', 'Start a copy of this chat in the background/);
+  assert.match(PAGE, /\['\/tasks', 'See and stop what runs in the background of this chat, helpers that have finished too', \['bashes'\]\]/);
   assert.match(PAGE, /\/\^\\\/\(tasks\|bashes\)\$\/i\.test\(text\)\) \{ boxEmpty\(\); openBgPanel\(\); return; \}/);
   // (Each helper row names its model, and its effort when it has one.)
   // (As the composer's button shows them, "Grok 4.7 · Low", since live fix 1215.)

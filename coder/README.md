@@ -4157,7 +4157,8 @@ Built the way Claude Code does them, with Coder's names.
   (owner, 2026-12-15, "bro like this"; `test/switches-1215.test.mjs` SW1b,
   `test/qcard-1211.test.mjs` QC4).
 - *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
-  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
+  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it). The
+  page says it in plain words: steps folded, or every step in full (2026-12-31).
 
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 

@@ -45,7 +45,7 @@ test("M4-3 /init is the guided flow: asks what to set up, explores with a helper
   assert.doesNotMatch(t, /CODER\.local\.md/);
   assert.doesNotMatch(t, VENDOR);
   assert.match(slashTurn("/init focus on the API").text, /The owner added: focus on the API$/);
-  assert.match(page, /\['\/init', 'Set up CODER\.md, skills and hooks: asks first, shows a proposal before writing'\]/);
+  assert.match(page, /\['\/init', 'Write CODER\.md, what Coder should know about this project, and offer skills and hooks [^']*asks first, and shows you all of it before it writes'\]/);
 });
 
 test("M4-4 rules files: names checked; made empty in .coder/rules/; refuses one there, a link, or a file in the folder's place", async () => {

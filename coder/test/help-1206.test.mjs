@@ -43,7 +43,7 @@ test("H3 every shortcut listed is one the page handles", () => {
     ["Ctrl+X Ctrl+K", "if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }"],
     ["Esc Esc", "if (twice) {"],
     ["send the waiting message right away", "sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined)"],
-    ["Tab completes a path", "shellTab(input)"],
+    ["Tab finishes a file’s name", "shellTab(input)"],
     ["Take the suggested message", "(e.key === 'Tab' || e.key === 'ArrowRight')"],
     ["Add the comment and send the comments", "if (e.metaKey || e.ctrlKey) return lprSendComments();"],
     ["Show or hide the terminal", "return deskTerm(); }"],

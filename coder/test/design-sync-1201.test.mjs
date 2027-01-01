@@ -132,7 +132,7 @@ test("DS5 /design-sync: the owner's command, step by step as Claude Code's docs 
   // (Not counting where this code itself is on disk, which the run command names: coder-own.mjs, 2026-12-04.)
   assert.ok(!/claude|anthropic/i.test(b.split(DESIGN_SYNC_RUN).join("") + s.description));
   const root = new URL("../", import.meta.url);
-  assert.match(readFileSync(new URL("public/coder.js", root), "utf8"), /\['\/design-sync', 'Publish this repository\\'s React components as a Design System page/);
+  assert.match(readFileSync(new URL("public/coder.js", root), "utf8"), /\['\/design-sync', 'Publish this repository’s React components as a Design System page/);
   assert.match(readFileSync(new URL("container/Dockerfile", root), "utf8"), / coder-page-skills\.mjs coder-design-sync\.mjs /);
 });
 

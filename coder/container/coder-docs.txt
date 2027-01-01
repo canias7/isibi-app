@@ -799,7 +799,7 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 ### The view, and a debug log
 
-- Ctrl+O switches between Normal and Verbose, which shows every step in full. Your choice stays for every chat, and after the app restarts.
+- Ctrl+O shows every step of Coder's work in full, or folds them again. Your choice stays for every chat, and after the app restarts.
 
 - /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
 
