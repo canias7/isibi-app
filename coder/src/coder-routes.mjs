@@ -5373,6 +5373,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.where !== "local" && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
     if (meta.where !== "local") await leaveCloudLine(bucket, uid, id).catch(() => {});
     await closeNews(bucket, uid, id, { gone: true });
+    if (alertTurn(meta) && (meta.status === "running" || startingOf(meta) || parkedOf(meta))) await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, stopped: true }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {});
     if (meta.scratch === true) for (const k of [memoryKey(uid, chatScope(meta)), memoryFilesKey(uid, chatScope(meta)), rulesKey(uid, chatScope(meta))]) await bucket.delete(k).catch(() => {});
     return json({ ok: true });
   }
@@ -5383,6 +5384,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // away").
     if (meta.status !== "running" && parkedOf(meta)) {
       await closeParkedCard(bucket, uid, meta);
+      if (alertTurn(meta)) await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, stopped: true }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {});
       await sendQueuedNext();
       return json({ ok: true, reload: true });
     }

@@ -138,3 +138,8 @@ test("CS20 a connector a plugin brought is called by its own name in the list to
   await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector(".gls-dlg", { state: "detached" }); assert.deepEqual(last().create.connectors, [long]);
   await alertsTab(); assert.doesNotMatch(await p.innerText("body"), /plugin:/); await p.click("[data-open]"); assert.match(await p.innerText(".mts-open"), /When a row is added · query/); await end();
 });
+
+test("CS21 an alert's run the person stopped says Cancelled, as a task's, not Failed and not in red (2027-01-01)", async () => {
+  const { p, alertsTab, end } = await page({ alerts: [A("Stopped", { runs: [{ at: now - H, state: "cancelled", chat: "c2" }] })] }); await alertsTab(); assert.doesNotMatch(await p.innerText("li[data-id]"), /Failed/);
+  await p.click("li[data-id] [data-open]"); await p.waitForSelector(".mts-open .cds-recents .mts-rec"); const h = await p.innerText(".cds-recents"); assert.match(h, /Cancelled/); assert.doesNotMatch(h, /Failed|Done/); await end();
+});
