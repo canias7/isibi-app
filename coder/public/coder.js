@@ -12303,7 +12303,7 @@
     if (!parts.length) return '';
     return '<div class="cd-post" tabindex="0" role="group" aria-label="What will be posted on GitHub in your name"><p class="cd-post-h">Will be posted on GitHub in your name:</p>' +
       parts.map((x) => '<div class="cd-post-p"><small>' + esc(x.at || '') + '</small><div class="cd-post-t">' + seeAll(x.text) + '</div></div>').join('') +
-      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">Your credit line follows it, unless you turned it off.</p>' : '') + '</div>';
+      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">A line that says it was made with Coder goes at the end, unless you turned that off.</p>' : '') + '</div>';
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
   const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'connector_file'];
@@ -12339,8 +12339,10 @@
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
   // (A publish that declares capabilities: each with what it lets the page do, always shown on the card. Live test 2026-12-02.)
+  /** What a page may do, by plain names (container/coder-artifact-preflight.mjs CAPABILITY_MEANINGS has its own). */
+  const CAP_SAY = { db: 'Shared data', downloads: 'Downloads', user: 'Who is looking', state: 'What people do', artifact: 'Edits', sample: 'Questions', assets: 'Files', mcp: 'Connectors', device: 'Camera, microphone, location, screen' };
   function permCapsHTML(e) {
-    return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc(c && c.name) + '</b> ' + esc(c && c.meaning) + '</li>').join('') + '</ul>' : '';
+    return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc((c && Object.hasOwn(CAP_SAY, c.name) && CAP_SAY[c.name]) || (c && c.name)) + '</b>: ' + esc(String((c && c.meaning) || '').replace(/^It (?=\w)/, 'it ')) + '</li>').join('') + '</ul>' : '';
   }
   // A PATH IN THE CHAT'S OWN FOLDER, SAID FROM THAT FOLDER (live test 2026-12-12: the edit ask showed
   // "/root/.coder/worktrees/owner__repo/2026-12-12-84a7b693/notes.txt"): the folder's part is left out, worktrees' too.
@@ -12495,6 +12497,7 @@
     const A = AK() && e && e.tool !== 'plan' ? AK().coder(e, askX()) : null; if (!A) return null;
     if (REJ_FILE.test(String(e.tool || '')) || (Array.isArray(e.lines) && e.lines.length && /^Run this /.test(A.q))) return { ic: A.ic, say: '' };
     // (Which one, where the question says only "this file" or "this branch": what its line had.)
+    if (A.said) return { ic: A.ic, say: A.said };
     const q = String(A.q || '').replace(/\?$/, ''), obj = e.tool === 'connector' ? '' : String(permLine(e).obj || '').replace(/\?$/, '');
     return { ic: A.ic, say: q + (obj && !q.includes(obj) && !/[“”]/.test(q) ? ': ' + obj : '') };
   }

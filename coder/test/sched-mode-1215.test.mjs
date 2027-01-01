@@ -171,8 +171,8 @@ test("SM5 browser: the card says when, what and in which mode (it is changed in 
     const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     assert.equal(await card.locator("[data-sched-mode]").count(), 0);
-    assert.equal(await card.locator(".gf-askc-q").innerText(), "Create this scheduled task?");
-    assert.match(await card.innerText(), /Weekdays at 9:00 AM, in Auto/); assert.match((await card.locator("[data-ask-in]").innerText()).replace(/\s+/g, " "), /^daily-review Review yesterday’s commits\.$/);
+    assert.equal(await card.locator(".gf-askc-q").innerText(), "Run “daily-review” every weekday at 9:00 AM?");
+    assert.match(await card.innerText(), /Each run counts as a message to Coder\.\s+In Auto, it works on its own/); assert.match((await card.locator("[data-ask-in]").innerText()).replace(/\s+/g, " "), /^Review yesterday’s commits\.$/);
     const opts = await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim()));
     assert.deepEqual(opts, ["no=Decline", "yes=Allow"]);
     if (process.env.SCHED_MODE_SHOT) await card.screenshot({ path: process.env.SCHED_MODE_SHOT });
