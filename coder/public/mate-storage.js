@@ -87,16 +87,8 @@
       let h = document.querySelector('.gfs-host'); if (!h) { h = document.createElement('div'); h.className = 'gfs-host'; document.body.append(h); }
       window.GFShare.open({ link: u.split('/page/')[1], into: h, api: (path, o) => X.call('/' + path, o), onChange: (s) => { if (s && s.link) x.link = s.link; } });
     }
-    /** A page's versions: the panel the Pages list has. One put back is the newest again, so the list is read once more. */
-    function vers(x) {
-      let W = null;
-      const V = X.versions({ title: () => x.name, restored: () => load(true), paint: (err) => {
-        if (!M.alive()) return; if (!V.id) return M.err(err ? err : '');
-        if (!W) { W = over({ cls: 'is-file mm-vers', label: 'Versions of ' + x.name, html: '<div class="mks-dh"><h2 dir="auto">Versions of ' + esc(x.name) + '</h2><button type="button" class="mks-r" data-x aria-label="Close">' + svg(I.x, 17) + '</button></div><p class="mks-err" role="alert" hidden></p><div class="mm-verl"></div>' }); W.box.querySelector('[data-x]').onclick = () => W.close(); W.box.focus({ preventScroll: true }); }
-        const e = W.box.querySelector('.mks-err'), l = W.box.querySelector('.mm-verl'); e.hidden = !err; e.textContent = err || ''; l.innerHTML = V.html(); V.bind(l);
-      } });
-      M.err(''); V.toggle(x.id);
-    }
+    /** A page's versions: the window the Pages list has. One put back is the newest again, so the list is read once more. */
+    const vers = (x) => X.versions({ title: () => x.name, restored: () => load(true), fail: M.err, alive: M.alive })(x.id);
     async function get(x) {
       M.err(''); const slow = x.on === 'computer' ? setTimeout(() => window.MateSkills.ui.toast('Starting the computer to get it…', true), 1500) : 0;
       const r = await X.call(x.on === 'computer' ? AT + '/file?id=' + encodeURIComponent(x.id) : '/projects/gloopy-main/files/' + encodeURIComponent(x.id), { file: x.name, limit: 120000 }); clearTimeout(slow); if (!M.alive()) return;

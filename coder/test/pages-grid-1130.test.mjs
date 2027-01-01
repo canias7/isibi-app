@@ -126,11 +126,12 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     assert.equal((await page.textContent('[data-pg-pin="pcanias00001"]')).trim(), "Unpin");
     await page.click('[data-pg-pin="pcanias00001"]');
     await page.waitForFunction(() => !document.querySelector(".cd-pgc.is-pinned"));
-    // Versions: the list under the cards.
+    // Versions: a window over the cards (2027-01-01; a list under the card before).
     await page.click('[data-pg-more="pcanias00001"]');
     await page.click('[data-pg-vers="pcanias00001"]');
-    await page.waitForSelector(".cd-pgc-vers .cd-list-ver");
+    await page.waitForSelector(".mm-vers .cd-list-ver");
     assert.deepEqual(posts.at(-1), { versions: "pcanias00001" });
+    await page.click(".mm-vers [data-x]"); await page.waitForSelector(".mm-vers", { state: "detached" });
     // Delete, after the question.
     await page.click('[data-pg-more="pcanias00001"]');
     await page.click('[data-pg-del="pcanias00001"]');

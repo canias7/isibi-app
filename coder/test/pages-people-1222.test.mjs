@@ -293,7 +293,7 @@ web("PU17 on a phone, light and dark: the list, its menu, Versions, the share bo
     const fits = async (what, q) => { await g.waitForSelector(q); const r = await g.$eval(q, (x) => { const b = x.getBoundingClientRect(); return [b.left, b.right, document.documentElement.scrollWidth]; }); assert.ok(r[0] >= 0 && r[1] <= 390 && r[2] <= 390, theme + " " + what + ": " + r); };
     await ana.pages(); await fits("list", ".cd-pgc");
     await g.click('[data-pg-more="' + p.id + '"]'); await fits("menu", ".cd-pgc-menu:not([hidden])");
-    await g.click('[data-pg-vers="' + p.id + '"]'); await g.click('[data-pg-view="1"]'); await fits("versions", ".cd-list-vframe");
+    await g.click('[data-pg-vers="' + p.id + '"]'); await g.click('[data-pg-view="1"]'); await fits("versions", ".cd-list-vframe"); await g.click(".mm-vers [data-x]"); await g.waitForSelector(".mm-vers", { state: "detached" });
     await g.click('.cd-pgc[data-pg="' + p.id + '"] .cd-pgc-name'); await g.waitForSelector("#cdPageWin"); await fits("window", "#cdPageWin");
     await ana.open(p.linkId); await ana.frame(); await g.click("#pvComments"); await g.waitForSelector(".pv-th"); await fits("comments", ".pv-th"); await g.click("#pvComments");
     await g.click("#pvShare"); await g.waitForSelector(".gfs-people"); await fits("share", ".gfs-box");

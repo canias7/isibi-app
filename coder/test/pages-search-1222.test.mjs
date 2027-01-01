@@ -92,10 +92,10 @@ web("PS3 with the list drawn again under it: the caret and the words stay; sort,
   assert.deepEqual(await g.$eval(BOX, (x) => [x.value, x.selectionStart, document.activeElement === x]), ["xnotes", 1, true]);
   assert.deepEqual(await shown(g), []);
   await g.keyboard.press("Backspace"); assert.deepEqual(await shown(g), ["Beta notes", "Alpha notes"]);
-  // An open Versions goes with its card.
-  await card("Beta notes").locator("[data-pg-more]").click(); await card("Beta notes").locator("[data-pg-vers]").click(); await g.waitForSelector(".cd-pgc-vers");
-  await g.fill(BOX, "alpha"); assert.equal(await sees(g, ".cd-pgc-vers"), false);
-  await g.fill(BOX, "beta"); assert.equal(await sees(g, ".cd-pgc-vers"), true);
+  // Versions opens over the list, and the words typed stay (2027-01-01: a window; before, a list that came and went with its card).
+  await card("Beta notes").locator("[data-pg-more]").click(); await card("Beta notes").locator("[data-pg-vers]").click(); await g.waitForSelector(".mm-vers .cd-list-ver");
+  await g.keyboard.press("Escape"); await g.waitForSelector(".mm-vers", { state: "detached" }); assert.deepEqual(await shown(g), ["Beta notes", "Alpha notes"]);
+  await g.fill(BOX, "beta"); assert.deepEqual(await shown(g), ["Beta notes"]);
   // Within a type.
   await g.click('[data-pg-type="docs"]');
   assert.equal(await g.innerText(NONE), "No Docs pages match “beta”.");

@@ -362,7 +362,7 @@ test("browser: /pages shows pinned pages first with a marker, Pin/Unpin, Version
     assert.deepEqual(await page.$$eval(".cd-list-ver b", (l) => l.map((b) => b.textContent)), ["Version 3", "Version 2", "Version 1"]);
     assert.equal(await page.locator(".cd-list-ver").nth(0).locator(".cd-list-tag").textContent(), "Current");
     assert.equal(await page.locator(".cd-list-ver").nth(2).locator(".cd-list-tag").textContent(), "Not kept");
-    await page.locator(".cd-pages-box").screenshot({ path: path.join(SHOTS, "pages-a-1130-versions.png") });
+    await page.locator(".mm-vers .mks-box").screenshot({ path: path.join(SHOTS, "pages-a-1130-versions.png") });
     await page.click('[data-pg-restore="2"]');
     await page.waitForSelector(".cd-sure-box >> text=Restore version 2");
     await page.locator(".cd-sure-box:has-text('Restore version 2')").screenshot({ path: path.join(SHOTS, "pages-a-1130-restore-ask.png") });
@@ -370,7 +370,7 @@ test("browser: /pages shows pinned pages first with a marker, Pin/Unpin, Version
     await page.waitForFunction(() => [...document.querySelectorAll(".cd-list-ver b")].some((b) => b.textContent === "Version 4"));
     assert.deepEqual(posts.find((p) => p.restore), { restore: "pweekly00001", version: 2 });
     assert.match(await page.locator(".cd-list-ver").nth(0).textContent(), /Restored version 2/);
-    await page.locator(".cd-pages-box").screenshot({ path: path.join(SHOTS, "pages-a-1130-restored.png") });
+    await page.locator(".mm-vers .mks-box").screenshot({ path: path.join(SHOTS, "pages-a-1130-restored.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

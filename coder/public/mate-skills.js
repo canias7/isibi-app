@@ -69,7 +69,7 @@
     v.innerHTML = '<div class="mks-box" role="' + (o.role || 'dialog') + '" aria-modal="true" aria-label="' + esc(label) + '" tabindex="-1">' + html + '</div>';
     const box = v.firstChild, L = { box };
     const key = (e) => {
-      if (open[open.length - 1] !== L || e.isComposing) return;
+      if (open[open.length - 1] !== L || e.isComposing || D.querySelector('body > .cd-sure-ask')) return; // (the page's own "are you sure" over it has the keys: Esc closed this one and left the question standing. 2027-01-01)
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return o.esc(); }
       if (e.key !== 'Tab') return;
       const f = [...box.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && !x.closest('[inert]') && x.getClientRects().length), a = D.activeElement; if (!f.length) return e.preventDefault();

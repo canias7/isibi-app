@@ -202,13 +202,14 @@
           mine((e.reply ? Q.quote(esc, e.reply, true) : '') + '<div class="cd-user' + (e.local ? ' is-going' : '') + '">' + ((e.files || []).length ? '<div class="mg-sent">' + e.files.map((f) => '<span>' + svg(I.doc, 14) + esc(f.name) + '</span>').join('') + '</div>' : '') + pic() + '<div class="cd-bubble"' + (e.local ? '' : Q.attr(e.at)) + '>' + esc(e.text).replace(/\n/g, '<br>') + '</div></div>' + reacts(e, true));
         } else if (e.type === 'said') its(e.by, '<div class="cd-ai"' + Q.attr(e.at) + '>' + G.prose(e.text) + '</div>' + reacts(e, false));
         else if (e.type === 'need') its(e.by, need(e, (g.waits || {})[e.by] && lastNeed(e)));
-        else if (e.type === 'error') its(e.by, '<div class="cd-ai mg-bad"><p>' + esc(e.text) + '</p></div>');
+        else if (e.type === 'error') its(e.by, '<div class="cd-err">' + esc(e.text) + '</div>'); // (as in its own chat. 2027-01-01)
         else if (e.type === 'hand') line(esc(member(e.by).name) + ' handed this to ' + esc(member(e.to).name));
         else if (e.type === 'note') line(esc(e.text));
       }
       const to = g.now ? g.now.to : (g.queue || [])[0];
       if (!to || g.held) V.clock = null;
-      if (to && g.held) line(esc(HELD[g.held] || HELD.offline)); else if (to) its(to, G.think(since(to, ev), member(to).name + ' is working'), ' is-typing');
+      if (to && g.held) { const [b, more] = (HELD[g.held] || HELD.offline).split(/\. ?(.*)/); who = ''; out.push('<div class="mg-row is-wl"><span class="mg-face"></span><div class="mg-col"><div class="wl" role="status"><i aria-hidden="true"></i><span><b>' + esc(b) + '</b>' + (more ? '<small>' + esc(more) + '</small>' : '') + '</span></div></div></div>'); } // (the gray card of a Mate's own chat, wait-line.css. 2027-01-01)
+      else if (to) its(to, G.think(since(to, ev), member(to).name + ' is working'), ' is-typing');
       return out.join('');
     }
     /** One of them waits for the person: the gray card of a chat, with where it is answered. (What was kept before 2026-12-31 says it in older words.) */

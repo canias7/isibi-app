@@ -36,7 +36,17 @@
 .mm-here { margin-top: 38px; } .mm-here:first-child { margin-top: 0; } .mm-here > h2 { margin: 0; } .mm-here > .mm-p { margin-top: 5px; }
 .mm-see .mks-view { display: grid; place-items: center; } .mm-see video { display: block; max-width: 100%; max-height: 70vh; border-radius: 12px; }
 
+/* ── A page's versions, over Storage and over Coder's Pages (coder.js pageVersions; New skill's window, wider) ── */
+.mm-vers .mks-box { width: 620px; } .mm-vers .mks-dh h2 { overflow-wrap: anywhere; } .mm-vers .mks-form { margin-top: 10px; } .mm-vers .mks-err { margin: 12px 0 0; }
+.cd-list-vers { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; } .cd-list-vers > * { grid-column: 1 / -1; } .cd-list-vers p { margin: 0; color: var(--mks-d); }
+.cd-list-ver { display: grid; grid-template-columns: subgrid; align-items: center; min-height: 46px; } .cd-list-ver > :is(span, em) { color: var(--mks-d); } .cd-list-ver > span { min-width: 0; padding-right: 8px; overflow-wrap: anywhere; } .cd-list-ver b { font-weight: 600; color: var(--mks-t); }
+.cd-list-ver [data-pg-view] { grid-column: 2; } .cd-list-ver > :is([data-pg-restore], em) { grid-column: 3; } .cd-list-tag { text-align: center; font-style: normal; font-size: 13px; }
+.cd-list-vview { margin: 4px 0 8px; padding: 10px 12px 12px; border-radius: 16px; background: var(--mks-in); } .cd-list-vview small { display: block; margin-bottom: 8px; font-size: 13px; color: var(--mks-d); } .cd-list-vframe { display: block; width: 100%; height: 260px; border: 0; border-radius: 10px; background: #fff; }
+.cd-list-cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.cd-list-diff { max-height: 280px; overflow: auto; margin: 12px 0 0; padding: 10px 14px; border-radius: 16px; background: var(--mks-in); font: 12.5px/1.55 ui-monospace, "Geist Mono", SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .cd-list-diff .is-add { background: var(--ga-add); } .cd-list-diff .is-del { background: var(--ga-del); }
+
 @media (max-width: 760px) {
+  .cd-list-cmp > span:first-child, .cd-list-cmp > .mks-b { flex: 1 0 100%; } .cd-list-cmp > .mks-sel { flex: 1 1 0; } .cd-list-cmp > .mks-b { height: 44px; border-radius: 22px; } .cd-list-cmp > .mks-sel { height: 44px; border-radius: 16px; }
   .mm-hd h1 { font-size: 25px; } .mm-bar { flex-direction: column; align-items: stretch; gap: 12px; margin: 16px 0 4px; } .mm-sw { align-self: flex-start; max-width: 100%; } .mm-bar .mks-q { flex: none; height: 40px; }
   .mks-body .mm-sw button { padding: 8px 10px; font-size: 13.5px; } .mm-sw.is-in { align-self: stretch; } .mm-sw.is-in button { flex: 1; }
   .mm .mks-row { gap: 8px; } .mm-who { width: 24px; }
