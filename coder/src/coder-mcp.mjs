@@ -1448,7 +1448,10 @@ export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned =
   // refresh token comes back and the connector stays signed in.)
   const pin = cleanScopes(pinned);
   const scopes = pin ? pin.split(" ") : askedScopes(prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [], wwwAuth, had);
-  if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
+  // (An app that names no permissions of its own: asked for alone only where that leaves nothing else out, as a service gives its usual ones only when none are named. `lasting` in
+  // coder-catalog.mjs: its sign-in server gives no lasting sign-in without the word, by its own guide. 2027-01-01.)
+  const lists = Array.isArray(as.scopes_supported) ? as.scopes_supported : [];
+  if (lists.includes("offline_access") && !scopes.includes("offline_access") && (scopes.length || lists.every((x) => x === "openid" || x === "offline_access") || (catalogEntryOf(url) || {}).lasting)) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (insideAddress(String(as.token_endpoint))) throw new Error("this MCP server's token address is inside a network, so Go Farther will not sign in to it");
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");

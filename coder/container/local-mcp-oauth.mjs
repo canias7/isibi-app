@@ -168,7 +168,9 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
   const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
   const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : askedScopes(listed(prm && prm.scopes_supported), wwwAuth, had);
-  if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
+  // (Alone only where that leaves nothing else out: src/coder-mcp.mjs, discover.)
+  const lists = listed(meta.scopes_supported);
+  if (lists.includes("offline_access") && !scopes.includes("offline_access") && (scopes.length || lists.every((x) => x === "openid" || x === "offline_access"))) scopes.push("offline_access");
   // (MCP: no sign-in with a server whose settings say it has no S256.)
   if (Array.isArray(meta.code_challenge_methods_supported) && !meta.code_challenge_methods_supported.includes("S256")) throw new Error("this MCP server's sign-in does not support PKCE (S256), so Go Farther will not sign in to it");
   // (The sign-in is for this server: a `resource` on another company's site is not it, so this server's own address is asked for,

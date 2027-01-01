@@ -145,3 +145,11 @@ test("AG11 a service that follows OpenID's rule for lasting sign-ins (none witho
   const prompt = async (m, more = {}) => { const b = store(), w = service({ meta: { ...meta, ...m } }); w.hook = async (u) => (u.pathname.startsWith("/.well-known/oauth-protected-resource") ? Response.json({ resource: "https://notes.test/mcp", authorization_servers: ["https://id-notes.test"], scopes_supported: ["read"] }) : null); return new URL(await M.startSignIn(envOf(b), b, { uid: UID, connector: { id: "c1", url: "https://notes.test/mcp" }, wwwAuth: "", nonce: "n".repeat(24), fetchFn: w.fetchFn, ...more })).searchParams.get("prompt"); };
   assert.equal(await prompt({ prompt_values_supported: ["login"] }), null); assert.equal(await prompt({ prompt_values_supported: ["login", "consent", "select_account"] }, { add: true }), "select_account consent"); assert.equal(await prompt({ scopes_supported: ["read"] }), null, "nothing lasting is offered"); assert.equal(await prompt({}), "consent");
 });
+
+test("AG12 an app that names no permissions: a lasting sign-in is asked for where its sign-in server needs the word and nothing else is left out by it, and not elsewhere", async () => {
+  const asks = async (scopes_supported, url = "https://notes.test/mcp") => { const at = new URL(url).origin, j = (v) => Response.json(v); return (await M.discover(url, "", { fetchFn: async (u) => (/oauth-protected-resource/.test(u) ? j({ resource: url, authorization_servers: [at], scopes_supported: [] }) : /oauth-authorization-server/.test(u) ? j({ issuer: at, authorization_endpoint: at + "/a", token_endpoint: at + "/t", ...(scopes_supported ? { scopes_supported } : {}) }) : new Response("", { status: 404 })) })).scopes; };
+  assert.equal(await asks(["offline_access"]), "offline_access"); assert.equal(await asks(["openid", "offline_access"]), "offline_access");
+  assert.equal(await asks(["openid", "profile", "email", "offline_access"]), "", "it may give its usual ones when none are named"); assert.equal(await asks(["openid"]), ""); assert.equal(await asks(null), "");
+  for (const k of M.CATALOG.filter((x) => x.lasting)) assert.equal(await asks(["openid", "profile", "offline_access", "email"], k.url), "offline_access", k.name);
+  assert.ok(M.CATALOG.some((x) => x.lasting));
+});

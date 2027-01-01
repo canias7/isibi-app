@@ -15,6 +15,7 @@
 // `worksBeforeSignIn`: the server lists its tools with no sign-in, so it connects at once; the sign-in comes when a tool needs
 // it (a 401 marks it "Needs sign-in"). `registers`: its sign-in says it reads client documents and then refuses ours, so Coder
 // registers on the fly. `noResource`: its sign-in refuses the `resource` its own server names, so none is sent (both 2026-12-29).
+// `lasting`: it names no permissions, and its sign-in server gives a sign-in that can be renewed only when asked for one (2027-01-01).
 // `noSignIn`: never asks. `askWrites`: real money, every tool that is not read-only asks.
 export const CATALOG = Object.freeze([
   { group: "Databases", company: "Airtable", name: "Airtable", url: "https://mcp.airtable.com/mcp", about: "Read and edit bases, tables and records in Airtable.", logo: "airtable.svg" },
@@ -101,7 +102,7 @@ export const CATALOG = Object.freeze([
   { group: "Finance", company: "Hive Intelligence", name: "Hive Intelligence", url: "https://mcp.hiveintelligence.xyz/mcp", about: "Crypto and DeFi market data.", logo: "hive-intelligence.png", worksBeforeSignIn: true },
   { group: "Finance", company: "Mercury", name: "Mercury", url: "https://mcp.mercury.com/mcp", about: "Your Mercury bank accounts and transactions.", logo: "mercury.png" },
   { group: "Finance", company: "Morningstar", name: "Morningstar", url: "https://mcp.morningstar.com/mcp", about: "Morningstar research and data on funds and stocks.", logo: "morningstar.png" },
-  { group: "Finance", company: "Navan", name: "Navan", url: "https://mcp.navan.com/mcp", about: "Travel bookings and expenses in Navan.", logo: "navan.png" },
+  { group: "Finance", company: "Navan", name: "Navan", url: "https://mcp.navan.com/mcp", about: "Travel bookings and expenses in Navan.", logo: "navan.png", lasting: true },
   { group: "Finance", company: "Plaid", name: "Plaid", url: "https://mcp.plaid.com/mcp", about: "Plaid developer tools and account data.", logo: "plaid.png" },
   { group: "Finance", company: "Ramp", name: "Ramp", url: "https://mcp.ramp.com/mcp", about: "Spend, cards, bills and reimbursements in Ramp.", logo: "ramp.png" },
   { group: "Finance", company: "Robinhood", name: "Robinhood", url: "https://agent.robinhood.com/mcp/trading", about: "Your Robinhood agentic account: positions, quotes and trades (trades ask you first).", logo: "robinhood.svg", askWrites: true },
@@ -120,7 +121,7 @@ export const CATALOG = Object.freeze([
   { group: "Security", company: "Semgrep", name: "Semgrep", url: "https://mcp.semgrep.ai/mcp", about: "Scan code and review findings with Semgrep.", logo: "semgrep.png", noResource: true },
   { group: "Security", company: "Socket", name: "Socket", url: "https://mcp.socket.dev/", about: "Check open-source packages for supply-chain risk.", logo: "socket.svg" },
   { group: "Security", company: "Vanta", name: "Vanta", url: "https://mcp.vanta.com/mcp", about: "Vanta's compliance tests, controls, vendors and documents.", logo: "vanta.png" },
-  { group: "Security", company: "Zenable", name: "Zenable", url: "https://mcp.zenable.app/", about: "Check code against your team's guardrails.", logo: "zenable.png" },
+  { group: "Security", company: "Zenable", name: "Zenable", url: "https://mcp.zenable.app/", about: "Check code against your team's guardrails.", logo: "zenable.png", lasting: true },
   { group: "Sales and CRM", company: "Apollo", name: "Apollo", url: "https://mcp.apollo.io/mcp", about: "Find and enrich contacts and companies in Apollo.", logo: "apollo.png" },
   { group: "Sales and CRM", company: "Attio", name: "Attio", url: "https://mcp.attio.com/mcp", about: "Records, lists and notes in Attio.", logo: "attio.png" },
   { group: "Sales and CRM", company: "Clay", name: "Clay", url: "https://api.clay.com/v3/mcp", about: "Enrich and research companies and people with Clay.", logo: "clay.png" },

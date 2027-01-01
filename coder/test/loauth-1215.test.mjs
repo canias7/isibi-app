@@ -323,6 +323,8 @@ test("LO7d offline_access added when the sign-in server lists it: to the server'
   assert.deepEqual((await O.discover("https://srv.dev/mcp", w.fetchFn, { scopes: "a offline_access" })).scopes, ["a", "offline_access"], "not twice");
   const w2 = world({ asScopes: ["read"] });
   assert.deepEqual((await O.discover("https://srv.dev/mcp", w2.fetchFn)).scopes, ["read"], "not when it is not listed");
+  assert.deepEqual((await O.discover("https://srv.dev/mcp", world({ asScopes: ["offline_access"], prmScopes: [] }).fetchFn)).scopes, ["offline_access"], "no permission is named, and it lists no other");
+  assert.deepEqual((await O.discover("https://srv.dev/mcp", world({ asScopes: ["email", "offline_access"], prmScopes: [] }).fetchFn)).scopes, []);
   // In the sign-in's address.
   const c = computer();
   addSrv(c);
