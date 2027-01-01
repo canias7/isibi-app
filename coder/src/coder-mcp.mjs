@@ -18,6 +18,9 @@ import { cancelLetGo } from "./connector-signout.mjs";
 import { bucketBlocked } from "./coder-account-scope.mjs";
 import { seal, unseal, keyBytes } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
+// (Connectors with an app of Go Farther's own at the service, and those whose MCP server is in this Worker. 2026-12-31.)
+import { OWN, ownOf, ownKeys, approvalIn } from "./own-connectors.mjs";
+import { ownServer } from "./own-servers.mjs";
 import { readJson, updateJson, StoreError } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
@@ -348,7 +351,7 @@ export function cardKeyOf(k, catalog = CATALOG) {
 export const logoOf = (url) => once(LOGOS, url, () => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const m = url && CATALOG.find((x) => x.logo && sameSite(x.url, url)); return m ? m.logo : ""; });
 /** What the page shows for a connector on the list: { logo } from the catalog, else our copy of its own (connector-logo.mjs); { custom } for one the catalog doesn't have. */
 export const badgeOf = (uid, c) => { const logo = logoOf(c.url) || logoAddress(uid, c); return { ...(logo ? { logo } : {}), ...(catalogEntryOf(c.url) ? {} : { custom: true }) }; };
-export const catalogEntryOf = (url) => (url ? once(ENTRIES, url, () => CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null) : null);
+export const catalogEntryOf = (url) => (url ? once(ENTRIES, url, () => CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || ownOf(url)) : null);
 /** (Found once for each address, 2026-12-30: it is asked for every tool of every connector, and each time the whole catalog was gone through: with twenty
  * connectors of a hundred tools each, getting a chat's tools took seconds.) */
 const LOGOS = new Map(), ENTRIES = new Map();
@@ -375,7 +378,7 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
     return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : hit.includes(w) ? 5 : 0) + (stem(w).length > 2 && t.split(/[^a-z0-9]+/).some((x) => x.startsWith(stem(w))) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
   };
   const nameHit = (name) => hits(name).length > 0;
-  const aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? k.group + " " + k.about : ""; };
+  const textOf = (k) => k.group + " " + k.about + (k.find ? " " + k.find : ""), aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? textOf(k) : ""; };
   const ranked = (rows) => rows.map(([s, x]) => [s, x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   // (A name named wins: with "Linear" in the query, only connectors called Linear, not every one whose blurb says "issues".)
   const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name) || (k.company && nameHit(k.company)));
@@ -385,11 +388,13 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const have = new Set(owned.map((c) => c.name).filter(Boolean)), at = owned.filter((c) => c.url).map((c) => c.url);
   // (Nor one that shares only part of what another is named by: "ClickHouse Cloud" is not every company's Cloud.)
   const named = catalog.map((k) => hits(k.name + " " + (k.company || ""))), better = (h) => named.some((x) => x.length > h.length && h.every((w) => x.includes(w)));
-  const catHit = ranked(catalog.filter((k, i) => !(named[i].length && better(named[i])) && !have.has(k.name) && !at.some((u) => sameServer(u, k.url))).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
+  const catHit = ranked(catalog.filter((k, i) => !(named[i].length && better(named[i])) && !have.has(k.name) && !at.some((u) => sameServer(u, k.url))).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, textOf(k)) + (k.main ? 1 : 0) : 0, k]));
   // (One per company, its best match. Since 2026-12-16 the catalog has one entry per company anyway: "cloudflare docs" offers
   // Cloudflare. Pipeboard's four ad networks are four different connectors, so each counts on its own: cardKeyOf.)
   const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = cardKeyOf(k, catalog); if (seenCo.has(co)) return false; seenCo.add(co); return true; });
-  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
+  // (Five at most; where the best is one of several under one name, as Microsoft 365 is, all of those that fit. 2027-01-01.)
+  const suite = oneEach[0] && oneEach[0].suite, most = suite ? Math.max(5, oneEach.filter((k) => k.suite === suite).length) : 5;
+  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, most).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
 const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : ""; };
 
@@ -760,7 +765,8 @@ async function httpSession(url, token, steps, { fetchFn: fetchAny = fetch, idleM
   let session = "", id = 0, version = "", modern = false, mine = null;
   const had = slot ? slot.now() : null;
   const goOn = (s) => { session = s.id; version = s.version; id = 1000 + Math.floor(Math.random() * 2_000_000_000); if (hidden) hidden.add(session); };
-  const fetchFn = (u, init) => steadyFetch(fetchAny, u, init); // (a redirect never takes the sign-in elsewhere)
+  // (One of our own is answered here, with this call's sign-in and nothing else: its address is never asked, and no request from outside gets to it. 2026-12-31.)
+  const inside = ownServer(url), fetchFn = inside ? (u, init) => inside(init, { fetchFn: fetchAny }) : (u, init) => steadyFetch(fetchAny, u, init); // (a redirect never takes the sign-in elsewhere)
   // (The server's own requests and notices on a request's stream, MCP elicitation: src/coder-elicit.mjs. With no `talk`, a
   // question is cancelled: no one can be asked.)
   const talk = talk0 || serverTalk();
@@ -1420,6 +1426,9 @@ export function scopeWhy(c, needed) {
 // list requested in place of the discovered ones, with offline_access added when the sign-in server lists it.)
 export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
 export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "", had = "", signInMs = META_MS } = {}) {
+  // (One of our own: known, nothing is asked. `own`: whose app it is; `me`: where it says who signed in.)
+  const ours = ownOf(url), w = ours && ours.signIn;
+  if (w) return { own: ours.name, resource: "", authorize: w.authorize, token: w.token, register: "", cimd: false, scopes: w.scopes.join(" "), issuer: w.issuer || "", issParam: false, prompts: w.prompts || [], choose: true, ...(w.me ? { me: w.me } : {}), revoke: w.revoke || "" };
   const m = /resource_metadata=(?:"([^"]+)"|([^\s",]+))/i.exec(String(wwwAuth || ""));
   let busy = false; const meta = (u) => getMeta(u, fetchFn, signInMs, url, () => { busy = busy || /^https?:/i.test(u); });
   let prm = m ? await meta(m[1] || m[2]) : null;
@@ -1465,6 +1474,8 @@ function olderSignIn(url, pinned) {
 /** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
 export function issMismatch(where, iss) {
   const got = String(iss || "");
+  // (One whose every company signs in under its own id, Microsoft: {tenant} is that id. 2026-12-31.)
+  if (got && where && /\{tenant\}/.test(where.issuer || "")) { const [a, b] = where.issuer.split("{tenant}"); return !(got.startsWith(a) && got.endsWith(b) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(got.slice(a.length, got.length - b.length))); }
   if (got && where && where.issuer && got !== where.issuer) return true;
   return !got && !!(where && where.issParam);
 }
@@ -1529,9 +1540,11 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   // YOUR OWN OAUTH CLIENT (Claude's custom connector option "Use your own OAuth client"): for a sign-in server that doesn't
   // let apps register themselves (Google, Microsoft, Slack, Zoom), the Client ID and secret of an app the owner registered
   // there, kept sealed with the connector.
-  let own = null;
-  if (connector.ownClient) { try { own = await unseal(env, connector.ownClient); } catch { own = null; } }
-  const client = own && own.id ? { id: String(own.id), secret: String(own.secret || "") } : await register(where, redirect, { fetchFn, env });
+  let own = null, ours = null;
+  // (Go Farther's own app there: only its id is kept with the sign-in, never its secret. ourClient.)
+  if (where.own) { const k = ownKeys(env, ownOf(connector.url)); if (!k) throw noOwnKeys(); ours = { id: k.id, own: where.own, post: true }; }
+  else if (connector.ownClient) { try { own = await unseal(env, connector.ownClient); } catch { own = null; } }
+  const client = ours || (own && own.id ? { id: String(own.id), secret: String(own.secret || "") } : await register(where, redirect, { fetchFn, env }));
   if (client.secret && where.postOnly && client.post === undefined) client.post = true;
   const { verifier, challenge } = await pkce();
   const state = rand(24);
@@ -1545,7 +1558,7 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   u.searchParams.set("code_challenge_method", "S256");
   if (where.resource) u.searchParams.set("resource", where.resource);
   if (where.scopes) u.searchParams.set("scope", where.scopes);
-  if (choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) u.searchParams.set("prompt", p); else said.tell = true; }
+  if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) u.searchParams.set("prompt", p); else said.tell = true; }
   return u.href;
 }
 
@@ -1558,6 +1571,19 @@ function clientSays(form, client) {
   else { form.client_id = client.id; if (client.secret) form.client_secret = client.secret; }
   return headers;
 }
+/**
+ * GO FARTHER'S OWN APP AT A SERVICE (2026-12-31): the client as the service wants it, its secret read from the Worker's settings each time, so a sign-in
+ * that is kept never holds it, and a new secret works for everybody at once. Any other client as it is. With the settings gone nothing is asked and
+ * nothing is marked (as when the kept sign-ins can't be opened); with another app in them, the sign-ins made with the old one are over.
+ */
+const noOwnKeys = () => Object.assign(new Error(NO_KEY), { noKey: true });
+function ourClient(env, client) {
+  if (!client || !client.own) return client;
+  const k = ownKeys(env, OWN.find((x) => x.name === client.own));
+  if (!k) throw noOwnKeys();
+  if (k.id !== client.id) throw Object.assign(new NeedsSignIn(""), { ended: true });
+  return { id: k.id, secret: k.secret, post: true, own: client.own };
+}
 /** What a sign-in server calls a sign-in that is over, or an app it no longer knows. Any other word (too busy, a trouble of its own) passes. */
 const ENDED = /^(?:invalid_grant|invalid_client|unauthorized_client|incorrect_client_credentials|(?:invalid|bad|expired|revoked)_(?:refresh_)?token|(?:refresh_)?token_(?:expired|revoked|invalid)|invalid_auth|account_inactive)$/i;
 async function tokenCall(endpoint, form, client, fetchFn) {
@@ -1569,6 +1595,12 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw new Error("the sign-in server could not be reached"); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
   const j = await jsonUpTo(r);
+  // (Our own app there, `own`: only what is about this person's sign-in ends it. Anything about the app itself, like a secret that ran out, would sign
+  // everybody out at once: said as a trouble that passes. What the service wrote is kept beside the error, never in its words: approvalIn.)
+  if (client.own && (!r.ok || !j || !j.access_token)) {
+    const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said);
+    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, approval: approvalIn(client.own, said, code) });
+  }
   // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
   if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))) });
   return j;
@@ -1630,6 +1662,15 @@ export async function whoSigned(j, where, client, { fetchFn, ask = false }) {
       if (t && t.iss === where.issuer && (Array.isArray(t.aud) ? t.aud : [t.aud]).includes(client.id)) return await told(t);
     }
   } catch { /* not an ID token that can be read */ }
+  // (One of our own says it at an address of its API: own-connectors.mjs.)
+  if (ask && where.me) {
+    try {
+      const r = await fetchFn(where.me.url, { redirect: "manual", headers: { authorization: "Bearer " + String(j.access_token), accept: "application/json" }, signal: AbortSignal.timeout(META_MS) });
+      const u = r.ok ? await jsonUpTo(r) : null, id = u ? String(u[where.me.id] || "") : "";
+      if (id) return { who: await sumOf([where.own, id].join("\n")), name: words(...where.me.names.map((n) => u[n])) };
+    } catch { /* it doesn't say */ }
+    return told(null);
+  }
   if (ask && where.userinfo && /(?:^|\s)openid(?:\s|$)/.test(String(j.scope || where.scopes || ""))) {
     try {
       const r = await fetchFn(where.userinfo, { redirect: "manual", headers: { authorization: "Bearer " + String(j.access_token), accept: "application/json" }, signal: AbortSignal.timeout(META_MS) });
@@ -1673,7 +1714,7 @@ export async function dropSignIn(env, bucket, state, nonce, now = Date.now()) {
 }
 /** The random value a sign-in was started with ("" when there is none), and whose it is, without using the sign-in up. */
 export async function signInNow(env, bucket, state) {
-  const { p = {} } = (await signInKept(env, bucket, state).catch(() => null)) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side), uid: String(p.uid || "") };
+  const { p = {} } = (await signInKept(env, bucket, state).catch(() => null)) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side), uid: String(p.uid || ""), id: String(p.id || ""), own: String((p.client && p.client.own) || "") };
 }
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws (`done`: it was signed in already, the same). */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
@@ -1699,7 +1740,11 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
 /** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. `later(p)`: work left behind the answer. */
 async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }) {
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
-  const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
+  const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, ourClient(env, p.client), fetchFn).catch(async (e) => {
+    // (Their company has to approve Go Farther first: said as that. own-connectors.mjs.)
+    if (e && e.approval) { const c = (await readConnectors(bucket, p.uid, sideFrom(p.side)).catch(() => [])).find((x) => x.id === p.id); Object.assign(e, { why: e.approval, side: sideFrom(p.side), id: p.id, name: (c && c.name) || p.client.own }); }
+    throw e;
+  });
   // (Its side let go of it meanwhile: not signed in for the other. What the service just gave is given back: nobody has it. Not where that would end
   // the same account's sign-in in another place of theirs: cancelLetGo.)
   const side = sideFrom(p.side), all = (await readConnectors(bucket, p.uid, side)).find((x) => x.id === p.id), back = async (who = "") => cancelLetGo(env, new Map([["", { url: (all && all.url) || p.where.resource, name: (all && all.name) || "", as: "", box: await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource, revoke: p.where.revoke, scopes: p.where.scopes || "", ...(who ? { who } : {}) } }) }]]), await signInsHeld(bucket, p.uid), { fetchFn, uid: p.uid });
@@ -1861,7 +1906,7 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
     // (Renewed between that reading and this turn.)
     if (await made()) return cur.access;
     let j;
-    try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, cur.client, fetchFn); }
+    try { j = await tokenCall(cur.endpoint, { grant_type: "refresh_token", refresh_token: cur.refresh, resource: cur.resource }, ourClient(env, cur.client), fetchFn); }
     catch (e) {
       if (e && e.refused) {
         // (Signed in again at the same moment: that one. Else the sign-in has ended.)
@@ -2044,7 +2089,10 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     if (list.length >= CONNECTORS_MAX) throw new Error("at most " + CONNECTORS_MAX + " connectors");
     // (Claude Code: duplicate addresses are compared without the case of the scheme and host, a default port or a trailing slash.)
     if (list.some((x) => sameServer(x.url, clean))) throw new Error(ALREADY);
-    c = { id: "c" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), name: cleanName(name, clean), url: clean, auth: "none", tools: [], status: "auth", at: now };
+    // (One of our own whose settings are missing is no connector yet, whoever types its address.)
+    const ours = ownOf(clean);
+    if (ours && !ownKeys(env, ours)) throw new Error("the MCP server could not be reached");
+    c = { id: "c" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), name: cleanName(name || (ours && ours.name), clean), url: clean, auth: "none", tools: [], status: "auth", at: now };
     list.push(c);
   }
   const pinned = cleanScopes(scopes);

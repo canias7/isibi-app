@@ -286,7 +286,7 @@ test("PB11 browser: the public page's question card, drawn by the real page", { 
     const el = page.locator('.cd-pl[data-perm="pp1"]');
     await el.waitFor({ timeout: 15000 });
     const text = await el.innerText();
-    assert.match(text, /public link/);
+    assert.match(text, /Change this public page\?/); assert.match(text, /Anyone with the link will see the change/);
     assert.ok(!/Always/.test(text), "no don't-ask-again on a public page");
     assert.ok(!/Claude|Anthropic/.test(text));
     mkdirSync(SHOTS, { recursive: true });

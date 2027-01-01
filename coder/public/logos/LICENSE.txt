@@ -4,3 +4,9 @@ colour (a near-black or near-white one as #1f1e1d). The brands' trademarks belon
 The PNG files (2026-12-15) are the companies' own site icons, for brands Simple Icons does not have: each fetched once from
 the company's own website (its apple-touch-icon, icon or favicon), trimmed and saved at 64 x 64 pixels. They are shown only
 to name the company's connector; the trademarks belong to their owners.
+
+outlook.svg, excel.svg, onedrive.svg, onenote.svg and microsoft-to-do.svg (2027-01-01) are Microsoft's own app icons, unchanged, from
+its icon server (res.cdn.office.net, files/fabric-cdn-prod_20251107.003/assets/brand-icons/product/svg). Its "Microsoft Fabric Assets
+License Agreement" (aka.ms/fluentui-assets-license) allows them to show that an app works with Microsoft's: the newest ones, in full
+colour on a background they stand out from, with the product's name beside them, and neither altered nor used as if Go Farther were
+Microsoft's. They are shown only to name the connectors; the trademarks belong to Microsoft.

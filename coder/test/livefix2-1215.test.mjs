@@ -239,7 +239,7 @@ test("LF1c browser: the new-chat box draws ultrathink in a rainbow over its own 
   } finally { await browser.close(); }
 });
 
-test("LF3c browser: the create card says 'Weekdays at 10:00 AM' and the instructions cut at a word; the Schedule page names a chat-made task as the page's own", skip, async () => {
+test("LF3c browser: the create card says 'every weekday at 10:00 AM' and the instructions cut at a word; the Schedule page names a chat-made task as the page's own", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
@@ -248,7 +248,7 @@ test("LF3c browser: the create card says 'Weekdays at 10:00 AM' and the instruct
     const card = p.locator(".gf-askc.is-live");
     await card.waitFor({ timeout: 15000 });
     const d = [await card.innerText()];
-    assert.match(d[0], /Weekdays at 10:00 AM/);
+    assert.match(d[0], /every weekday at 10:00 AM\?/);
     assert.match(d[0], /Review the commits pushed since yesterday on every branch, run the whole test suite, and write a short summary of what…/);
     assert.doesNotMatch(d.join(" "), /Cron|0 10 \* \* 1-5/);
     // (The card shows as a window in the middle; it fades in.)

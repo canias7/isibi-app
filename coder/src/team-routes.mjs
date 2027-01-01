@@ -22,7 +22,7 @@
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
 import { eraseAlerts } from "./alerts-db.mjs";
 import { putAway, goesOn, restsHere } from "./team-back.mjs";
-import { CATALOG } from "./coder-catalog.mjs";
+import { catalogFor } from "./own-connectors.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, PLANS, EVERY, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
 import { TEAM, SOLD, KINDS, ONE, covers, picked, isPremium, seatsFor, seatWords, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
@@ -245,7 +245,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       case "connector": case "skill": return await sharePart(what);
       case "part": {
         if (!boss) return refuse("role");
-        const one = b.url ? CATALOG.find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
+        const one = b.url ? catalogFor(env).find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
         if (!(await setPart(bucket, id, { key: String(b.key || ""), url: b.url, on: b.on }))) return json({ error: "That can’t be changed." }, 400);
         await team(env, id, "note", { by, what: b.on ? "part on" : "part off", detail: one.label || one.name }, now);
         // (Messages switched on or off: every open page asks again, and is told.)
@@ -507,8 +507,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   async function sharedOut(id, boss) {
     const s = await readShared(bucket, id), own = (k) => onPage(k) && !LOCKED_ROWS.includes(k), shown = ({ key }) => own(key) || Boolean(s.perms[key]), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow", ...(own(key) ? {} : { back: true }) }), off = new Set(s.off.connectors.map(oneServer));
     // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
-    const parts = PARTS.filter((p) => (p.key !== "messages" || env.CODER_MESSAGES === "on") && (p.key !== "computer" || screenOffered(env))).map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => oneServer(k.url)));
-    const apps = [...s.connectors.filter((c) => !known.has(oneServer(c.url))).map((c) => ({ name: c.name, url: c.url, on: !off.has(oneServer(c.url)) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(oneServer(k.url)) }))];
+    const parts = PARTS.filter((p) => (p.key !== "messages" || env.CODER_MESSAGES === "on") && (p.key !== "computer" || screenOffered(env))).map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(catalogFor(env).map((k) => oneServer(k.url)));
+    const apps = [...s.connectors.filter((c) => !known.has(oneServer(c.url))).map((c) => ({ name: c.name, url: c.url, on: !off.has(oneServer(c.url)) })), ...catalogFor(env).map((k) => ({ name: k.name, url: k.url, on: !off.has(oneServer(k.url)), ...(k.suite ? { suite: k.suite, find: k.find } : {}) }))];
     return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.filter(shown).map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first && shown(t)).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
   }
   /** One chat of the person's own work in the team, and the name of the next: the page puts them in one file. */

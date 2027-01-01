@@ -20,13 +20,15 @@ import { sameServer } from "./coder-mcp.mjs";
 export const FIT_MAX = 3;
 const words = (s) => s.split(" ");
 
-// Other names a connector is known by (and the short form of one whose directory name is longer).
+// Other names a connector is known by (and the short form of one whose directory name is longer). Microsoft's all together: the three most used of its six (2027-01-01).
+const OFFICE = ["microsoft 365", "office 365", "m365"];
 const ALIASES = {
   "Jira and Confluence": ["jira", "confluence", "atlassian"], "ClickHouse Cloud": ["clickhouse"], "CockroachDB Cloud": ["cockroachdb"], "Typesense Cloud": ["typesense"], "Prisma Postgres": [],
   "Grafana Cloud": ["grafana"], "HeyGen HyperFrames": ["heygen"], "Lucid": ["lucidchart", "lucidspark"],
   "Cloudinary Assets": ["cloudinary"], "S&P Kensho": ["kensho"], "Fireflies.ai": ["fireflies"], "Otter.ai": ["otter notes", "otter transcripts"],
   "monday.com": ["monday board", "monday boards"], "Parallel Search": ["parallel ai"], "Cal.com": ["calcom"], "Hugging Face": ["huggingface"],
   "Meta Ads (Pipeboard)": ["meta ads", "facebook ads", "instagram ads"], "Google Ads (Pipeboard)": ["google ads", "adwords"], "Snapchat Ads (Pipeboard)": ["snapchat ads"], "TikTok Ads (Pipeboard)": ["tiktok ads"], "Adspirer": ["linkedin ads"],
+  "Outlook": ["outlook email", "outlook emails", "outlook inbox", "outlook contacts", "microsoft outlook", "hotmail", ...OFFICE], "Outlook Calendar": ["microsoft calendar"], "Excel": ["microsoft excel", ...OFFICE], "OneDrive": ["one drive", "microsoft word", "microsoft powerpoint", ...OFFICE], "Microsoft To Do": ["microsoft todo", "ms to do"],
 };
 // Names that are ordinary words, with the words that make them the service.
 const SOFT = {
@@ -35,13 +37,14 @@ const SOFT = {
   Framer: "site", Miro: "board diagram", Mercury: "transaction bank balance", Ramp: "card bill reimbursement expense", Plaid: "transaction", Paddle: "subscription transaction", Wise: "transfer balance recipient", Clerk: "user organization",
   Apollo: "contact lead prospect", Granola: "note meeting transcript", Fathom: "recording meeting note transcript", Amplitude: "chart event experiment", Expo: "build", Postman: "collection workspace", Greenhouse: "candidate job interview",
   Devin: "session", Attio: "record contact", "Common Room": "contact signal", "Monte Carlo": "alert lineage", "Better Stack": "log monitor incident uptime",
+  Outlook: "email mail inbox contact message folder", Excel: "online workbook",
   Consensus: "paper", Webflow: "site cms collection", Vanta: "control test vendor", Exa: "search", Tally: "form submission", Folk: "", Hex: "notebook", Buildkite: "build pipeline",
 };
 // Verbs and computer words: never by the name alone.
 const HARD = new Set(["Make", "Close", "Craft", "Resend", "Replicate", "Glide", "Jam", "Wave", "Port", "Socket", "Steel", "Mem", "Elastic", "Clay", "folk", "Outreach", "Dialer", "Bubble", "Chromatic", "Synapse", "Zine", "Guru", "Lucid", "Axiom", "You.com", "Parallel Search", "Financial Datasets", "Hive Intelligence"]);
 // Apps with no connector of their own in the directory, which Zapier reaches.
 const ZAPIER_APPS = { Gmail: ["gmail", "google mail"], "Google Calendar": ["google calendar", "gcal"], "Google Sheets": ["google sheets", "google sheet"], "Google Drive": ["google drive"], "Google Docs": ["google docs", "google doc"], "Google Contacts": ["google contacts"], Outlook: ["outlook email", "outlook emails", "outlook inbox", "outlook calendar", "microsoft outlook"], Slack: ["slack"], "Microsoft Teams": ["microsoft teams", "ms teams"], Discord: ["discord"], HubSpot: ["hubspot"], Salesforce: ["salesforce"], Dropbox: ["dropbox"], OneDrive: ["onedrive"], Asana: ["asana"], QuickBooks: ["quickbooks"] };
-const EMAIL = { app: "Gmail", like: /gmail|e-?mail|outlook|fastmail/i }, CAL = { app: "Google Calendar", like: /calendar|outlook/i };
+const EMAIL = { app: "Gmail", like: /gmail|e-?mail|outlook(?! calendar)|fastmail/i }, CAL = { app: "Google Calendar", like: /calendar|outlook/i };
 
 const SERVICE = new Set(words("connector connectors mcp integration integrations account workspace"));
 const FILLER = new Set([...SERVICE, ...words("tool tools app my the our a an to for in on of use open search find list get read please api connect with from and or")]);
@@ -81,20 +84,25 @@ function places(list, name) {
 const capital = (list, i) => /^[A-Z]/.test(list[i].raw) && list.some((x) => /[a-z]/.test(x.raw));
 const beside = (list, a, b, set) => { const p = list[a - 1], n = list[b + 1]; return (!!p && !p.end && set(p.w)) || (!!n && !list[b].end && set(n.w)); };
 
-/** Each connector's ways of being named: { k, names, kind, own }. */
-const KNOWN = CATALOG.map((k) => ({ k, kind: HARD.has(k.name) ? "hard" : Object.hasOwn(SOFT, k.name) ? "soft" : "plain", own: new Set(words(SOFT[k.name] || "").filter(Boolean)), names: [k.name.replace(/\s*\(.*\)$/, "")], more: ALIASES[k.name] || [] }));
-const SAID = new Set(KNOWN.filter((e) => e.kind !== "hard").flatMap((e) => nameWords(e.names[0])));
-const ZAPIER = CATALOG.find((k) => k.name === "Zapier") || null;
+/** Each connector's ways of being named: { k, names, kind, own }, for a directory (own-connectors.mjs catalogFor: the plain one, or with ours in it). */
+const WAYS = new WeakMap();
+function waysOf(catalog) {
+  if (WAYS.has(catalog)) return WAYS.get(catalog);
+  const list = catalog.map(one);
+  const w = { list, said: new Set(list.filter((e) => e.kind !== "hard").flatMap((e) => nameWords(e.names[0]))), zapier: catalog.find((k) => k.name === "Zapier") || null, more: new Set(list.flatMap((e) => [...e.names.map((n) => n.toLowerCase()), ...e.more])) };
+  WAYS.set(catalog, w); return w;
+}
+const one = (k) => ({ k, kind: HARD.has(k.name) ? "hard" : Object.hasOwn(SOFT, k.name) ? "soft" : "plain", own: new Set(words(SOFT[k.name] || "").filter(Boolean)), names: [k.name.replace(/\s*\(.*\)$/, "")], more: ALIASES[k.name] || [] });
 
 /** Whether a search names it. */
-function inQuery(list, name, kind, own) {
+function inQuery(list, name, kind, own, said = new Set()) {
   const rest = (a, b) => list.filter((_, i) => i < a || i > b).map((x) => x.w);
   return places(list, name).some(([a, b]) => {
     if (kind === "plain") return true;
     if (beside(list, a, b, (w) => SERVICE.has(w))) return true;
     const others = rest(a, b);
     if (kind === "hard") return !others.length && capital(list, a);
-    if (others.every((w) => FILLER.has(w) || SAID.has(w)) || beside(list, a, b, (w) => own.has(single(w)))) return true;
+    if (others.every((w) => FILLER.has(w) || said.has(w)) || beside(list, a, b, (w) => own.has(single(w)))) return true;
     if (a > 0 && capital(list, a)) return true;
     return own.size > 0 && !!list[a - 1] && CUE.has(list[a - 1].w) && list.slice(Math.max(0, a - 5), a - 1).some((x) => own.has(single(x.w)));
   });
@@ -147,9 +155,10 @@ const connected = (c) => !!c && !c.disabled && (c.status || "ok") === "ok";
  * person's message ("" when the search found something of its own, so only the search itself counts). `owned`: their connectors
  * (as readConnectors gives them): one connected already is left out, on or off in the chat; one waiting for a sign-in or out of
  * reach comes with its `id`. `have`: names of what the chat has connected; `known`: of what waits for a sign-in or failed there
- * (the chat is told of those already). `for`: the app reached through Zapier.
+ * (the chat is told of those already). `catalog`: the directory as it is here (catalogFor). `for`: the app reached through Zapier.
  */
-export function fitConnectors({ query = "", request = "", owned = [], have = [], known = [] } = {}) {
+export function fitConnectors({ query = "", request = "", owned = [], have = [], known = [], catalog = CATALOG } = {}) {
+  const ways = waysOf(catalog), ZAPIER = ways.zapier;
   const q = wordsOf(String(query || "").slice(0, 500).replace(/_+/g, " ").replace(/^\s*select:.*$/i, "")).slice(0, 40);
   const said = plainWords(String(request || "").slice(0, 6000));
   // (Sentence by sentence: one that asks for code to be written says nothing about where to look.)
@@ -157,8 +166,8 @@ export function fitConnectors({ query = "", request = "", owned = [], have = [],
   const hits = new Map();
   const put = (k, score, app = "") => { const o = hits.get(k) || { k, score: 0, apps: [] }; o.score = Math.max(o.score, score); if (app && !o.apps.includes(app)) o.apps.push(app); hits.set(k, o); };
   const first = (names) => { let at = 99; for (const n of names) for (const [a] of places(q, n)) at = Math.min(at, a); return at / 100; };
-  for (const e of KNOWN) {
-    if (e.names.some((n) => inQuery(q, n, e.kind, e.own)) || e.more.some((n) => inQuery(q, n, "plain", e.own))) put(e.k, 100 - first([...e.names, ...e.more]));
+  for (const e of ways.list) {
+    if (e.names.some((n) => inQuery(q, n, e.kind, e.own, ways.said)) || e.more.some((n) => inQuery(q, n, "plain", e.own))) put(e.k, 100 - first([...e.names, ...e.more]));
     else if (said2.some((l) => e.names.some((n) => inRequest(l, n, e.kind, e.own)) || e.more.some((n) => inRequest(l, n, "plain", e.own)))) put(e.k, 50);
   }
   const mine = owned.filter((c) => c && c.url), taken = [...have, ...mine.filter(connected).map((c) => c.name)].map((n) => String(n || "")).filter(Boolean);
@@ -169,13 +178,16 @@ export function fitConnectors({ query = "", request = "", owned = [], have = [],
     const own = mine.find((c) => like.test(c.name || ""));
     if (own) { if (!custom.some((x) => x.c === own)) custom.push({ c: own, score }); } else if (ZAPIER && !known.some((n) => like.test(String(n)))) put(ZAPIER, score, name);
   };
-  for (const [name, ways] of Object.entries(ZAPIER_APPS)) {
+  for (const [name, called] of Object.entries(ZAPIER_APPS)) {
+    if (called.some((n) => ways.more.has(n))) continue; // (the directory has its own for it: no way round)
     const like = new RegExp(name.replace(/ /g, "[\\s_-]*"), "i");
-    if (ways.some((n) => inQuery(q, n, "plain", new Set()))) app(name, like, 80);
-    else if (said2.some((l) => ways.some((n) => inRequest(l, n, "plain", new Set())))) app(name, like, 40);
+    if (called.some((n) => inQuery(q, n, "plain", new Set()))) app(name, like, 80);
+    else if (said2.some((l) => called.some((n) => inRequest(l, n, "plain", new Set())))) app(name, like, 40);
   }
-  if (q.length) for (const n of needsQuery(q)) app(n.app, n.like, 70);
-  for (const n of new Set(parts.flatMap(needsRequest))) app(n.app, n.like, 30);
+  // ("My Outlook calendar", with one of that name in the directory: that one, and no way round to another calendar. 2027-01-01.)
+  const named = (n) => [...hits.values()].some((h) => h.k.suite && n.like.test(h.k.name));
+  if (q.length && !(q.length === 1 && hits.size)) for (const n of needsQuery(q)) if (!named(n)) app(n.app, n.like, 70); // ("outlook" alone, with one of that name in the directory: that one)
+  for (const n of new Set(parts.flatMap(needsRequest))) if (!named(n)) app(n.app, n.like, 30);
   const out = [];
   for (const { k, score, apps } of hits.values()) {
     // (Two accounts of one app: the one that works counts, not the first in the list. 2026-12-30.)

@@ -16,6 +16,8 @@
 html[data-theme="dark"] .mcx-st.is-ok { color: #6fcf97; } html[data-theme="dark"] .mcx-st.is-warn { color: #e8a35c; }
 .mcx-b { display: flex; justify-content: flex-end; text-align: right; } .mcx-b > .mcx-st { padding: 0; }
 .mcx-row.is-off > :is(.mcx-n, .mcx-ty, .mcx-st) { opacity: .45; }
+/* (Several apps under one name, as Microsoft 365: a small heading, and its rows a little in from it. 2027-01-01.) */
+.mcx-suite { margin: 0; padding: 12px 6px 6px; border-bottom: 1px solid var(--mks-l); font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--mks-d); } .mcx-row.is-in > .mcx-n { padding-left: 16px; }
 .mcx-none { padding: 32px 6px; text-align: center; color: var(--mks-d); overflow-wrap: anywhere; } .mcx-none .cx-btn { margin-top: 12px; }
 
 /* ── Manage ── */
@@ -55,6 +57,7 @@ html[data-theme="dark"] .mcx-st.is-ok { color: #6fcf97; } html[data-theme="dark"
 @media (max-width: 760px) {
   .mcx .cx-seg { flex: none; } .mcx .cx-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; margin-top: -10px; } .mcx .cx-search { order: 2; flex: 1 1 0; } .mcx .cx-addwrap { order: 3; } .mcx .cx-search input { font-size: 16px; }
   .mcx-row { grid-template-columns: minmax(0, 1fr) 54px 74px 80px; gap: 6px; } .is-found .mcx-row { grid-template-columns: minmax(0, 1fr) 60px 98px; } .mcx-n { padding: 0; gap: 10px; } .mcx-n small { display: none; } .mcx-n i { display: block; margin: 1px 0 0; font-size: 12.5px; line-height: 1.2; } .mcx-as li { min-height: 46px; padding-left: 0; } .mcx-tick { width: 44px; height: 44px; margin-right: 4px; } .mcx-as .mcx-st.is-ok, .mcx-as .mcx-st:has(+ [data-cx="asign"]) { display: none; } .mcx-st { padding: 0; font-size: 13px; }
+  .mcx-row.is-in > .mcx-n { padding-left: 10px; }
   .mcx-gt, .mcx .mcx-tn .cx-info { display: none; } .mcx-g h3 { display: block; } .mcx-tn { padding: 0; }
   .mcx-g { margin-top: 14px; padding: 12px 14px 4px; border: 1px solid var(--mks-l); border-radius: 20px; } .mcx .mcx-g.gfp-card ul li { padding: 8px 0; } .mcx .mcx-g.gfp-card ul li:last-child { border: 0; } .mcx-g.is-shut ul { display: block; }
 }

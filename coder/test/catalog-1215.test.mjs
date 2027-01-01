@@ -9,6 +9,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import * as CATALOG_MODULE from "../src/coder-catalog.mjs";
+import { OWN } from "../src/own-connectors.mjs";
 const FROM_CATALOG = CATALOG_MODULE.CATALOG;
 import { CATALOG, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors, cardKeyOf } from "../src/coder-mcp.mjs";
 
@@ -63,7 +64,7 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.doesNotMatch(read("src/coder-mcp.mjs") + read("src/coder-catalog.mjs"), /CATALOG_LATER/);
   for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /connectors: byName\(mine\)\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : CATALOG, callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
+  assert.match(routes, /connectors: byName\(mine\)\.map\(\(c\) => out\(soon\.includes\(c\.id\) \? \{ \.\.\.c, logoAsk: now \} : c, now\)\), catalog: shared \? catalogHere\(shared\) : catalogFor\(env\), callback:/); // (a team's own connectors and choices are added for its people, 2026-12-25)
   assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 
@@ -71,7 +72,8 @@ test("CT2 logos: bundled with the page (no outside address), nearly every compan
   const companies = [...new Set(CATALOG.map((k) => k.company))];
   const withLogo = companies.filter((co) => CATALOG.some((k) => k.company === co && k.logo));
   // The removed connectors' logos went with them; every logo file left is used by a catalog entry or the names' set.
-  const used = new Set([...CATALOG.map((k) => k.logo).filter(Boolean), ...read("public/coder.js").match(/const CX_LOGOS = \[([^\]]+)\]/)[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1) + ".svg")]);
+  const used = new Set([...CATALOG.map((k) => k.logo).filter(Boolean), ...OWN.map((k) => k.logo), // (OWN: our own ones, which show only with their keys)
+    ...read("public/coder.js").match(/const CX_LOGOS = \[([^\]]+)\]/)[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1) + ".svg")]);
   for (const f of REMOVED_LOGOS) assert.ok(!existsSync(PUB + "logos/" + f), f);
   for (const f of readdirSync(PUB + "logos")) if (f !== "LICENSE.txt") assert.ok(used.has(f), f + " is used");
   assert.ok(withLogo.length >= companies.length - 3, withLogo.length + " of " + companies.length);
@@ -80,7 +82,8 @@ test("CT2 logos: bundled with the page (no outside address), nearly every compan
     const p = PUB + "logos/" + f;
     total += statSync(p).size;
     assert.ok(statSync(p).size < 60_000, f);
-    if (f.endsWith(".svg")) { const t = readFileSync(p, "utf8"); assert.ok(/^<svg /.test(t) && !/<script|foreignObject|href=|\son\w+=|url\(/i.test(t), f); }
+    // (url(#…) is a colour of the picture itself, as Microsoft's have; any other address is refused. 2027-01-01.)
+    if (f.endsWith(".svg")) { const t = readFileSync(p, "utf8"); assert.ok(/^<svg /.test(t) && !/<script|foreignObject|href=|\son\w+=|url\((?!#[\w-]+\))/i.test(t), f); }
   }
   assert.ok(total < 1_500_000, "all logos " + total + " bytes");
   assert.match(read("public/logos/LICENSE.txt"), /Simple Icons/);

@@ -104,11 +104,13 @@
     if (!t.trim() || t.trim() === '{}') return null;
     if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
     const rows = [], say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : moment(String(v)));
+    // (Files that go along, each with nothing but its name and maybe its size, are one line: "March.pdf (1.2 MB), Prices.xlsx (12 KB)". 2027-01-01.)
+    const oneFile = (x) => { const k = x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x) : [], n = k.filter((y) => y !== 'size'); return n.length === 1 && /^(?:file|path|file_?name)$/i.test(n[0]) && k.every((y) => typeof x[y] === 'string' && x[y].trim()) ? x[n[0]] + (k.length > 1 ? ' (' + x.size + ')' : '') : ''; };
     const walk = (v, path, deep) => {
       const key = path[path.length - 1] || '';
       if (v === null || typeof v !== 'object') { rows.push([path, key, say(v)]); return; }
       if (deep > 7) { rows.push([path, key, JSON.stringify(v)]); return; }
-      if (Array.isArray(v)) { if (v.every((x) => x === null || typeof x !== 'object')) rows.push([path, key, v.map(say).join(', ') || '(empty)']); else v.forEach((x, i) => walk(x, v.length > 1 ? [...path, String(i + 1)] : path, deep + 1)); return; }
+      if (Array.isArray(v)) { const l = v.length ? v.map(oneFile) : ['']; if (l.every(Boolean)) rows.push([path, key, l.join(', ')]); else if (v.every((x) => x === null || typeof x !== 'object')) rows.push([path, key, v.map(say).join(', ') || '(empty)']); else v.forEach((x, i) => walk(x, v.length > 1 ? [...path, String(i + 1)] : path, deep + 1)); return; }
       const k = Object.keys(v); if (!k.length) rows.push([path, key, '(empty)']); for (const x of k) walk(v[x], [...path, x], deep + 1);
     };
     walk(a, [], 0);

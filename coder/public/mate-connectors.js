@@ -33,8 +33,11 @@
 
   /** The name of an account a sign-in came back with, by its id, from its connector in the list (`c`). */
   const accountOf = (c, aid) => (c && aid && (((c.accounts || []).find((a) => a.id === aid) || {}).name || c.as)) || '';
-  /** A sign-in that ended with another account than was meant: what is said ("" for any other end). `x`: { how or why, account }. */
-  const wrongOne = (x, name) => { const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
+  /** A sign-in a company has to approve first, or that somebody said no to (src/own-connectors.mjs approvalIn): what is said, with the link for its administrator. */
+  const TOGETHER = { 'microsoft-365': 'Outlook, Outlook Calendar, Excel, OneDrive, OneNote and Microsoft To Do' }; // (what one approval is for)
+  const toApprove = (how) => { const m = /^(approve|maybe)-([a-z0-9-]+)$/.exec(how || ''), link = m && location.origin + '/api/coder/connectors/approve/' + m[2], all = m && Object.hasOwn(TOGETHER, m[2]) ? TOGETHER[m[2]] : ''; return !m ? '' : m[1] === 'approve' ? 'Your company has to approve Go Farther first. ' + (all ? 'One approval covers ' + all + '. ' : '') + 'Send this link to its administrator: ' + link : 'The sign-in was not finished. If your company has to approve Go Farther first, send this link to its administrator' + (all ? ' (one approval covers ' + all + ')' : '') + ': ' + link; };
+  /** A sign-in that ended with another account than was meant, or needs a company's approval: what is said ("" for any other end). `x`: { how or why, account }. */
+  const wrongOne = (x, name) => { const ap = toApprove(x.how) || toApprove(x.why); if (ap) return ap; const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
   // looks like one of the list, and has `via` for its own calls: { perm(tools), state(off), drop(), sign() }, each answering as call does. `page(c)`:
@@ -72,11 +75,12 @@
     const badge = (n, logo, own) => X.badge(n, logo, own), badgeOf = (c) => c.mark || badge(nameOf(c), c.logo, c.custom);
     const yours = () => { const q = V.q.trim().toLowerCase(); return [...S.items(), ...(V.list || [])].filter((c) => !q || (c.name + ' ' + c.url).toLowerCase().includes(q)).sort((a, b) => (b.id === 'github') - (a.id === 'github') || AZ(nameOf(a), nameOf(b))); };
     const yoursRow = (c) => '<div class="mcx-row' + (c.disabled || c.teamOff || stopped(c) ? ' is-off' : '') + '" data-row="' + esc(c.id) + '"><div class="mcx-n">' + badgeOf(c) + '<span dir="auto">' + esc(nameOf(c)) + (c.accounts ? ' <i>' + c.accounts.length + ' account' + (c.accounts.length > 1 ? 's' : '') + '</i>' : '') + '</span></div><div class="mcx-ty">' + typeOf(c) + '</div>' + status(c) + '<div class="mcx-b">' + btn(c) + '</div></div>';
-    /** Discover: each connector once, A to Z. (Two of one company each go by their own name.) */
+    /** Discover: each connector once, A to Z. (Two of one company each go by their own name. Several apps under one name, as Microsoft 365 has, stand
+     *  together where that name is, 2027-01-01, and are found by it too.) */
     function found() {
       if (!V.cat.done) {
         const n = {}; for (const k of V.cat) n[k.company || k.name] = (n[k.company || k.name] || 0) + 1;
-        V.cat = V.cat.map((k) => { const co = k.company || k.name, name = n[co] > 1 ? k.name : co; return { ...k, title: name, hay: [name, k.name, k.group, k.part, k.about].join(' ').toLowerCase() }; }).sort((a, b) => AZ(a.title, b.title));
+        V.cat = V.cat.map((k) => { const co = k.company || k.name, name = n[co] > 1 ? k.name : co; return { ...k, title: name, hay: [name, k.name, k.group, k.part, k.about, k.suite, k.find].join(' ').toLowerCase() }; }).sort((a, b) => AZ(a.suite || a.title, b.suite || b.title) || AZ(a.title, b.title));
         V.cat.done = true;
       }
       const w = V.q.toLowerCase().split(/\s+/).filter(Boolean); return V.cat.filter((k) => w.every((x) => k.hay.includes(x)));
@@ -84,7 +88,7 @@
     function foundRow(k, have) {
       const c = have.get(X.urlKey(k.url)), at = c ? (c.status === 'auth' && !c.teamOff ? btn(c) : status(c.status === 'ok' ? { ...c, changes: null } : c)) : k.teamOff ? '<span class="mcx-st is-off">Turned off by your team’s admin</span>'
         : '<button type="button" class="cx-btn cx-btn-dark" data-cx="connect" data-url="' + esc(k.url) + '" aria-label="Connect ' + esc(k.title) + '"' + (V.busy ? ' disabled' : '') + '>' + (V.busy === k.url ? 'Connecting…' : 'Connect') + '</button>';
-      return '<div class="mcx-row"><div class="mcx-n">' + badge(k.title, k.logo) + '<span dir="auto">' + esc(k.title) + (k.about ? '<small>' + esc(k.about) + '</small>' : '') + '</span></div><div class="mcx-ty">Web</div><div class="mcx-b">' + at + '</div></div>';
+      return '<div class="mcx-row' + (k.suite ? ' is-in' : '') + '"><div class="mcx-n">' + badge(k.title, k.logo) + '<span dir="auto">' + esc(k.title) + (k.about ? '<small>' + esc(k.about) + '</small>' : '') + '</span></div><div class="mcx-ty">Web</div><div class="mcx-b">' + at + '</div></div>';
     }
     function rowsHTML() {
       const none = (t) => '<div class="mcx-none">' + t + '</div>', yo = V.tab === 'yours';
@@ -92,7 +96,7 @@
       const l = yo ? yours() : found(), q = esc(V.q.trim());
       if (!l.length) return yo && S.foot() || none(yo ? (V.list.length || S.items().length ? 'No connector matches “' + q + '”.' : 'No connectors yet. Pick one in Discover, or press + Add.') : V.q.trim() ? 'No connector in Discover matches “' + q + '”. With + Add you can connect any tool by its address.' : 'Nothing here yet.');
       const have = new Map(V.list.map((c) => [X.urlKey(c.url), c]));
-      return '<div class="mcx-row mcx-head"><div>Connector</div><div>Type</div>' + (yo ? '<div>Status</div>' : '') + '<div></div></div>' + l.map(yo ? yoursRow : (k) => foundRow(k, have)).join('') + (yo ? S.foot() : '');
+      return '<div class="mcx-row mcx-head"><div>Connector</div><div>Type</div>' + (yo ? '<div>Status</div>' : '') + '<div></div></div>' + l.map(yo ? yoursRow : (k, i) => (k.suite && (l[i - 1] || {}).suite !== k.suite ? '<h3 class="mcx-suite">' + esc(k.suite) + '</h3>' : '') + foundRow(k, have)).join('') + (yo ? S.foot() : '');
     }
     // (THE + ADD MENU, where there are two kinds to add: `local()` of the other list says why the second can't be, or ''. The Mates have the one kind, and on a phone
     // there is no menu: the window opens at once.)

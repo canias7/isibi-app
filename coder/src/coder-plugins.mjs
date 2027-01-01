@@ -26,6 +26,7 @@ import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, auto
 import { isPrivateChat } from "../container/coder-private.mjs";
 import { isKept } from "./coder-kept.mjs";
 import { fitConnectors } from "./coder-connector-fit.mjs";
+import { catalogFor } from "./own-connectors.mjs";
 import { lettingGo, behind } from "./connector-signout.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
@@ -1041,7 +1042,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     if ((await readConnectorSettings(bucket, uid)).allOff) return { ok: true, fit: [] };
     let owned; try { owned = await readConnectors(bucket, uid); } catch { return { ok: true, fit: [] }; }
     const list = (x) => (Array.isArray(x) ? x.filter((n) => typeof n === "string" && n).slice(0, 100) : []);
-    return { ok: true, fit: fitConnectors({ query: body.query, request: body.request, owned, have: list(body.have), known: list(body.known) }) };
+    return { ok: true, fit: fitConnectors({ query: body.query, request: body.request, owned, have: list(body.have), known: list(body.known), catalog: catalogFor(env) }) };
   }
   if (a === "feedback_queue") return { error: NO_DRAFTS, off: true };
   if (a === "guide_share") return shareGuide(env, bucket, uid, body, meta);
