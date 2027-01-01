@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-31: Microsoft 365, as six connectors of our own (hidden until its keys are in)
+
+Built on our own Microsoft app, for personal and work accounts. Nobody sees them until the two Microsoft keys are in GitHub's secrets and a deploy is made.
+
+- **Six connectors, 91 tools:** Outlook (28), Outlook Calendar (9), Excel (32), OneDrive (11), OneNote (5) and Microsoft To Do (6). Each is connected by itself and asks only for its own permissions. They stand together under the name Microsoft 365.
+- **Excel:** new workbooks, sheets, sorting, filters, looks, tables, charts, color rules, dropdowns, notes, protection. No pivot tables and no macros.
+- **Outlook:** mail, drafts, folders, flags, out of office, rules and contacts. A rule made here can't send mail away or delete it for good. It can attach files of the person's own OneDrive, and the card names each file.
+- **In Mates every tool asks first.** Deleting moves things to the trash, except a contact and a To Do task: those are gone, and the card says so.
+- **Most companies have to approve Go Farther once.** The app gives a link to send to their administrator.
+- The next ones of our own are an entry beside these.
+
+**Not tried yet:** a real Microsoft account, and real Excel opening a file we wrote.
+
+## 2026-12-31: a Mate's apps cost less to use
+
+- A Mate sees only the names of its apps' tools and opens the ones it needs in the chat. With 50 tools, a step carries about 540 tokens of them instead of 8,700. Up to about 23 tools stay as they were.
+- A short job in a very long chat that opens a tool for the first time costs a little more.
+- One small line more shows in the chat: "Searched connectors for…".
+- Cards, Always allow, Never, limits and accounts work as before. Coder is unchanged. The cloud computers need their update too. Not tried with the real AI yet.
+
 ## 2026-12-31: the money checked from four sides (memberships and teams)
 
 Four checks: money going out to the AI, money coming in, what the screen shows, and a walk on the test site with fake cards. Not live yet.
@@ -63,6 +83,25 @@ Going through the list of every card, by its number. Not live yet.
 - **132, 133, 134, 142, 143, 151, 152, 157:** Coder's small windows are the same window as New skill: big round corners, an X at the top, round buttons, from the bottom on a phone. "MCP servers" is called Connectors, "Fork to a helper" is "Let a helper work on it", and Rewind says "files" instead of "code".
 - **138 to 141, 156, 166 to 171:** the team's windows, sharing a page, What's new, a connector of your own and a page that asks to run something are that window too. No price or amount changed.
 - **153 and 154, New task and a task:** the same in Coder and with the Mates. Run now stays only in Coder.
+
+**The last ones, later that night.** Same rules: the look and the words only.
+
+- **7, 11, 12, 14:** a risky press, publishing a page, a schedule and a deletion ask with the same words in both.
+- **19, 33 to 38, 42:** a Mate's sign-in, code, security key, password, step to do and card to pay with are the gray card. "Take over" stands under the two buttons.
+- **20, 21, Questions:** as wide as the other cards, round buttons and field. The yellow "Needs your input" line is as it was.
+- **28:** when an app asks to open a page, the buttons are always Decline, I'm done, Open link.
+- **29, 46, 49, 51, 58, 59, 60, 81, 115:** suggested connectors, plugins and skills, pages, files on your computer, helper teams, feedback and what is scheduled are gray cards with plain names.
+- **39, 44, 45, 48, 62, 66, 101, 117, 124:** these start where the words start.
+- **50, Web address for alerts:** says what it is for, with Copy beside the address and the key. The rest is under Details.
+- **52 to 57:** calls, meetings and Coder's work in a Mate's chat: buttons in one row or all under each other, black last. "Coder needs you" is now "Coder asks".
+- **68, 69:** where a Mate is signed in and its schedules are gray cards with round buttons.
+- **71, 72:** the line about usage, Usage and the cross stand side by side on a phone.
+- **77, 78, 80, 83, 131, 136, 145, 147 to 150, 153, 154, 160,** Add from GitHub, the team's security and a page that asks for the camera: the same windows as New skill or "Are you sure". On a phone they come from the bottom.
+- **84, 85:** on a phone, a Mate that asks for a photo asks in its own chat.
+- **102:** "Travel asks you something", and a group says "Thinking… 12s" too.
+- **108:** "Thinking…" counts minutes and seconds.
+- **10, 63, 65, 76, 79, 106, 112, 113, 114, 151, 152:** hard words are gone.
+- Red is only for what is gone for good. Disconnect, Leave, Cancel plan, Stop and the like are black.
 
 **Money, checked once more** with a second set of sums (about 1,400 made-up teams and people): no wrong charge and nobody charged twice. Put right: extra usage counts once when seats change and stays when a team goes yearly; use from before a change to yearly in the middle of a month is kept; a team that paid keeps working even if the payment service's message gets lost; the pages say which seats the next price is for, and say at once when a last bill is still owed.
 
