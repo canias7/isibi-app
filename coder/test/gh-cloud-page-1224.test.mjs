@@ -119,7 +119,7 @@ test("GP1 the website and the phone: Schedule is the cloud's, with its tasks, Ru
     assert.equal(await p.locator('.cds-seg input[value="local"]:not([disabled])').count(), 0, "Cloud only here");
     await p.fill("#cdsName", "New pull requests"); await p.fill("#cdsWords", "Say what the new pull request changes");
     await p.waitForSelector('#cdsRepo option[value="ana/blog"]', { state: "attached" }); await p.selectOption("#cdsRepo", "ana/blog");
-    assert.deepEqual(await inside(p, ".gls-dlg .mts-mid *"), []);
+    assert.deepEqual(await inside(p, ".gls-dlg .mks-form *"), []);
     await shot(p, "schedule-form-" + tag);
     await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
     const made = o.posts("/schedules").find((x) => x.create);

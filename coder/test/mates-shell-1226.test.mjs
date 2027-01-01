@@ -82,7 +82,7 @@ for (const phone of [false, true]) run("5. New group" + (phone ? " on a phone" :
   await p.click('.mg-pick label:has-text("Rosa")'); assert.equal(await p.isDisabled('.mg-form [type="submit"]'), true); await p.click('.mg-pick label:has-text("Money")');
   assert.equal(await p.locator(".mg-big .gls-g").count(), 2); assert.equal(await p.textContent("#mgCount"), "2 of 6"); assert.equal(await p.locator(".mg-c i:visible").count(), 2);
   assert.notEqual(await css(p, ".mg-pick input:checked + .mg-c", "backgroundColor"), "rgba(0, 0, 0, 0)");
-  if (phone) { const d = await box(p, ".mg-form"), g = await box(p, '.mg-form [type="submit"]'); assert.deepEqual(d.slice(0, 3), [0, 0, 393]); assert.ok(g[1] + g[3] > 852 - 40, g.join()); }
+  if (phone) { const d = await box(p, ".mg-form"), g = await box(p, '.mg-form [type="submit"]'); assert.deepEqual([d[0], d[1] + d[3], d[2]], [0, 852, 393], "from the bottom, as every window with fields"); assert.ok(g[1] + g[3] > 852 - 40, g.join()); }
   await p.fill("#mgName", "Sunday dinner"); await p.click('.mg-form [type="submit"]'); await p.waitForSelector(".mg");
   assert.deepEqual(x.posts.find((y) => y[0] === "POST /gloopy/groups")[1], { name: "Sunday dinner", members: ["gloopy-rosa", "gloopy-money"] }); await x.ctx.close();
 });
@@ -111,14 +111,14 @@ for (const phone of [false, true]) run("8. with no Mates yet" + (phone ? " on a 
   if (!phone) { await p.click('.gf-tab[data-agent="gloopy"]'); await p.waitForSelector(".gls-start"); }
   await p.click("[data-gl-new]"); await p.fill("#glsName", "Rosa"); await p.click('.gls-dlg [type="submit"]'); await p.waitForSelector("#gfGloopyApp #cdForm"); assert.equal(await at(p), "gloopy-new");
   // Deleted again: back to the first screen.
-  await p.click("#gfGloopyApp [data-gl-edit]"); await p.click("[data-del]"); await p.click('.is-small [type="submit"]'); await p.waitForSelector(".gls-start", { state: "attached" }); assert.equal(await p.locator("#gfGloopyApp #cdForm").count(), 0);
+  await p.click("#gfGloopyApp [data-gl-edit]"); await p.click("[data-del]"); await p.click('.gls-dlg.is-ask [type="submit"]'); await p.waitForSelector(".gls-start", { state: "attached" }); assert.equal(await p.locator("#gfGloopyApp #cdForm").count(), 0);
   assert.deepEqual(x.errors, []); await x.ctx.close();
 });
 
 run("9. a person who has messages with the starting Mate keeps it, in the list like the others, until its chat is cleared", async (b) => {
   const mates = [mate("rosa", "Rosa", "bunny", "pink", 2), main({ last: "Done", turn: 2, at: NOW - H })], x = await open(b, { mates }), { p } = x;
   assert.equal(await at(p), "gloopy-main"); assert.deepEqual(await names(p), ["Mate", "Rosa"]);
-  await p.click("#gfGloopyApp [data-gl-edit]"); assert.equal(await p.getAttribute("[data-del]", "aria-label"), "Clear this chat"); await p.click("[data-del]"); await p.click('.is-small [type="submit"]'); await p.waitForTimeout(700);
+  await p.click("#gfGloopyApp [data-gl-edit]"); assert.equal(await p.getAttribute("[data-del]", "aria-label"), "Clear this chat"); await p.click("[data-del]"); await p.click('.gls-dlg.is-ask [type="submit"]'); await p.waitForTimeout(700);
   assert.equal(await at(p), "gloopy-rosa"); assert.deepEqual(await names(p), ["Rosa"]); await x.ctx.close();
   // One that was given a name or a job is the person's own, before anything is said to it.
   const y = await open(b, { mates: [main({ name: "Sol", job: "Plan my week" })] }); assert.deepEqual(await names(y.p), ["Sol"]); assert.equal(await y.p.locator("#gfGloopyApp #cdForm").count(), 1); await y.ctx.close();
@@ -126,7 +126,7 @@ run("9. a person who has messages with the starting Mate keeps it, in the list l
 
 for (const phone of [false, true]) run("10. a Mate's settings" + (phone ? " on a phone" : "") + " open from its name; its look opens when asked, and saving leaves its voice as it is", async (b) => {
   const mates = THREE(), x = await open(b, { phone, mates, start: "/gloopy?chat=gloopy-rosa", answer: (k) => (k === "POST /gloopy/chats/gloopy-rosa" ? { ok: true } : undefined) }), { p } = x;
-  await p.click("#gfGloopyApp [data-gl-edit]"); await p.waitForSelector(".gls-acts"); assert.equal(await p.textContent(".gls-dh b"), "Change Rosa");
+  await p.click("#gfGloopyApp [data-gl-edit]"); await p.waitForSelector(".gls-acts"); assert.equal(await p.textContent(".gls-dlg .mks-dh h2"), "Change Rosa");
   assert.deepEqual(await p.$$eval(".gls-act", (l) => l.map((e) => e.getAttribute("aria-label") || e.textContent)), ["Share Rosa", "Change its look", "Delete Rosa"]);
   assert.equal(await p.locator("#glsLook").isVisible(), false); assert.equal(await p.locator(".gls-dlg .mv-ed").count(), 0);
   await p.click(".is-look"); assert.equal(await p.getAttribute(".is-look", "aria-expanded"), "true"); await p.locator('#glsLook [value="owl"]').check(); await p.locator('#glsLook [value="green"]').check();
@@ -146,6 +146,6 @@ run("11. Share: what goes along with its switches, then the link with Copy, Dele
   assert.equal(await p.inputValue(".msh-link input"), "https://gofarther.dev/?mate=mate-1"); assert.equal(await p.locator('.msh-dlg [type="submit"]').count(), 0);
   // (Enter in the link sends nothing.)
   const n = x.posts.length; await p.focus(".msh-link input"); await p.keyboard.press("Enter"); assert.equal(x.posts.length, n);
-  await p.click("[data-change]"); assert.deepEqual(await p.$$eval(".msh-l .cd-switch", (l) => l.map((e) => e.checked)), [true, false]); await p.click('.msh-dlg [type="submit"]'); await p.waitForSelector(".msh-link"); assert.match(await p.innerText(".msh-acts"), /Updated/);
-  await p.click("[data-del]"); await p.click('.is-small [type="submit"]'); await p.waitForSelector('.msh-dlg [type="submit"]'); assert.equal(link, null); assert.deepEqual(x.errors, []); await x.ctx.close();
+  await p.click("[data-change]"); assert.deepEqual(await p.$$eval(".msh-l .cd-switch", (l) => l.map((e) => e.checked)), [true, false]); await p.click('.msh-dlg [type="submit"]'); await p.waitForSelector(".msh-link"); assert.match(await p.innerText('.msh-dlg [role="status"]'), /Updated/);
+  await p.click("[data-del]"); await p.click('.gls-dlg.is-ask [type="submit"]'); await p.waitForSelector('.msh-dlg [type="submit"]'); assert.equal(link, null); assert.deepEqual(x.errors, []); await x.ctx.close();
 });

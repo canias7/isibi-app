@@ -30,10 +30,10 @@ html.phm .gf-rail > .gf-tab.gf-tab.gf-tab, html.phm .gf-rail > .gf-tab.gf-tab.gf
 @media (prefers-reduced-motion: no-preference) {
   /* (`translate` and `scale` on their own: what a box's own `transform` does stays.) */
   @keyframes phm-up { from { translate: 0 100%; } } @keyframes phm-pop { from { scale: .86; opacity: 0; } } @keyframes phm-box { from { scale: .95; opacity: 0; } } @keyframes phm-veil { from { opacity: 0; } }
-  html.ph :is(.ph-sheet, .gf-ph-ask > :first-child, .mks-veil.is-new > .mks-box) { animation: phm-up .34s cubic-bezier(.32, .72, 0, 1); }
+  html.ph :is(.ph-sheet, .gf-ph-ask > :first-child, .mks-veil.is-new > .mks-box, .cd-pwin) { animation: phm-up .34s cubic-bezier(.32, .72, 0, 1); }
   html.ph :is(.ph-pop, .plus-menu, .mg-menu, .gls-menu, .mg-new) { animation: phm-pop .24s cubic-bezier(.2, .9, .25, 1); }
   html.ph :is(.gls-veil > .gls-dlg, .mks-box, .tm-over > :first-child, body > .cd-sure > :first-child) { animation: phm-box .26s cubic-bezier(.2, .9, .25, 1); }
-  html.ph :is(.ph-veil, .gf-ph-ask, .gls-veil, .mks-veil, .tm-over, .mg-veil, body > .cd-sure) { animation: phm-veil .2s ease-out; }
+  html.ph :is(.ph-veil, .gf-ph-ask, .gls-veil, .mks-veil, .tm-over, .mg-veil, body > .cd-sure, .cd-pwin-back) { animation: phm-veil .2s ease-out; }
   html.phm #gfApp .cd-user.cd-user-in { animation: none; } /* (phone-motion.js has it) */
   .phm-ghost.phm-ghost, .phm-ghost.phm-ghost * { animation: none !important; transition: none !important; }
 }

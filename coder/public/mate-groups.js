@@ -55,13 +55,13 @@
       const ph = !!(window.gfPhoneUI && window.gfPhoneUI.on()), mates = g ? list().filter((m) => G.mine().includes(m) || g.members.some((x) => x.id === m.id)) : G.mine().filter((m) => MAY() || !isLocal(m)), both = !g && mates.some(isLocal) && mates.some((m) => !isLocal(m)), pool = g ? mates.filter((m) => isLocal(m) === (g.where === 'local')) : mates;
       const picked = new Set(g ? g.members.map((m) => m.id) : []);
       if (!g && pool.length < 2) {
-        const d = dialog('New group', '<div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div><button type="submit" class="gls-pill is-main is-wide">' + svg(I.plus, 20) + 'New Mate</button>', 'is-mate');
+        const d = dialog('New group', '<div class="mks-form"><div class="mg-few"><div class="gls-trio">' + ['bunny', 'robot'].map((k) => fig(ph ? 66 : 74, k)).join('') + '</div><p>A group needs at least 2 Mates</p></div></div><div class="mks-end"><button type="submit" class="mks-b is-k">' + svg(I.plus, 16) + 'New Mate</button></div>');
         d.box.onsubmit = (e) => { e.preventDefault(); d.close(); if (newMate) newMate(); }; d.box.querySelector('[type="submit"]').focus(); return;
       }
-      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mg-big"></div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
+      const d = dialog(g ? 'Change ' + g.name : 'New group', '<div class="mks-form"><div class="mg-big"></div><label class="gls-l" for="mgName">Name</label><input id="mgName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Miami trip" value="' + esc(g ? g.name : '') + '">' +
         '<fieldset class="mg-pick"><legend class="gls-l"><span>Who’s in it</span><small id="mgCount" role="status"></small></legend><div>' + pool.map((m) => '<label><input type="checkbox" value="' + esc(m.id) + '"' + (picked.has(m.id) ? ' checked' : '') + '><span class="mg-c">' + fig(ph ? 42 : 40, shapeOf(m)) + '<b>' + esc(nameOf(m)) + '</b>' + (both ? '<small>' + (isLocal(m) ? 'Local' : 'Cloud') + '</small>' : '') + '<i>' + svg(I.check, 13, 3.5) + '</i></span></label>').join('') + '</div></fieldset>' +
         (both ? '<p class="gls-sub">A group is all Cloud or all Local.</p>' : '') +
-        '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' + (g ? '<button type="button" class="gls-del">Delete this group</button>' : ''), 'is-mate mg-form');
+        '</div><p class="gls-err" role="alert" hidden></p><div class="mks-end">' + (g ? '<button type="button" class="mks-b is-bin">Delete this group</button><span class="mks-gap"></span>' : '') + '<button type="submit" class="mks-b is-k">' + (g ? 'Save' : 'Create') + '</button></div>', 'mg-form');
       const $ = (s) => d.box.querySelector(s), go = $('[type="submit"]'), name = $('#mgName'), of = (id) => pool.find((m) => m.id === id);
       const sync = () => {
         const l = [...picked].map(of).filter(Boolean), kind = l.length ? isLocal(l[0]) : null, most = ph ? 84 : 80;
@@ -84,7 +84,7 @@
         d.close(); const x = { ...r.data.group, ...(local ? { where: 'local' } : {}) };
         S.mgroups = [x, ...S.mgroups.filter((y) => y.id !== x.id)]; G.drawSide(); open(x.id, x);
       };
-      if (g) $('.gls-del').onclick = async () => {
+      if (g) $('.is-bin').onclick = async () => {
         if (!(await ask('Delete ' + g.name + '?', 'Its messages go away for good. The Mates stay, with everything they remember.', 'Delete'))) return;
         const r = await api('/gloopy/groups/' + g.id, { method: 'DELETE' }, g.where === 'local');
         if (r.status !== 200 && r.status !== 404) return d.err(say(r, 'It could not be deleted. Try again.'));

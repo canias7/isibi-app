@@ -45,7 +45,7 @@ for (const [where, o] of [["desktop", {}], ["phone", PHONE]]) {
 test("H15-3: the main Mate's menu says what it does, and by its own name", { skip }, async () => {
   const { p, end } = await open({ before: (g) => Object.assign(g.chats[0], { name: "Rosa", title: "Rosa", last: "Hello" }) });
   await p.click('[data-more="gloopy-main"]'); assert.deepEqual(await p.$$eval(".gls-menu button", (l) => l.map((b) => b.textContent)), ["Edit", "Clear chat"]);
-  await p.click('.gls-menu [data-do="delete"]'); assert.match(await p.innerText(".gls-dlg.is-small"), /Clear this chat\?[\s\S]*Your messages with Rosa/); await p.keyboard.press("Escape");
+  await p.click('.gls-menu [data-do="delete"]'); assert.match(await p.innerText(".gls-dlg.is-ask"), /Clear this chat\?[\s\S]*Your messages with Rosa/); await p.keyboard.press("Escape");
   await p.click('[data-more="' + TR + '"]'); assert.deepEqual(await p.$$eval(".gls-menu button", (l) => l.map((b) => b.textContent)), ["Edit", "Delete"]); await end();
 });
 test("H15-4: on a phone whose clock is slow, a chat that was looked at is not new any more", { skip }, async () => {

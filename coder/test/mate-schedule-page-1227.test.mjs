@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
+import { still } from "./fixtures/window-look.mjs";
 test.after(done);
 const D = 864e5, H = 36e5, now = Date.now(), mid = (n = 0) => { const t = new Date(now); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); }, tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const T = (id, o) => ({ id, name: id, task: "Do " + id, since: 1, tz, every: "day", time: "08:00", next: +mid(1) + 8 * H, chat: "gloopy-inbox", ...o });
@@ -95,8 +96,8 @@ test("MS13 an older alert opened to change: when and what in one box, its 10 min
 });
 
 for (const [name, o] of [["a small phone", { phone: true, size: [360, 640] }], ["a short window", { size: [1280, 560] }]]) test("MS14 " + name + ": twelve connectors and long words: the middle scrolls, the title and Create stay, the box is as tall as its words", async () => {
-  const x = await newAlert({ ...o, cons: Array.from({ length: 12 }, (_, i) => ({ id: "c" + i, name: i ? "Connector " + i : "A connector with a name that is far too long for one line of a small phone" })) }), { p, end } = x, inside = () => p.evaluate(() => { const d = document.querySelector(".gls-dlg").getBoundingClientRect(), b = document.querySelector('.gls-dlg [type="submit"]').getBoundingClientRect(), t = document.querySelector(".gls-dh").getBoundingClientRect(), m = document.querySelector(".mts-mid"); return [d.top >= 0 && d.bottom <= innerHeight, b.bottom <= innerHeight, t.top >= 0, m.scrollHeight > m.clientHeight, m.scrollWidth <= m.clientWidth, document.documentElement.scrollWidth <= innerWidth]; });
-  assert.deepEqual(await inside(), [true, true, true, true, true, true]); const h = () => p.$eval("#mtsWhen", (e) => e.offsetHeight), was = await h(); await p.fill("#mtsWhen", "When the price goes down, tell me about it and add it to my list. ".repeat(4)); assert.ok(await h() > was + 40); assert.ok(await p.$eval("#mtsWhen", (e) => e.scrollHeight <= e.clientHeight + 1)); await p.focus("#mtsNotify"); assert.deepEqual(await inside(), [true, true, true, true, true, true]); await end();
+  const x = await newAlert({ ...o, cons: Array.from({ length: 12 }, (_, i) => ({ id: "c" + i, name: i ? "Connector " + i : "A connector with a name that is far too long for one line of a small phone" })) }), { p, end } = x, inside = () => p.evaluate(() => { const d = document.querySelector(".gls-dlg").getBoundingClientRect(), b = document.querySelector('.gls-dlg [type="submit"]').getBoundingClientRect(), t = document.querySelector(".gls-dlg .mks-dh").getBoundingClientRect(), m = document.querySelector(".gls-dlg .mks-form"); return [d.top >= 0 && d.bottom <= innerHeight, b.bottom <= innerHeight, t.top >= 0, m.scrollHeight > m.clientHeight, m.scrollWidth <= m.clientWidth, document.documentElement.scrollWidth <= innerWidth]; });
+  await still(p); assert.deepEqual(await inside(), [true, true, true, true, true, true]); const h = () => p.$eval("#mtsWhen", (e) => e.offsetHeight), was = await h(); await p.fill("#mtsWhen", "When the price goes down, tell me about it and add it to my list. ".repeat(4)); assert.ok(await h() > was + 40); assert.ok(await p.$eval("#mtsWhen", (e) => e.scrollHeight <= e.clientHeight + 1)); await p.focus("#mtsNotify"); assert.deepEqual(await inside(), [true, true, true, true, true, true]); await end();
 });
 
 test("MS15 a new alert: a connector whose reading tools are all on Ask is there, grey, and says what to change; the alert that already uses it keeps it", async () => {

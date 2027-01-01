@@ -10,20 +10,12 @@ import { chromium } from "./phone-site.mjs";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
 import { connectors, done as conDone } from "./fixtures/connectors-page.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
-import { look, still, both, outside } from "./fixtures/window-look.mjs";
+import * as LOOK from "./fixtures/window-look.mjs";
 
 const T = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 240_000 }, f), SHOTS = process.env.WINDOW_SHOTS || process.env.TEAM_SHOTS || ""; if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let desk = null; after(done); after(conDone); after(async () => { if (desk) await desk.close(); });
-const LOOKS = [[false, false], [false, true], [true, false], [true, true]], name = (phone, dark) => (phone ? "phone" : "web") + (dark ? "-dark" : ""), shot = async (p, n) => { if (SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, n + ".png") }); } };
-/** New skill as it is, with "Are you sure"'s white button (New skill has one button on the right). */
-const kept = {};
-async function newSkill(phone, dark) {
-  if (kept[name(phone, dark)]) return kept[name(phone, dark)]; const { p, end } = await open({ phone, dark });
-  await p.click(".mks-new"); await p.waitForSelector(".mks-veil.is-new .mks-box"); await still(p); const full = await look(p, ".mks-box"); await p.keyboard.press("Escape"); await p.waitForSelector(".mks-veil", { state: "detached" });
-  await p.evaluate(() => { void window.MateSkills.ui.ask("Delete this?", "It goes away for good.", "Yes", "Cancel"); }); await p.waitForSelector(".mks-veil.is-ask"); await still(p); const ask = await look(p, ".mks-box"); await end();
-  full.other = ask.other; full.gap = ask.gap; if (!phone) delete full.foot; return (kept[name(phone, dark)] = full);
-}
-const same = async (p, sel, ref, tag, but) => { await still(p); const l = await look(p, sel), [a, b] = both(l, ref, but); assert.deepEqual(a, b, tag); assert.ok(l.x, tag + ": the X"); assert.deepEqual(await outside(p, sel), [], tag + ": inside"); };
+const { LOOKS, named: name, still, outside } = LOOK, shot = async (p, n) => { if (SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, n + ".png") }); } };
+const newSkill = (phone, dark) => LOOK.newSkill(open, phone, dark), same = (...a) => LOOK.same(assert, ...a);
 
 /** A page's Share box with a made-up server: `d` what it says, `sent` what was asked of it. */
 const LINK = "https://gofarther.test/page/abcdefghij0123456789ab", PAGE = { ok: true, title: "Mug prices", link: LINK, public: false, connectors: true, liveShare: false, version: 3, shareVersion: 0, versions: [{ version: 3 }, { version: 2, label: "Before the review" }, { version: 1 }], invites: [{ id: "i1", role: "viewer", url: "https://gofarther.test/invite/0123456789abcdef" }], people: [{ name: "Bo", email: "bo@test.dev", role: "viewer" }, { name: "Maximiliana Featherstonehaugh", email: "maximiliana.featherstonehaugh@a-long-company-name.example", role: "editor" }] };

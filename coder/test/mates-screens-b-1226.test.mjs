@@ -78,7 +78,7 @@ test("SB5 a chat on a computer: the pill with its figure, name and state, its co
     const ok = "#gfGloopyApp .gf-askc"; assert.deepEqual((await p.innerText(ok)).split(/\s*\n\s*/).filter((l) => l !== "Show all"), ["Book this flight?", "$218 · card ending 4242", "Decline", "Allow", "Add a note instead"]); assert.ok((await box(ok + " .gf-askc-no")).x < (await box(ok + " .gf-askc-yes")).x, "Decline at the left");
     assert.deepEqual([...new Set(await bare(p, ok + ", #gfGloopyApp .cd-ai, #gfGloopyApp .cd-bubble"))], ["0px 0px none"]); assert.equal(await p.$eval(ok, (e) => getComputedStyle(e).backgroundColor), await p.$eval("#gfGloopyApp .cd-ai", (e) => getComputedStyle(e).backgroundColor));
     for (const b of await p.locator(ok + " .gf-askc-b button").all()) assert.ok(parseFloat(await b.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)) >= (await b.boundingBox()).height / 2, "round");
-    await p.mouse.click(pill.x + 20, pill.y + 25); await p.waitForSelector(".gls-dlg.is-mate"); await p.keyboard.press("Escape"); await p.focus(".gls-me"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-dlg.is-mate"); await x.end();
+    await p.mouse.click(pill.x + 20, pill.y + 25); await p.waitForSelector(".gls-dlg"); await p.keyboard.press("Escape"); await p.focus(".gls-me"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-dlg"); await x.end();
   }
 });
 
