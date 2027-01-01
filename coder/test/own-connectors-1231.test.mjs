@@ -13,6 +13,7 @@ import { suggestConnectors } from "../src/coder-mcp.mjs";
 import { unseal } from "../src/coder-github.mjs";
 import { fitConnectors } from "../src/coder-connector-fit.mjs";
 import { world } from "./team-fakes.mjs";
+import { plainLook } from "../container/gloopy-check.mjs";
 
 const UID2 = "22222222-2222-4222-9222-222222222222", q = (side) => (side === "mates" ? "?for=mates" : ""), NAME = "Microsoft 365", ME = () => account("ana@contoso.test", { name: "Ana" });
 const rig = (w, { keys = KEYS, uid = UID, b = store() } = {}) => { const env = { ...envOf(b), ...keys }; return { b, w, env, uid, go: browser(b, w, { uid, env }) }; };
@@ -131,4 +132,13 @@ test("OW11 the server inside answers only a request with a sign-in, and no route
 
 test("OW12 disconnected: what was kept is gone, and Microsoft, which has no way to give a sign-in back, is asked nothing", async () => {
   const x = rig(microsoft(ME())), c = await signIn(x), n = x.w.log.length; assert.equal((await x.go("DELETE", "/connectors/" + c.id)).status, 200); await Promise.all(x.go.later); assert.deepEqual(await list(x.b), []); assert.equal(x.w.log.length, n); assert.ok(![...x.b.m].some(([k, o]) => !k.includes("/pending/") && /"box"/.test(o.v)));
+});
+
+test("OW13 Mates' permissions: every tool starts on Ask, one on Never is not offered, Always allow is kept to that tool; sending, answering, sharing and deleting are seen as those acts by their names, and reading is none", async () => {
+  const x = rig(microsoft(ME())), c = await signIn(x, "mates"), given = async (side) => M.toolsFor(await M.readConnectors(x.b, UID, side), [], [], { side, uid: UID }), { tools, left } = await given("mates"); assert.equal(tools.length, 45); assert.deepEqual(left, []); assert.ok(tools.every((t) => t.perm === "ask"), "all ask"); for (const t of c.tools) assert.equal(M.mateMode(c, t), "ask", t.name);
+  for (const t of tools) { assert.match(t.label, /^Microsoft 365: [A-Z]/); assert.ok(t.description.length < M.DESCRIPTION_MAX, t.tool + " is not cut: " + t.description.length); }
+  const by = (n) => tools.find((t) => t.tool === n), kind = (n) => plainLook({ tool: { label: by(n).label, args: {} } });
+  for (const n of ["send_mail", "send_draft", "reply_to_mail", "forward_mail", "invite_people", "answer_invite", "change_event", "cancel_event"]) assert.ok(kind(n).includes("send"), n + ": " + kind(n)); assert.deepEqual(kind("share_file"), ["post"]); for (const n of ["delete_mail", "delete_file", "cancel_event"]) assert.ok(kind(n).includes("delete"), n); for (const t of tools.filter((k) => k.readOnly)) assert.deepEqual(kind(t.tool), [], t.tool); for (const n of ["draft_mail", "create_event", "save_file", "excel_write", "create_task", "create_page"]) assert.deepEqual(kind(n), [], n + " tells nobody anything");
+  const said = (await (await ownServer(MICROSOFT_URL)({ method: "POST", headers: { authorization: "Bearer " + x.w.give(x.w.people[0]).access }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }, { fetchFn: x.w.fetchFn })).json()).result.tools; assert.deepEqual(said.filter((t) => t.annotations.destructiveHint).map((t) => t.name).sort(), ["cancel_event", "delete_file", "delete_mail"]); assert.ok(said.every((t) => t.annotations.readOnlyHint !== !!("destructiveHint" in t.annotations)));
+  for (const [tool, perm] of [["send_mail", "block"], ["search_mail", "allow"]]) assert.equal((await x.go("POST", "/connectors/" + c.id + "/perms?for=mates", { tool, perm })).status, 200); const now = await given("mates"); assert.equal(now.tools.some((t) => t.tool === "send_mail"), false); assert.deepEqual(now.tools.filter((t) => t.perm === "allow").map((t) => t.tool), ["search_mail"]);
 });
