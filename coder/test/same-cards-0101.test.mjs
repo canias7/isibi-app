@@ -7,6 +7,7 @@ import { open as coderPage, done as done1 } from "./fixtures/mate-skills-open.mj
 import { open as matePage, done as done2 } from "./fixtures/mate-more-open.mjs";
 import { connectors, rec, done as done3 } from "./fixtures/connectors-page.mjs";
 import { openChat, T } from "./fixtures/phone-chat.mjs";
+import { CODER, chatOf } from "./fixtures/ask-cards.mjs";
 
 const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2, done3]) await d(); });
 const DARK = { dark: true, init: "try { localStorage.setItem('gf_theme','dark'); } catch (e) { /* a page's own frame */ }" }, VIEWS = [["computer", {}], ["phone", { phone: true, width: 390, height: 844 }], ["small phone", { phone: true, width: 320, height: 640 }], ["dark", DARK]];
@@ -90,4 +91,11 @@ test("SC5 a question you answered, behind Show: it says how it was answered with
     const r = await c.p.evaluate(() => { const k = document.querySelector(".cd-qpop-box"), o = k.getBoundingClientRect(); return [...k.querySelectorAll(".cd-perm-done, .cd-perm-done *, .cd-ask-row, h2")].map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.textContent.trim(), ...[r.left - o.left, r.top - o.top, r.width, r.height].map(Math.round), s.font, s.color].join(" | "); }); }); await c.end(); return r; };
   const mate = (text) => ({ type: "user", text, at: T + 5000, turn: 3 }), coder = (x) => ({ type: "permanswer", pid: "q1", at: T + 5000, turn: 2, ...x });
   for (const [m, c, word] of [[mate("By card"), coder({ choice: "answers", picks: [{ options: [0] }] }), "✓ Answered"], [mate("I skipped your question. Decide for yourself and go on."), coder({ choice: "skip" }), "Declined"]]) { const a = await say("coder", c), x = await say("mate", m); assert.deepEqual(x, a, word); assert.ok(a.some((l) => l.startsWith(word + " | ")), word + " in " + a.join("\n")); }
+});
+test("SC6 what a page may do, in the card before it is published, has the letters of that card's box, light and dark", { skip, timeout: 90e3 }, async () => {
+  const b = await once(), caps = [{ name: "downloads", meaning: "It can save a file on your computer." }];
+  for (const dark of [false, true]) {
+    const who = "coder", [, says, e] = structuredClone(CODER.find((x) => x[0] === "page")), c0 = chatOf(who, says, { ...e, caps }), c = await openChat(b, who, c0.events, { ...c0.o, ...SITE({ dark }) });
+    const [ul, box] = await c.p.evaluate((A) => { const u = document.querySelector(A + ".gf-askc .cd-perm-caps"), l = (e) => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.color]; }; return [l(u), l(u.closest(".gf-askc-in"))]; }, c.A); assert.deepEqual(ul, box, who + (dark ? ", dark" : "")); await c.end();
+  }
 });

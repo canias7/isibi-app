@@ -27,7 +27,7 @@ html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(10
 .gf-askc-in.is-diff > .is-del { background: var(--ga-del); } .gf-askc-in.is-diff > .is-add { background: var(--ga-add); }
 .gf-askc .gf-askc-left { margin-top: 6px; font-size: 13.5px; color: var(--ga-dm); overflow-wrap: anywhere; } .gf-askc-left code { font: 12.5px ui-monospace, "Geist Mono", Menlo, monospace; background: none; padding: 0; color: inherit; }
 .gf-askc-in .cd-post { max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: visible; font: inherit; color: inherit; white-space: normal; } .gf-askc-in .cd-post :is(p, small, div) { font: inherit; color: inherit; } .gf-askc-in .cd-post :is(.cd-post-h, small) { color: var(--ga-dm); font-size: 13.5px; } .gf-askc-in .cd-post-t { white-space: pre-wrap; }
-.gf-askc-in .cd-perm-caps { margin: 4px 0 0; padding-left: 18px; white-space: normal; font: inherit; color: inherit; } .gf-askc-in .cd-perm-caps b { display: inline; }
+#gfApp .gf-askc-in .cd-perm-caps, .gf-askc-in .cd-perm-caps { margin: 4px 0 0; padding-left: 18px; white-space: normal; font: inherit; color: inherit; } .gf-askc-in .cd-perm-caps b { display: inline; }
 
 /* Its buttons, and the note. (Three, 2026-12-31: side by side, or, where one would stand alone, each on a row of its own.) */
 .gf-askc:not(.is-plan) .gf-askc-b > :is(button, a):first-child:nth-last-child(3), .gf-askc:not(.is-plan) .gf-askc-b > :is(button, a):first-child:nth-last-child(3) ~ :is(button, a) { flex-basis: calc((21.4em - 100%) * 999); }
