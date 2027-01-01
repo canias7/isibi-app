@@ -57,3 +57,10 @@ test("SC2 its keys and buttons, in both: Esc closes it, Restore asks first; the 
     } finally { await x.end(); }
   }
 });
+test("SC4 with the question before a Restore open, Esc closes that question and the window under it stays, for Coder and a Mate", { skip, timeout: 60e3 }, async () => {
+  for (const who of ["coder", "mate"]) {
+    const x = await versions(who, {}), { p, k } = x; try {
+      await p.click('[data-pg-restore="2"]'); await p.waitForSelector(".cd-sure-ask"); await p.keyboard.press("Escape"); await p.waitForSelector(".cd-sure-ask", { state: "detached" }); assert.equal(await p.locator(".mm-vers").count(), 1, who + ": the window stays"); assert.ok(!k.posts.some((b) => b.restore));
+    } finally { await x.end(); }
+  }
+});
