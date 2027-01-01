@@ -162,6 +162,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-probs-row { color: #9d9d9d }
 .cd-probs-row span { text-decoration-color: #606060 }
 .cd-probs-list { color: #b5b5b5 }
+.cd-prob small { color: #9d9d9d }
 .cd-result-pics img { border: 1px solid #3a3a3a; background: #262626 }
 .cd-cmd .cd-out { border: 1px solid #3a3a3a; background: #262626; color: #b5b5b5 }
 .cd-group-head { color: #9d9d9d }

@@ -139,7 +139,7 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-probs { margin: 0 0 8px; }
 .cd-probs-row { display: inline-flex; align-items: center; gap: 10px; min-width: 0; border: 0; background: none; color: #6c6c6c; padding: 4px 0; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .cd-probs-row span { flex: none; text-decoration: underline; text-decoration-color: #b9b9b9; text-underline-offset: 3px; }
-.cd-probs-list { margin: 2px 0 0; padding: 0; border: 0; background: none; color: #545454; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-x: auto; }
+.cd-probs-list { margin: 2px 0 0; color: #545454; font: 14px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; } .cd-probs-list p { margin: 0 0 4px; } .cd-probs-f:not(:first-child) { margin-top: 10px; } .cd-prob { display: flex; gap: 8px; } .cd-prob i { flex: none; font-style: normal; } .cd-prob small { font-size: 12px; color: #6c6c6c; }
 /* The pages Gloopy's browser ended on, under its answer (2026-11-12, Grok Bot's result screenshots). */
 .cd-result-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
 .cd-result-pics img { display: block; width: min(320px, 100%); height: auto; border: 1px solid #ececec; border-radius: 10px; background: #fff; }
@@ -276,9 +276,9 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cd-monev-head { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .cd-monev-head b { color: #1e1e1e; font-weight: 600; }
 .cd-monev-head + .cd-monev-head { margin-top: 4px; }
-.cd-monev-caught { font: 12px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1e1e1e; }
+.cd-monev-caught { color: #1e1e1e; }
 .cd-monev-more { margin-top: 4px; font-size: 12px; color: #727272; }
-.cd-monev-lines { margin: 6px 0 0; max-height: 220px; overflow: auto; font: 12px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1e1e1e; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cd-monev-lines { margin: 6px 0 0; max-height: 220px; overflow: auto; font: inherit; line-height: 1.5; color: #1e1e1e; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Coder's own "are you sure?" */
 .cd-sure{position:fixed;inset:0;z-index:100;background:rgba(20, 20, 20,.35);display:flex;align-items:center;justify-content:center;padding:16px}

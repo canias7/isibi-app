@@ -6338,6 +6338,8 @@
    * file counted; in plain words since 2026-12-31: "Found 2 problems in cart.js"), and the problems a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
    * severity (✘ ⚠ ℹ ★, ● for any other), its line and column, its code and its source. Only text, never markup.
    */
+  /** One of them: "✘ Line 12: 'total' is not defined", and in small letters what a person who writes code looks up: the letter it starts at, and who says it. (2026-12-31) */
+  const probHTML = (mark, p) => '<p class="cd-prob"><i aria-hidden="true">' + mark + '</i><span>Line ' + esc(String(p.line)) + ': ' + esc(p.message) + ' <small>' + esc(['letter ' + p.column, [p.source, p.code].filter(Boolean).join(' ')].filter(Boolean).join(', ')) + '</small></span></p>';
   function diagnosticsHTML(e, i) {
     const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && Array.isArray(f.problems) && f.problems.length);
     if (!files.length) return '';
@@ -6345,7 +6347,7 @@
     const k = 'diag:' + i, open = vOpen(k);
     const mark = (s) => ({ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' }[s] || '●');
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' problem' + (n === 1 ? '' : 's') + ' in ' + (files.length === 1 ? esc(files[0].path.split(/[\\/]/).pop()) : files.length + ' files') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
-      (open ? '<pre class="cd-probs-list">' + files.map((f) => esc(f.path) + ':\n' + f.problems.map((p) => '  ' + mark(p && p.severity) + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '') + (p.source ? ' (' + esc(p.source) + ')' : '')).join('\n')).join('\n\n') + '</pre>' : '') +
+      (open ? '<div class="cd-probs-list">' + files.map((f) => '<p class="cd-probs-f">' + esc(f.path) + '</p>' + f.problems.map((p) => probHTML(mark(p && p.severity), p)).join('')).join('') + '</div>' : '') +
     '</div>';
   }
   /**
@@ -6359,7 +6361,7 @@
     const all = Math.max(list.length, Number.isInteger(r.problemsAll) ? r.problemsAll : 0);
     const k = key + ':problems', open = vOpen(k);
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' problem' + (all === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
-      (open ? '<pre class="cd-probs-list">' + list.map((p) => ({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘') + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '')).join('\n') + (all > list.length ? '\n… and ' + (all - list.length) + ' more' : '') + '</pre>' : '') +
+      (open ? '<div class="cd-probs-list">' + list.map((p) => probHTML({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘', p)).join('') + (all > list.length ? '<p>… and ' + (all - list.length) + ' more</p>' : '') + '</div>' : '') +
     '</div>';
   }
   // THE LIVE SCREEN IN A HAND-OFF CARD (2026-11-12): the live view's picture, from the same stream; asleep, paused, or
@@ -7409,7 +7411,7 @@
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
-      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + meH() + ' paused this task</b><p>' + esc(meSay(e.why || 'Something in it looked wrong.')) + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + meH() + ' how to carry on, or leave it.</p></div>');
+      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + meH() + ' paused this task</b><p>' + esc(meSay(e.why || 'Something in it looked wrong.')) + '</p><p class="cd-paused-how">A safety check looks at each run, and stops it when something looks wrong. Tell ' + meH() + ' how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
     closeTurn();
@@ -7707,21 +7709,24 @@
    * and outcome; its file:line opens the file in the changes view. On the chat's latest card: Walk through in changes, Fix this
    * one on each finding still open, and Apply fixes for all of them. After fixing, Coder reports again with each outcome.
    */
-  const SEV_WORD = { important: 'Important', nit: 'Nit', pre_existing: 'Pre-existing' };
-  const VERDICT_WORD = { CONFIRMED: 'Confirmed', PLAUSIBLE: 'Plausible' };
+  const SEV_WORD = { important: 'Important', nit: 'Small thing', pre_existing: 'Was there before' };
+  const VERDICT_WORD = { CONFIRMED: 'Confirmed', PLAUSIBLE: 'Likely' };
+  // (In plain words, 2026-12-31. A kind the review made up itself keeps its own word.)
+  const KIND_WORD = { correctness: 'Works wrong', logic: 'Works wrong', 'test-coverage': 'Tests', tests: 'Tests', testing: 'Tests', security: 'Safety', performance: 'Speed', efficiency: 'Speed', readability: 'Easy to read', maintainability: 'Easy to change', simplification: 'Simpler', reuse: 'Said twice', 'error-handling': 'When it fails', documentation: 'Explained', style: 'Style', convention: 'Your rules' };
+  const LOOK_WORD = { low: 'A quick look', medium: 'A normal look', high: 'A careful look', xhigh: 'A very careful look', max: 'The most careful look' };
   const findingOpen = (f) => !f.outcome;
   function findingsLatest(i) { for (let j = S.events.length - 1; j >= 0; j--) if (S.events[j] && S.events[j].type === 'findings') return j === i; return true; }
   function findingsHTML(e, i) {
     const list = (Array.isArray(e.findings) ? e.findings : []).slice(0, 32);
     const live = !GLOOPY && findingsLatest(i) && !S.running && S.project && S.project.where === 'local';
     const open = list.filter(findingOpen).length;
-    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' finding' + (list.length === 1 ? '' : 's') : 'Code review found no issues.') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
+    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' problem' + (list.length === 1 ? '' : 's') : 'Code review found no problems.') + '</b>' + (e.level ? '<span>' + esc(LOOK_WORD[e.level] || e.level + ' effort') + '</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
     const items = list.map((f, n) => '<li class="cd-finding' + (f.severity ? ' is-' + esc(f.severity) : '') + (f.outcome ? ' is-done' : '') + '"><details><summary class="cd-finding-top">' +
       (f.severity ? '<span class="cd-sev">' + esc(SEV_WORD[f.severity] || f.severity) + '</span>' : '') +
       '<span class="cd-finding-s">' + esc(f.short_summary || f.summary || '') + '</span>' +
       (f.verdict ? '<span class="cd-cat">' + esc(VERDICT_WORD[f.verdict] || f.verdict) + '</span>' : '') +
-      (f.category ? '<span class="cd-cat">' + esc(f.category) + '</span>' : '') +
-      (f.outcome ? '<span class="cd-cat cd-outcome">' + esc(String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
+      (f.category ? '<span class="cd-cat">' + esc(KIND_WORD[f.category] || (f.category.charAt(0).toUpperCase() + f.category.slice(1)).replace(/-/g, ' ')) + '</span>' : '') +
+      (f.outcome ? '<span class="cd-cat cd-outcome">' + esc({ fixed: 'Fixed', skipped: 'Skipped', no_change_needed: 'No change needed' }[f.outcome] || String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
       '<button type="button" class="cd-finding-file" data-finding-file="' + esc(f.file || '') + '" data-tip="Open the file">' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</button>' +
       '<p>' + esc(f.summary || '') + '</p><p class="cd-finding-why">' + esc(f.failure_scenario || '') + '</p>' +
       (live && findingOpen(f) ? '<button type="button" class="cd-card-no cd-finding-fix" data-finding-fix="' + i + ':' + n + '">Fix this one</button>' : '') + '</details></li>').join('');
