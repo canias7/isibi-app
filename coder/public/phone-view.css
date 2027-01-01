@@ -120,6 +120,7 @@ html.ph .gf-app { --ph-room: calc(var(--ph-tabs) + 62px - env(safe-area-inset-bo
 html.ph.ph-keys .gf-app { --ph-room: 10px; }
 html.ph #gfGloopyApp.gls:not(.gls-home) .cd-composewrap { margin-bottom: 0; padding-bottom: var(--ph-room); }
 html.ph #gfGloopyApp.gls .mg-foot { padding-bottom: var(--ph-room); }
+html.ph:not(.ph-keys) :is(#gfApp, #gfGloopyApp) .cd-voiceline { margin-bottom: 16px; } /* (what the microphone says under the box: over where the tabs' ground begins to fade in. 2027-01-01) */
 html.ph #gfGloopyApp.gls.gls-home .cd { display: flex; flex-direction: column; background: var(--ph-top); }
 html.ph #gfGloopyApp.gls.gls-home { background: var(--ph-top); }
 html.ph #gfGloopyApp.gls.gls-home .cd-log { flex: 1 0 auto; margin: 0; padding: 12px 16px; display: flex; flex-direction: column; justify-content: center; }

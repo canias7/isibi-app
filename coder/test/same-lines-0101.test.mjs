@@ -41,3 +41,10 @@ for (const mate of [false, true]) test("SL3 a warning is gray as every other lin
     assert.deepEqual(await x.p.$$eval(x.A + ".cd-localnote b", (l) => l.map((e) => [e.textContent, getComputedStyle(e).color])), [["Stopped", dark ? "rgb(237, 237, 237)" : "rgb(21, 21, 21)"]]);
   }
 });
+for (const mate of [false, true]) test("SL4 on a phone what the microphone says under the box is over the tabs and where they fade in (" + (mate ? "a Mate" : "Coder") + ")", skip, async (t) => {
+  for (const [width, height] of [[393, 852], [320, 568]]) {
+    const x = await chat(b, { mate, width, height, events: [{ type: "text", text: "Done." }] }); t.after(() => x.end());
+    await x.p.evaluate(() => Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => { throw new DOMException("no", "NotAllowedError"); } }, configurable: true })); await x.p.locator(x.A + "#cdMic").click(); await x.p.waitForSelector(x.A + ".cd-voiceline.is-err");
+    const at = await x.p.evaluate((A) => { const r = document.querySelector(".gf-rail").getBoundingClientRect().top, g = parseFloat(getComputedStyle(document.querySelector(".gf-rail"), "::before").top); return { line: document.querySelector(A + ".cd-voiceline").getBoundingClientRect().bottom, fade: r + g }; }, x.A); assert.ok(at.line <= at.fade + 0.5, JSON.stringify(at));
+  }
+});
