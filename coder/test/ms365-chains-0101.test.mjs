@@ -73,3 +73,11 @@ test("MC5 an event in somebody else’s calendar: the list says what is needed f
   const day = { from: "2027-01-08", to: "2027-01-08", time_zone: TZ }; assert.match(await ok(call("list_events", { ...day, calendar: "Calendar (Bo)" })), /id: b1\nTo read or change one of these give "calendar": "Calendar \(Bo\)" too\./); assert.doesNotMatch(await ok(call("list_events", day)), /To read or change/);
   for (const [n, a] of [["read_event", { time_zone: TZ }], ["change_event", { time_zone: TZ, new_title: "x" }], ["cancel_event", {}]]) await bad(call(n, { id: "b1", title: "Bo plan", ...a }), /give that one’s name in "calendar" too/); await ok(call("read_event", { id: "b1", title: "Bo plan", time_zone: TZ, calendar: "Calendar (Bo)" }));
 });
+
+test("MC6 out of office: the one text of a personal account goes to everybody who writes, so the card doesn’t say “people in your company”", async () => {
+  const words = "I am away", { call, me } = rig({ kind: "personal" }); assert.match(await ok(call("set_out_of_office", { on: true, text: words })), /Everybody who writes gets:\nI am away/); assert.equal(me.away.externalReplyMessage, words);
+  assert.deepEqual(card("set_out_of_office", { on: true, text: words }), ["Turn on your out of office reply in Outlook?", "People who write get: " + words]); assert.ok(card("set_out_of_office", { on: true, text: words, outside: "contacts" }).includes("It answers: Only your contacts")); assert.ok(card("set_out_of_office", { on: true, text_outside: words }).includes("People who write get: " + words));
+  // With both texts, or nobody outside, it is a company's: as before. (One text alone is turned away there.)
+  const both = card("set_out_of_office", { on: true, text: words, text_outside: "Gone", outside: "contacts" }); for (const l of ["People in your company get: " + words, "People outside it get: Gone", "Outside your company, for: Only your contacts"]) assert.ok(both.includes(l), l); assert.ok(card("set_out_of_office", { on: true, text: words, outside: "nobody" }).includes("People in your company get: " + words));
+  await bad(rig().call("set_out_of_office", { on: true, text: words }), /say what people outside the company get/);
+});

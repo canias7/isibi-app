@@ -70,7 +70,9 @@
     'Mark mail as read or unread': { q: (a) => (typeof a.read === 'boolean' ? 'Mark ' + some(a.mails, 'mail') + ' as ' + (a.read ? 'read' : 'unread') + ' in %?' : 'Mark ' + some(a.mails, 'mail') + ' in %?'), no: (a) => (typeof a.read === 'boolean' ? ['read'] : []) },
     'Delete mail': mail('Delete @ from %?', { l: (a) => [(them(a) ? 'They go' : 'It goes') + ' to Deleted Items.'], bin: true }),
     'See whether out of office is on': { q: 'Check your out of office in %?' },
-    'Turn the out of office reply on or off': { q: (a) => (typeof a.on === 'boolean' ? 'Turn ' + (a.on ? 'on' : 'off') + ' your out of office reply in %?' : 'Change your out of office reply in %?'), no: (a) => (typeof a.on === 'boolean' ? ['on'] : []), names: { text: 'People in your company get' } },
+    'Turn the out of office reply on or off': { q: (a) => (typeof a.on === 'boolean' ? 'Turn ' + (a.on ? 'on' : 'off') + ' your out of office reply in %?' : 'Change your out of office reply in %?'), no: (a) => (typeof a.on === 'boolean' ? ['on'] : []), 
+      // (One text alone is taken only where nobody is in a company, a personal account (src/ms365-mail-more.mjs setAway), or when nobody outside it is answered.)
+      names: (a) => (a.outside === 'nobody' || (has(a.text) && has(a.text_outside)) ? { text: 'People in your company get' } : { text: 'People who write get', text_outside: 'People who write get', outside: 'It answers' }) },
     'List the Inbox rules': { q: 'List your Inbox rules in %?' }, 'Make an Inbox rule': { q: 'Make this Inbox rule in %?' }, 'Change an Inbox rule': { q: 'Change this Inbox rule in %?' }, 'Delete an Inbox rule': { q: 'Delete this Inbox rule from %?', lost: true },
     'Flag mail or mark it as important': {
       q: (a) => { const m = some(a.mails, 'mail'), i = typeof a.important === 'boolean'; return a.flag === 'on' ? 'Flag ' + m + ' in %?' : a.flag === 'done' ? 'Mark ' + m + ' as followed up in %?' : a.flag === 'off' ? 'Take the flag off ' + m + ' in %?' : i && !a.flag ? 'Mark ' + m + ' as ' + (a.important ? '' : 'not ') + 'important in %?' : 'Change the flag of ' + m + ' in %?'; },
@@ -144,7 +146,7 @@
   const bytes = (n) => (n < 1024 ? plural(n, 'byte') : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB');
 
   function rowsOf(a, tool, T, say) {
-    const out = [], no = new Set(T.no ? T.no(a) : []), names = T.names || {}, name = (k) => (own(names, k) ? names[k] : own(NAMES, k) ? NAMES[k] : label(k)), val = (k, v) => value(k, v, say, T.vals), put = (k, v) => out.push({ k, v });
+    const out = [], no = new Set(T.no ? T.no(a) : []), names = (typeof T.names === 'function' ? T.names(a) : T.names) || {}, name = (k) => (own(names, k) ? names[k] : own(NAMES, k) ? NAMES[k] : label(k)), val = (k, v) => value(k, v, say, T.vals), put = (k, v) => out.push({ k, v });
     const every = (l) => l.map((y) => (more(y) ? y : say(y))).join(', ') || '(none)';
     /** Anything not known here: each value with the way to it, none left out. */
     const walk = (k, v, way) => {
