@@ -90,3 +90,11 @@ test("SP9 a switch that failed in an opened task says so there, and once: the pa
     await p.click('li[data-id="t"] .mts-sw'); await p.waitForSelector(".mts-body .gls-err"); assert.deepEqual(await page(), ["It could not be kept."]); assert.equal(await p.getAttribute('li[data-id="t"] .mts-sw', "aria-busy"), null);
   } finally { await x.end(); }
 });
+
+test("SP10 without a connection the Mates' Schedule says so of Mate, not of the one whose chat was open before it", async () => {
+  let off = false; const x = await open({ at: "/gloopy", wait: false, answer: (k, b, u) => (/(watches|schedules)$/.test(u.pathname) ? (off ? "offline" : { ok: true, schedules: [], log: [], watches: [], apps: {}, connectors: [] }) : undefined) }), { p } = x;
+  try {
+    await p.waitForSelector(".gls-me b, .gls-head b, .gls-chip b"); const open1 = await p.evaluate(() => (document.querySelector(".gls-me b") || document.querySelector(".gls-chip b") || document.querySelector(".gls-head b")).textContent); assert.notEqual(open1, "Mate");
+    await p.click('[aria-label="Schedule"], #cdSideSchedule, button:has-text("Schedule")'); await p.waitForSelector("#mtsNew"); await p.click("#mtsNew"); await p.fill("#glsTask", "Do it."); off = true; await create(p); assert.equal(await said(p), "Mate could not be reached. Check your connection.");
+  } finally { await x.end(); }
+});

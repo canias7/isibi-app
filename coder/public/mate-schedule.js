@@ -191,7 +191,9 @@
 
   window.makeMateSchedule = function (U) {
     const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, ask, dialog, openOne, refresh, shutSide, PHU } = U;
-    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : String(U.say(r, t)).replace(/^(?:at|days|hours|until): (.)/, (_, c) => c.toUpperCase())); // (the server's checks are the Mate's own tool's too, and name its fields)
+    // (No connection is said of no one Mate: the page is for all of them, and the one whose chat was open last has no part in it.)
+    const said = (r, t) => (r && r.status === 0 ? 'Mate could not be reached. Check your connection.' : U.say(r, t));
+    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : String(said(r, t)).replace(/^(?:at|days|hours|until): (.)/, (_, c) => c.toUpperCase())); // (the server's checks are the Mate's own tool's too, and name its fields)
     const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : '');
     const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: x.chat || MAIN, name: 'Mate' };
     const hoursWords = (x) => (Number(x.hours) > 1 ? 'Every ' + x.hours + ' hours' : 'Every hour');
@@ -220,9 +222,9 @@
       let d = null, ws = null, cs = [], apps = {}, devs = null, bad = '', wBad = '', tab = 'tasks', week = weekOf(Date.now()), day = mid(Date.now()), today = +mid(Date.now()), wide = true, busy = new Set(), clock = 0, look = 0, live = null, ro = null, tops = {}, H = null;
       H = shell({ paint: () => { tab = H.tab(); paint(); }, closed: () => { clearInterval(clock); clearInterval(look); if (ro) ro.disconnect(); } }); const { wrap, body, tell } = H; tab = H.tab();
 
-      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = U.say(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
+      const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = said(r, 'Your schedules could not be read. Try again.'); paint(); return r; };
       const post = async (b) => { const r = await call(base(), { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) set(r); return r; };
-      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = U.say(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
+      const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = said(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
       const wpost = async (b) => { const r = await call(AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) { wset(await call(AT)); call(base()).then((s) => { if (s.status === 200 && s.data) { d = s.data; } }); } return r; };
       const tasks = () => (d && d.schedules) || [], log = () => (d && d.log) || [], isOff = (x, a) => (a ? !!(x.paused || x.ended) : !!x.paused) || (!!(d && d.paused) && !x.here);
       const oops = (a, t) => { if (a) wBad = t; else bad = t; paint(); };
