@@ -14300,10 +14300,13 @@
     window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
     for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
   }
-  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); const planFree = async (name) => {
+  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount);
+    // (A one-time task given a new time since: it runs at that time, not now as well. Its Run now that waited still goes. 2027-01-01.)
+    const moved = (t) => !!t.schedule && t.schedule.kind === 'once' && ((t.history || []).find((h) => h && /^Paused: /.test(h.why || '')) || {}).via === 'schedule';
+    const planFree = async (name) => {
       if (!DESKTOP_SCHED) return; let r = null;
       // (Switched off since it began to wait: it stays off. With others running it waits its turn, as the desktop app's own tick has it: 3 at a time, one of a Mate's.)
-      try { const l = (await DESKTOP_SCHED.list()) || [], t = l.find((x) => x && x.name === name), on = l.filter((x) => x && x.running); if (t && !t.enabled && !t.completed) return; r = on.length > 2 || (t && t.gloopy && on.some((x) => x.gloopy === t.gloopy)) ? { skipped: 'already running' } : await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ }
+      try { const l = (await DESKTOP_SCHED.list()) || [], t = l.find((x) => x && x.name === name), on = l.filter((x) => x && x.running); if (t && (t.enabled ? moved(t) : !t.completed)) return; r = on.length > 2 || (t && t.gloopy && on.some((x) => x.gloopy === t.gloopy)) ? { skipped: 'already running' } : await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ }
       if (r && /already running/.test(r.skipped || '')) { window.gfPlan.hold(name); clearTimeout(S.planTurn); S.planTurn = setTimeout(() => window.gfPlan.stoppedNow(), 60000); }
     };
     window.gfPlan.onFree(planFree); }
