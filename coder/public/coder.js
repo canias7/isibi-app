@@ -11160,7 +11160,7 @@
   const schedRows = () => {
     const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
     if (c) {
-      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? ctClock(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
       if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
     }
     // (THE PAGES THIS CHAT WATCHES, 2026-12-02; artifacts.md: "Run /tasks to see the artifacts your session is watching" and
@@ -16142,7 +16142,7 @@
     const c = x.crons.find((k) => k.loop);
     if (!x.wake && !c) return '';
     const does = loopDoes(x.wake ? x.wake.loop : c.loop);
-    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWords(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
+    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWordsShown(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
     return '<div class="cd-loopline" role="status"><span class="cd-loopline-t" data-tip="' + esc(says) + '">' + esc(says) + '</span><button type="button" class="gls-pill is-sm" data-loop-off="1" aria-label="Stop the loop">Stop</button></div>';
   }
   // (/loop off: the loop's tasks and its wake-up end. Other scheduled tasks stay; Coder cancels those with cron_delete.)
@@ -16163,7 +16163,7 @@
   // (/tasks rows: each task with its next run, and the pending wake-up; Stop ends it.)
   const lcRows = (id) => {
     const x = LCRON.get(id); if (!x) return [];
-    const out = x.crons.map((c) => ({ id: 'cron:' + c.id, sched: 'cron', local: true, cronId: c.id, desc: c.prompt.replace(/\s+/g, ' ').slice(0, 120), when: lcWords(c) + (c.recurring ? '' : ', once') + ' · next run ' + lcClock(Math.max(Date.now(), c.fire)) + (x.off ? ' · off' : '') }));
+    const out = x.crons.map((c) => ({ id: 'cron:' + c.id, sched: 'cron', local: true, cronId: c.id, desc: c.prompt.replace(/\s+/g, ' ').slice(0, 120), when: lcWordsShown(c) + (c.recurring ? '' : ', once') + ' · next run ' + lcClock(Math.max(Date.now(), c.fire)) + (x.off ? ' · off' : '') }));
     if (x.wake) out.push({ id: 'wake', sched: 'wake', local: true, desc: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at) });
     return out;
   };
@@ -16183,7 +16183,9 @@
   // (ONE TIME, IN THIS COMPUTER'S CLOCK (2026-12-15, owner: a card read "Dec 15 at 14:30, once · next 2:29 PM"): a one-time
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
   // when that is not today. The time is when it really fires: a one-time timer set on :00, :15, :30 or :45 goes up to 5 minutes early.)
-  const lcWordsShown = (c) => lcWords(c).replace(/ at (\d{2}):(\d{2})$/, (m, h, mi) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()));
+  // (A cloud chat's words come with their zone: said only when it isn't the one here. "Every day at 09:30 America/New_York · next 9:30 AM" had two clocks. 2027-01-01.)
+  const ctClock = (w) => String(w || '').replace(/ at (\d{2}):(\d{2})(?: (\S+))?$/, (m, h, mi, z) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()) + (z && z !== lcZone() ? ' ' + z : ''));
+  const lcWordsShown = (c) => ctClock(lcWords(c));
   const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
   const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
   function chatTimerGroups(server, names, now) {
@@ -16198,7 +16200,7 @@
       if (!c || !c.id || seen.has(c.id)) continue;
       seen.add(c.id);
       const g = grp(c.id, c.title || (c.folder ? String(c.folder).split(/[\\/]/).filter(Boolean).pop() : '') || (c.repo ? String(c.repo).split('/').pop() : ''));
-      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push({ key: c.id + '|cron:' + x.id, chat: c.id, kind: 'Timed prompt', text: String(x.prompt || 'Scheduled prompt').slice(0, 200), when: x.recurring === false ? ctWhen('', false, Number(x.next) || 0, now) || ctUpper(x.when || 'once') : ctWhen(String(x.when || ''), true, Number(x.next) || 0, now), stop: { how: 'cron', cronId: String(x.id) } });
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push({ key: c.id + '|cron:' + x.id, chat: c.id, kind: 'Timed prompt', text: String(x.prompt || 'Scheduled prompt').slice(0, 200), when: x.recurring === false ? ctWhen('', false, Number(x.next) || 0, now) || ctUpper(ctClock(x.when) || 'once') : ctWhen(ctClock(x.when), true, Number(x.next) || 0, now), stop: { how: 'cron', cronId: String(x.id) } });
       if (c.wake && c.wake.at) g.rows.push({ key: c.id + '|wake', chat: c.id, kind: 'Loop', text: '/loop' + (c.wake.reason ? ' · ' + c.wake.reason : ''), when: 'wakes ' + lcClock(Number(c.wake.at)), stop: { how: 'wake' } });
       g.rows.push(...local(c.id));
       if (c.goal && c.goal.condition) g.rows.push({ key: c.id + '|goal', chat: c.id, kind: 'Goal', text: String(c.goal.condition).slice(0, 200), when: ctSoFar(c.goal.at, now), stop: { how: 'goal' } });
