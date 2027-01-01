@@ -813,7 +813,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-sev, #gfApp .cd-cat { background: #323232; color: #b1b1b1 }
 #gfApp .cd-finding.is-high .cd-sev { background: #362d2c; color: #dd8077 }
 #gfApp .cd-finding.is-medium .cd-sev { background: #3a362f; color: #e7cfa1 }
-#gfApp .cd-fbcard-tr { color: #b1b1b1 }
 #gfApp .cd-goalbar { color: #9d9d9d }
 #gfApp .cd-goalline { color: #9d9d9d }
 #gfApp .cd-tools-modal .cd-tools { background: #1b1b1b; color: #eaeaea }

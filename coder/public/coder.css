@@ -1586,19 +1586,9 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-sev, #gfApp .cd-cat { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: #f1f1f1; color: #585858; }
 #gfApp .cd-finding.is-high .cd-sev { background: #fde8e6; color: #a3271b; }
 #gfApp .cd-finding.is-medium .cd-sev { background: #fdf1dc; color: #8a5a00; }
-#gfApp .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #585858; }
 
-/* /scheduled (2026-11-23): this chat's scheduled tasks and the cloud scheduled tasks, to see and cancel. Coder only (#gfApp). */
-#gfApp .cd-sched { padding: 4px 0; margin: 8px 0; font-size: 13px; }
-#gfApp .cd-sched-h { font-weight: 600; margin: 6px 0 4px; }
-#gfApp .cd-sched ul { list-style: none; margin: 0; padding: 0; }
-#gfApp .cd-sched li { display: flex; align-items: center; gap: 12px; padding: 6px 0; overflow-wrap: anywhere; }
-#gfApp .cd-sched li > div { min-width: 0; }
-#gfApp .cd-sched li span { opacity: .75; }
-#gfApp .cd-sched-hook { margin-top: 4px; }
-#gfApp .cd-sched code { font-size: 12px; overflow-wrap: anywhere; }
-#gfApp .cd-sched-none { opacity: .7; margin: 0 0 4px; }
-#gfApp .cd-sched-token { margin-top: 8px; }
+/* /scheduled (2026-11-23): this chat's scheduled tasks, to see and cancel: the usage card, each with its round button (2026-12-31). */
+#gfApp .cd-cron li { display: flex; align-items: center; gap: 12px; } #gfApp .cd-cron li > div { flex: 1; min-width: 0; }
 
 /* /goal (2026-11-23): the active goal above the message box, and each verdict in the chat. */
 #gfApp .cd-goalbar{margin-bottom:6px;font-size:13px;color:#6c6c6c}
