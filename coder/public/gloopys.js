@@ -666,7 +666,6 @@
       bringRow(into, { read: async () => { const x = await call(at); return x.status === 200 && x.data ? String(x.data.notes || '') : null; }, save: async (t) => { const x = await call('/gloopy/notes', { method: 'POST', body: JSON.stringify({ notes: t }) }); return x.status === 200 ? { ok: true } : { error: say(x, '') }; } });
       into.querySelectorAll('form').forEach((f) => { f.onsubmit = async (e) => { e.preventDefault(); e.stopPropagation(); const k = f.dataset.kind, b = f.querySelector('button'), out = f.querySelector('[role="status"]'); b.disabled = true; out.textContent = ''; const x = await call(kinds.find((y) => y[0] === k)[2], { method: 'POST', body: JSON.stringify({ [k]: f.querySelector('textarea').value }) }); b.disabled = false; out.textContent = x.status === 200 ? 'Saved' : say(x, 'It could not be saved. Try again.'); }; });
     }
-    /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     // WHO SAID IT (2026-12-25), as in Coder's chat: the Mate's own figure left of each of its messages, a card too, none at the line of what it did
     // ("Thinking…" has one while nothing is over it), and the person's picture right of each of theirs (every one since 2026-12-30); on a phone a small name over the first of each turn as well.
     // (What went wrong has one where an answer starts with it, as Coder's. 2026-12-31.)
@@ -686,10 +685,8 @@
       }
       return res;
     }
-    const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
-      .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
     /** The Mate pressed is there, but its chat could not be read. */
     const lost = () => !!S.openFailed && !(MG && MG.cur()) && !S.glOff && !S.opening && list().some((g) => g.id === S.openFailed);
-    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
+    return { home, first, lost, bare: () => home() || first(), menu, side, load, none, off, offSay, refuse, openOne, files, memory, computer, refresh, head, where, hi, sides, empty, hello, timeLine, drawn, marks: TM, groups: MG, form, schedule, permissions, vault, storage, name: nowName, nameOf, ask, fig, shapeOf: faceOf };
   };
 })();

@@ -1488,13 +1488,13 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
   A Mate that has one from before gets the tool with list and remove only (`eventsFor` in `container/gloopy-agent.mjs`).
 - An Ask or a Never saved earlier on a row that is gone still holds. That person, and only they, see it under "Set by you earlier" (`earlierRows`), and can
   only put it back (`canSet`). The team's shared permissions page does the same.
-- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js`) are made by code from what the browser and the call hold,
+- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js` as the gray ask card of `ask-card.js`, 2026-12-31) are made by code from what the browser and the call hold,
   never from what the AI says about them, and leave out what is not known. No card: the older one with the step's words. A file for a site is asked about
   once, at the page; the button of a password change they said yes to is not asked about again; their name and address are not asked about again for an
   order they said yes to. "Password changed" comes when the site's page took it; the page reads the password from the Vault (`projects/:id/password`)
   after `personCheck` in the desktop app (Touch ID on a Mac that has it).
 - A Word, Excel or PDF file made with a command goes by Commands, not by Write's Ask (`commandRows` with `docs`); by Write's Never still.
-- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command` for "Show the command".
+- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command`, the command itself, which the card shows in its box.
   A name worked out as the command runs is said to be unknown. **An upload** asks for `share` only when `ownDetails` (the file) or `detailsIn` (the form) finds the person's details, or the check says so.
 - **Whose account** (the close card): `signedAsOf` in `src/coder-routes.mjs` sends a site's username only when the last sign-in there was with a login of the Vault that is the only one for that site.
   `signins.json` keeps that login's id, never the username, and drops it when the person takes over the browser.

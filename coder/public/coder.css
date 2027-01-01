@@ -395,7 +395,7 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cd-secret-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:999px;background:none;color:#6c6c6c;cursor:pointer}
 .cd-secret-eye:hover{background:#f1f1f1;color:#1e1e1e}
 .cd-secret-eye[aria-pressed="true"]{color:#1e1e1e}
-.cd-sign-saved small{display:block;font-size:12px;font-weight:400;opacity:.75;margin-top:2px}
+.cd-sign-saved small{display:block;font-weight:400}
 .cd-secret-err{color:#b3261e;font-size:13px;text-align:left;margin:8px 4px 0}
 .cd-secret-btns{display:flex;gap:10px;margin-top:16px}
 /* The live screen in a hand-off card (2026-11-12, Grok Bot's card shows its screen). */
@@ -463,11 +463,8 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 @media (max-width: 640px) { .cd:has(.cd-web) > .cd-log { display: none; } .cd:has(.cd-web) > .cd-composewrap { margin-top: auto; } .cd:has(.cd-web) .cd-web-screen img { max-height: 46vh; } }
 .cd-sign-save { display: flex; align-items: flex-start; gap: 8px; text-align: left; font-size: 13px; color: #545454; margin: 12px 4px 0; cursor: pointer; }
 /* Gloopy's card form (2026-11-09): saved cards to pick from, and the expiry next to the security code. */
-.cd-pay-pick { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; text-align: left; }
-.cd-pay-opt { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; font-size: 14px; cursor: pointer; }
-.cd-pay-opt small { margin-left: auto; color: #727272; }
-.cd-pay-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.cd-pay-two > div { min-width: 0; }
+.cd-pay-opt { display: flex; align-items: center; cursor: pointer; }
+.cd-pay-opt small { margin-left: auto; }
 /* Gloopy's webhook card (2026-11-09): its address and key, to copy. */
 .cd-hook-v { display: block; text-align: left; word-break: break-all; user-select: all; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; padding: 9px 12px; margin: 4px 0 6px; font-size: 12.5px; }
 .cd-hook-show { display: block; width: 100%; margin: 4px 0 6px; font: inherit; font-size: 14px; font-weight: 600; border-radius: 8px; padding: 10px 0; cursor: pointer; }
@@ -1032,16 +1029,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-card-expired{font-size:13px;color:#6a6a6a;background:#f1f1f1;border-radius:8px;padding:6px 10px;margin:4px 0 0;text-align:left}
 /* What a request held for the owner's OK sends. */
 .cd-approve-body{margin:2px 0 12px;max-height:200px;font-family:"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;font-size:12px}
-/* The sign-in card's other ways (the audit, 2026-11-10): the login you saved, and a warning when the page may be fake. */
-.cd-sign-saved{display:block;width:100%;margin:2px 0 4px;font:inherit;font-size:15px;font-weight:600;border-radius:8px;padding:11px 12px;cursor:pointer;overflow-wrap:anywhere}
-.cd-sign-saved:disabled{opacity:.6;cursor:default}
-/* Three buttons on the sign-in card (Not now, Take over, Sign in) fit a phone. */
-@media (max-width: 640px) { .cd-signin .cd-secret-btns { gap: 8px; } .cd-signin .cd-secret-btns button { font-size: 14px; padding: 11px 4px; } }
-.cd-sign-or{font-size:12.5px;color:#6c6c6c;margin:6px 0 2px;text-align:center}
-.cd-sign-warn{font-size:13.5px;line-height:1.45;text-align:left;border-radius:10px;padding:8px 12px;margin:0 0 10px}
-.cd-sign-warn.is-danger{color:#8c1d18;background:#fdecea;border:1px solid #f5c2bd}
-.cd-sign-warn.is-caution{color:#7a5a00;background:#fdf6e3;border:1px solid #f0dfaa}
-.cd-sign-code{letter-spacing:.2em;font-size:18px;text-align:center}
+/* (The sign-in card and the one to pay with: ask-card.css, since 2026-12-31.) */
 /* Your schedules, from /schedules (the audit, 2026-11-10): each with Run now and Pause, Pause all, and the recent runs. */
 .cd-sched{padding:4px 0;margin:10px 0}
 .cd-sched-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
@@ -1223,12 +1211,11 @@ label.cd-gset-row{cursor:pointer}
 .cd-gset-text small .cd-gset-host{font-size:12px}
 
 /* PAYING (2026-11-13): what was filled in, the order with its total, and the receipt. */
-.cd-pay-opt em{font-style:normal;font-size:11.5px;font-weight:600;color:#0b57d0;background:#e8f0fe;border-radius:999px;padding:1px 7px}
+.cd-pay-opt em{font-style:normal}
 .cd-filled{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.45;text-align:left;border-radius:10px;padding:8px 10px;margin:4px 0 0}
 .cd-filled svg{flex:none;margin-top:1px}
 .cd-filled.is-ok{color:#14532d;background:#ecfdf3}
 .cd-filled.is-no{color:#7a2e0e;background:#fff4ed}
-.cd-pay.is-filled .cd-secret-p{margin-bottom:8px}
 .cd-order-items{list-style:none;margin:6px 0 4px;padding:0;text-align:left;border-top:1px solid #ededed}
 .cd-order-items li{display:flex;gap:12px;justify-content:space-between;font-size:13.5px;color:#1e1e1e;padding:8px 2px;border-bottom:1px solid #ededed}
 .cd-order-items li b{font-weight:500;white-space:nowrap}

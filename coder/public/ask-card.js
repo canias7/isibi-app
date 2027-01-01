@@ -1,7 +1,7 @@
 // THE ASK CARD (2026-12-30; ask-card.css): one card for everything set to Ask, Coder's and the Mates', on the site and on phones. A grey bubble in
 // the chat under the last words: what it is about in one short question, one grey line when it helps, and in the darker box exactly what will be run
 // or sent. Under it Decline and Allow (this one time), and "Add a note instead", which opens a field in the card: its words go along with the no.
-// Payments, sign-ins, codes, a Mate's keys and questions have cards of their own and never come here. A plan, a possible key in what Coder would save,
+// Payments, sign-ins, codes, a Mate's keys and questions have cards of their own and never come here (a sign-in's and its like look the same: mateAskCard, gloopy-here.js). A plan, a possible key in what Coder would save,
 // a password it would type and a copy of the folder it is done with are this card too, with buttons of their own (`own`, 2026-12-31).
 //   window.gfAskCard.coder(e, X)      the words for one of Coder's asks (a `permission` event), or null when it has a card of its own
 //   .mate(e, X)                   the same for a Mate's (an `approval` event); .here(e, X) for a Mate's on this computer
@@ -409,5 +409,5 @@
   }
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const a = D.activeElement, c = a && a.matches && a.matches('[data-ask-note]') ? a.closest('.gf-askc') : null; if (c) see(c); });
   const back = () => { const c = D.querySelector('.gf-askc.is-note'); return !!c && !!last && c.getClientRects().length > 0 && shut(last, c.dataset.ask, false); };
-  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL } };
+  window.gfAskCard = { is, coder, mate, here, card, line, answered, wire, back, ofTool, icons: { command: CMD, tool: TOOL, lock: LOCK } };
 })();

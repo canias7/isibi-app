@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
 const read = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), PAGE = read("coder.js");
-const w = { }; vm.runInNewContext(read("gloopy-here.js"), { window: w, document: { addEventListener() {} }, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, encodeURIComponent, decodeURIComponent, console });
+const w = { }; for (const f of ["ask-card.js", "gloopy-here.js"]) vm.runInNewContext(read(f), { window: w, document: { addEventListener() {} }, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, encodeURIComponent, decodeURIComponent, console });
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
@@ -15,8 +15,8 @@ test("GP1 its question: a folder with Always allow, a command shown whole, the b
   const short = (d) => d.replace("/home/ana", "~"), ask = (e, o) => w.gloopyHereAsk(e, { esc, short, line: { verb: "Run", obj: "ls", detail: ["Coder wants to run it"] }, live: true, ...o });
   let h = ask({ pid: "p1", tool: "read", path: "/home/ana/Taxes/2025.txt", allowFolder: "/home/ana/Taxes" }); assert.match(h, /Open ~\/Taxes\?/); assert.match(h, /To read 2025\.txt\./); assert.match(h, /data-perm-choice="allowFolder">Always allow ~\/Taxes</); assert.doesNotMatch(h, /Coder/);
   h = ask({ pid: "p2", tool: "bash", lines: ["echo one", "rm <old>"], more: 2 }); assert.match(h, /Run this command\?/); assert.match(h, /echo one\nrm &lt;old&gt;\n<i>and 2 more lines/); assert.match(h, /Mate wants to run it/); assert.doesNotMatch(h, /allowFolder/);
-  h = ask({ pid: "p3", tool: "gloopy", kind: "handoff" }, { line: { verb: "Press Send", obj: "", detail: [] } }); assert.match(h, /data-here-browser>Open its browser<[\s\S]*data-perm-choice="yes">Done<[\s\S]*I can’t/);
-  for (const [choice, says] of [["yes", "Allowed"], ["allowFolder", "Always allowed"], ["no", "You said no"], ["stop", "No longer waiting"]]) { h = ask({ pid: "p1", tool: "read", allowFolder: "/x" }, { live: false, ans: { choice } }); assert.match(h, new RegExp(says)); assert.doesNotMatch(h, /<button/); }
+  h = ask({ pid: "p3", tool: "gloopy", kind: "handoff" }, { line: { verb: "Press Send", obj: "", detail: [] } }); assert.match(h, /data-perm-choice="no">I can’t<[\s\S]*data-perm-choice="yes">Done<[\s\S]*class="gf-askc-yes" data-here-browser>Open its browser</); assert.match(h, /^<div class="gf-askc is-live"/); assert.doesNotMatch(h, /Needs you/); // (the gray ask card, 2026-12-31: the black one last)
+  for (const [choice, says] of [["yes", "Allowed"], ["allowFolder", "Always allowed"], ["no", "Declined"], ["stop", "No longer waiting"]]) { h = ask({ pid: "p1", tool: "read", allowFolder: "/x" }, { live: false, ans: { choice } }); assert.match(h, new RegExp(says)); assert.doesNotMatch(h, /<button/); }
 });
 test("GP2 a job's times, there and back: every day, weekdays, some days, a day of the month, some hours, once", () => {
   const { schedOf, wordsOf } = w.gloopyHereTimes, there = (o) => { const x = wordsOf(schedOf(o)); delete x.when; return x; };

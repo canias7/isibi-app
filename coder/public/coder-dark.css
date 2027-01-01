@@ -299,8 +299,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-web-foot p { color: #979797 }
 .cd-web-foot .cd-web-err { color: #da746c }
 .cd-sign-save { color: #b5b5b5 }
-.cd-pay-opt { border: 1px solid #3d3d3d; background: #262626 }
-.cd-pay-opt small { color: #979797 }
 .cd-hook-v { background: #262626; border: 1px solid #3d3d3d }
 .cd-hook-how { color: #979797 }
 .cd-file-chip { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
@@ -588,9 +586,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 }
 .cd-card-until { color: #e7d7a1 }
 .cd-card-expired { color: #9f9f9f; background: #323232 }
-.cd-sign-or { color: #9d9d9d }
-.cd-sign-warn.is-danger { color: #e2908c; background: #352c2b; border: 1px solid #484848 }
-.cd-sign-warn.is-caution { color: #ebdbae; background: #37352d; border: 1px solid #515151 }
 .cd-sched-head b { color: #ebebeb }
 .cd-sched-paused { color: #ebdbae; background: #37352d; border: 1px solid #515151 }
 .cd-sched-t b { color: #ebebeb }
@@ -685,7 +680,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 .cd-web-cmd { background: #e5e5e5; border-top: 1px solid #d6d6d6 }
 .cd-web-cmd .cd-web-in { background: #e3e3e3; color: #212121; border-color: #bfbfbf }
 .cd-vault-foot { color: #9d9d9d }
-.cd-pay-opt em { color: #6491d8; background: #2c2f35 }
 .cd-filled.is-ok { color: #cdd6d0; background: #2b342f }
 .cd-filled.is-no { color: #e8b7a3; background: #332d2a }
 .cd-order-items { border-top: 1px solid #393939 }

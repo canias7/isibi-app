@@ -6371,8 +6371,8 @@
   // marks; a password box only where a browser can't mask text. The eye shows what you typed (Grok Bot's Secure Form).
   const MASKS = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
   const PM_OFF = ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"';
-  function secretField(id, label) {
-    return '<span class="cd-secret-pw"><input id="' + id + '" class="cd-secret-in' + (MASKS ? ' is-masked' : '') + '" type="' + (MASKS ? 'text' : 'password') + '" name="gf-private-' + id + '"' + PM_OFF + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' +
+  function secretField(id, label, cls = '') {
+    return '<span class="cd-secret-pw"><input id="' + id + '" class="cd-secret-in' + (cls ? ' ' + cls : '') + (MASKS ? ' is-masked' : '') + '" type="' + (MASKS ? 'text' : 'password') + '" name="gf-private-' + id + '"' + PM_OFF + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' +
       '<button type="button" class="cd-secret-eye" data-eye="' + id + '" aria-label="Show what you typed" aria-pressed="false" data-tip="Show what you typed">' + ICON.eye + '</button></span>';
   }
   // A PASSWORD MANAGER'S EXPORT (owner, 2026-11-12: "do all 5"; Grok Bot's "Import from CSV…": 1Password, Chrome or
@@ -6741,6 +6741,8 @@
       const items = Array.isArray(e.items) ? e.items.filter((x) => x && x.name).slice(0, 20) : [];
       return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(window.MateShop ? window.MateShop.bare(x[0], x[1]) : x[1]) + '</b></p>').join('');
     };
+    /** Why a card's last answer did not go through. */
+    const sayErr = (e) => (S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '');
     /** What became of an order, on its card. */
     // (Cancelled is said before anything else: whatever Mate noted after it, nothing was charged.)
     const orderEnd = (o, done, no) => { const book = o.kind === 'book', free = book && window.MateShop.isFree(o), w = done && (done.payWith || o.payWith);
@@ -6979,7 +6981,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, who: me(), ic: { signin: ICON.lock, code: ICON.lock, card: ICON.card, handoff: ICON.web }[e.kind], live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -7136,8 +7138,18 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card has none: its tool is set to Always allow on the Connectors page alone. 2026-12-29.)
         // (THE APP'S OWN WORDS FOR THIS STEP, 2026-12-28, container/mate-cards.mjs: a yes or a no.)
-        if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
+        // (One from before them, a sign-in or the like: its step is the question. 2026-12-31: the same gray card.)
+        const mine = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>', two = (no, yes) => (live ? mine('deny', no, 'gf-askc-no') + mine('once', yes, 'gf-askc-yes') : '');
+        if (GLS() && e.card && typeof e.card === 'object') { const c = e.card; out.push(window.mateAskCard({ ...c, id: e.id }, { esc, live, who: me(), ic: ICON.lock, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: sayErr(e), btns: two(String(c.no || 'Not now').slice(0, 40), String(c.yes || 'Allow').slice(0, 40)) })); return; }
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || e.kind === 'connector');
+        // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
+        const later = !live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user'), nextTime = (cls) => '<button type="button" class="' + cls + '" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button>', kept = later && S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '';
+        if (GLS()) {
+          // (A long command once, in full under the question, not twice: 2026-12-25.)
+          const q = step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step;
+          out.push(window.mateAskCard({ id: e.id, title: q.charAt(0).toUpperCase() + q.slice(1) + '?', at: e.site ? 'On ' + e.site : '', lines: [e.why ? meSay(e.why) : ''] }, { esc, live, who: me(), ic: ICON.lock, warn: e.warn ? meSay(e.warn) : '', box: e.detail ? esc(e.detail) : '', foot: ruleWhy(e) + until(i, e) + gone(i, e) + kept, err: sayErr(e), btns: later && !kept ? nextTime('gf-askc-no') : two('Not now', 'Allow') }));
+          return;
+        }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + meH() + ' wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -7148,23 +7160,16 @@
           // What a request sends, or what the form holds (the second docs check, 2026-11-10: Grok Bot's card shows the inputs).
           ((e.request || e.form) && e.detail ? '<span class="cd-secret-l">What it sends</span><pre class="cd-envchange-pre cd-approve-body">' + esc(e.detail) + '</pre>' : e.detail ? '<p class="cd-secret-p">' + esc(e.detail) + '</p>' : '') +
           until(i, e) + gone(i, e) +
-          // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
-          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
+          (kept || (later ? '<div class="cd-secret-btns">' + nextTime('cd-card-no') + '</div>' : '')) +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule ' + meH() + '’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
-        // (A long command once, in full under the question, not twice: 2026-12-25.)
-        // (A schedule's is never cut: its new name and what changes are at the end, and nowhere else on the card. 2026-12-28.)
-        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
         // sign in with a security key; in the Go Farther app on your Mac or Windows computer, your own key (plugged in) signs
         // that page's request, for that site only. Asked each time; elsewhere, the card says where your key works.
         const live = cardOpen(i, e);
-        const site = esc(e.site || 'the site');
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
-        out.push('<div class="cd-secret cd-signin cd-keycard"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Use your security key for ' + site + '</b>' +
-          '<p class="cd-secret-p">' + site + ' asks ' + meH() + '’s browser to sign in with a security key. ' + (DESKTOP_KEY ? 'With your key plugged into this computer, choose “Use my security key”, then touch it. It signs in for ' + meH() + ' on ' + site + ' only.' : 'Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there.') + '</p>' + until(i, e) + gone(i, e) +
-          (live ? msg + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-key-skip="' + esc(e.id) + '">Not now</button>' + (DESKTOP_KEY ? '<button type="button" class="cd-card-yes" data-key-use="' + esc(e.id) + '">Use my security key</button>' : '') + '</div>' : '') + '</div>');
+        out.push(window.mateAskCard({ id: e.id, title: 'Use your security key for ' + String(e.site || 'the site') + '?', lines: [String(e.site || 'The site') + ' asks for one to sign ' + me() + ' in.', DESKTOP_KEY ? 'Plug your key into this computer, press “Use my security key”, then touch it. It works for this site only.' : 'Your key works in the Go Farther app on your Mac or Windows computer. Plug it in and open this chat there.'] }, { esc, live, who: me(), ic: ICON.key, foot: until(i, e) + gone(i, e), err: sayErr(e),
+          btns: live ? '<button type="button" class="gf-askc-no" data-key-skip="' + esc(e.id) + '">Not now</button>' + (DESKTOP_KEY ? '<button type="button" class="gf-askc-yes" data-key-use="' + esc(e.id) + '">Use my security key</button>' : '') : '' }));
       }
       else if (e.type === 'signin') {
         // THE PRIVATE SIGN-IN FORM (Gloopy, 2026-11-09; like Grok Bot's Secure Form and dots' private sign-in): what you type
@@ -7173,41 +7178,31 @@
         // (`saved`: when your setting for saved logins is Ask), Take over (do it yourself in Gloopy's browser), and a
         // warning when the page may not be the real one (`warn`).
         const live = cardOpen(i, e);
-        const site = esc(e.site || 'the site');
-        const warn = e.warn && e.warn.text ? '<p class="cd-sign-warn ' + (e.warn.level === 'danger' ? 'is-danger' : 'is-caution') + '">' + esc(e.warn.text) + '</p>' : '';
+        const site = String(e.site || 'the site'), warn = e.warn && e.warn.text ? { warn: String(e.warn.text), bad: e.warn.level === 'danger' } : {}, foot = until(i, e) + gone(i, e) + filledLine(i, e), id = esc(e.id);
+        const btn = (cls, at, label, more = '') => '<button type="button" class="' + cls + '" data-' + at + '="' + id + '"' + more + '>' + label + '</button>', card = (c, o) => window.mateAskCard({ id: e.id, ...c }, { esc, live, who: me(), ic: ICON.lock, foot, err: sayErr(e), ...o });
         // THE OWNER'S SAVED LOGINS FOR THIS SITE (2026-11-12, the Vault): one button each, its hint under it (an older
         // card's `saved: true` is the site's newest).
         const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)
           : e.saved ? (S.logins || []).filter((l) => l.site === e.site).slice(-1) : [];
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
         // (ONE LOGIN KEPT FOR IT, AND THE ROW ON ASK, 2026-12-28: a yes or a no; the form is for the others.)
-        if (e.one && GLS() && choices.length === 1 && window.mateAskCard) {
-          const l = choices[0]; out.push(window.mateAskCard({ kind: 'login', title: 'Sign in to ' + String(e.site || 'the site') + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { esc, live, foot: until(i, e) + gone(i, e) + filledLine(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-            btns: live ? '<button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Don’t sign in</button><button type="button" class="cd-card-yes" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Allow</button>' : '' })); return;
+        if (e.one && choices.length === 1) {
+          const l = choices[0]; out.push(card({ title: 'Sign in to ' + site + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { btns: live ? btn('gf-askc-no', 'signin-skip', 'Don’t sign in') + btn('gf-askc-yes', 'signin-saved', 'Allow', ' data-login="' + esc(l.id || '') + '"') : '' })); return;
         }
-        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open ' + meH() + '’s browser and do it yourself there">Take over</button>';
-        if (e.code) out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Enter the code for ' + site + '</b>' + warn +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into ' + meH() + '’s browser; ' + meH() + ' never sees it.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? '<label class="cd-secret-l" for="cdSignCode">Code</label><input id="cdSignCode" class="cd-secret-in cd-sign-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16">' + msg +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin-code="' + esc(e.id) + '" disabled>Enter code</button></div>' : '') + '</div>');
-        else out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Sign in to ' + site + '</b>' + warn +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">What you type goes straight into ' + meH() + '’s browser on ' + esc(e.site || 'the site') + '. ' + meH() + ' never sees it, and it’s saved to your Vault unless you turn that off below.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? (choices.length ? choices.map((l) => '<button type="button" class="cd-card-yes cd-sign-saved" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : '') + '</button>').join('') + '<p class="cd-sign-or">or type it</p>' : '') +
-            (e.user ? '<label class="cd-secret-l" for="cdSignUser">' + esc(e.user) + '</label><input id="cdSignUser" class="cd-secret-in" type="text" name="gf-private-user"' + PM_OFF + '>' : '') +
-            '<label class="cd-secret-l" for="cdSignPass">Password</label>' + secretField('cdSignPass') +
+        // (THE GRAY ASK CARD, 2026-12-31: its fields as a key's; "Take over" is the quiet choice under the two buttons.)
+        const field = (k, label, input) => '<div class="cd-el-f"><label class="cd-el-l" for="' + k + '">' + label + '</label>' + input + '</div>', two = (at, yes) => (live ? { btns: btn('gf-askc-no', 'signin-skip', 'Not now') + btn('gf-askc-yes', at, yes, ' disabled'), more: btn('gf-askc-n', 'signin-take', 'Take over', (S.webOK ? '' : ' disabled') + ' data-tip="Open ' + meH() + '’s browser and do it yourself there"') } : {});
+        if (e.code) out.push(card({ title: 'Enter the code for ' + site, lines: [String(e.reason || ''), 'Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into ' + me() + '’s browser. ' + me() + ' never sees it.'] }, { ...warn, ...two('signin-code', 'Enter code'),
+          html: live ? '<div class="cd-key-f">' + field('cdSignCode', 'Code', '<input id="cdSignCode" class="cd-el-in cd-sign-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16">') + '</div>' : '' }));
+        else out.push(card({ title: 'Sign in to ' + site, lines: [String(e.reason || ''), 'What you type goes straight into ' + me() + '’s browser on ' + site + '. ' + me() + ' never sees it, and it’s saved to your Vault unless you turn that off below.'] }, { ...warn, ...two('signin', 'Sign in'),
+          html: !live ? '' : (choices.length ? '<div class="cd-key-f">' + choices.map((l) => btn('gf-askc-no cd-sign-saved', 'signin-saved', 'Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : ''), ' data-login="' + esc(l.id || '') + '"')).join('') + '</div><p class="gf-askc-l">Or type it:</p>' : '') +
+            '<div class="cd-key-f">' + (e.user ? field('cdSignUser', esc(e.user), '<input id="cdSignUser" class="cd-el-in" type="text" name="gf-private-user"' + PM_OFF + '>') : '') + field('cdSignPass', 'Password', secretField('cdSignPass', '', 'cd-el-in')) + '</div>' +
             // SAVE FOR NEXT TIME (2026-11-09; Grok Bot's Vault, dots' "Save to Passwords"): kept sealed only if signing in works.
-            '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so ' + meH() + ' can sign in to ' + esc(e.site || 'the site') + ' for you next time</span></label>' +
-            msg +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin="' + esc(e.id) + '" disabled>Sign in</button></div>' : '') + '</div>');
+            '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so ' + meH() + ' can sign in to ' + esc(site) + ' for you next time</span></label>' }));
       }
       else if (e.type === 'pay' && e.filled) {
         // A SAVED CARD FILLED IN FROM THE VAULT (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "A card
         // saved in Vault fills in at checkout without asking you each time"): no form; the card says which, and that it went in.
-        out.push('<div class="cd-secret cd-pay is-filled"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">Pay ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + '</b>' +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e) +
-          '<p class="cd-secret-p">' + meH() + ' filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>' + filledLine(i, e) + '</div>');
+        out.push(window.mateAskCard({ id: e.id, title: 'Pay ' + String(e.total || '') + ' on ' + String(e.site || 'the site'), at: String(e.reason || '') }, { esc, live: false, who: me(), ic: ICON.card, html: orderBits(e) +
+          '<p class="gf-askc-l">' + meH() + ' filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>', foot: filledLine(i, e) }));
       }
       else if (e.type === 'pay') {
         // PAYING AT A CHECKOUT (Gloopy, 2026-11-09: "can we try both"; Grok Bot's card form and Vault, dots' asking before a
@@ -7225,23 +7220,21 @@
         // A card the owner wants to type (Gloopy's card "new", 2026-11-13): "Another card" is chosen to start with.
         const use = S.payUse && S.payUse.id === e.id ? S.payUse.use : e.another ? '' : (first ? first.id : '');
         const usedCard = saved.find((c) => c.id === use);
-        const box = (id, label, attrs) => '<label class="cd-secret-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-secret-in" ' + attrs + ' spellcheck="false">';
-        const two = (a, b) => '<div class="cd-pay-two"><div>' + a + '</div><div>' + b + '</div></div>';
-        const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '';
-        out.push('<div class="cd-secret cd-pay"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">' + (e.brief ? 'Add your card to finish paying ' + esc(e.total || '') : 'Pay ' + esc(e.total || '')) + ' on ' + esc(e.site || 'the site') + '</b>' +
-          (e.brief ? '' : (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e)) +
-          (e.brief ? '<p class="cd-secret-p">It goes straight into the page. ' + meH() + ' never sees it, and then places the order.</p>' : '<p class="cd-secret-p">Your card goes straight into the payment form in ' + meH() + '’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. ' + meH() + ' never sees it. Nothing is paid until ' + meH() + ' places the order.</p>') + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? (saved.length ? '<div class="cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
-            (use ? (usedCard && usedCard.code ? '<p class="cd-secret-p">Its security code is in your Vault.</p>' : cvcBox)
-              : box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
-                two(box('cdPayExp', 'Expiry date', 'type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"'), cvcBox) +
-                (has('name') ? box('cdPayName', 'Name on card', 'type="text" autocomplete="cc-name"') : '') +
-                (has('postal') ? box('cdPayPostal', 'Billing postal code', 'type="text" autocomplete="postal-code"') : '') +
-                // SAVE TO THE VAULT (Grok Bot's "Securely save to Bot's vault"): kept sealed once it went in, with its
-                // security code; next time it fills in without this form. Turned off, the card is given this once.
-                '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time ' + meH() + ' fills it in without asking you</span></label>') +
-            (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-pay-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-pay="' + esc(e.id) + '">Fill in card</button></div>' : '') + '</div>');
+        // (THE GRAY ASK CARD, 2026-12-31: every label, field and the switch start at one edge, as a key's.)
+        const box = (id, label, attrs) => '<div class="cd-el-f"><label class="cd-el-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-el-in" ' + attrs + ' spellcheck="false"></div>';
+        const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '', site = String(e.site || 'the site');
+        out.push(window.mateAskCard({ id: e.id, title: (e.brief ? 'Add your card to finish paying ' : 'Pay ') + String(e.total || '') + ' on ' + site, at: e.brief ? '' : String(e.reason || '') }, { esc, live, who: me(), ic: ICON.card, err: sayErr(e), foot: until(i, e) + gone(i, e) + filledLine(i, e),
+          html: (e.brief ? '' : orderBits(e)) + '<p class="gf-askc-l">' + (e.brief ? 'It goes straight into the page. ' + meH() + ' never sees it, and then places the order.' : 'Your card goes straight into the payment form in ' + meH() + '’s browser on ' + esc(site) + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. ' + meH() + ' never sees it. Nothing is paid until ' + meH() + ' places the order.') + '</p>' +
+            (!live ? '' : (saved.length ? '<div class="cd-key-f cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
+              (use ? (usedCard && usedCard.code ? '<p class="gf-askc-l">Its security code is in your Vault.</p>' : cvcBox ? '<div class="cd-key-f">' + cvcBox + '</div>' : '')
+                : '<div class="cd-key-f">' + box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
+                  '<div class="cd-key-two">' + box('cdPayExp', 'Expiry date', 'type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"') + cvcBox + '</div>' +
+                  (has('name') ? box('cdPayName', 'Name on card', 'type="text" autocomplete="cc-name"') : '') +
+                  (has('postal') ? box('cdPayPostal', 'Billing postal code', 'type="text" autocomplete="postal-code"') : '') + '</div>' +
+                  // SAVE TO THE VAULT (Grok Bot's "Securely save to Bot's vault"): kept sealed once it went in, with its
+                  // security code; next time it fills in without this form. Turned off, the card is given this once.
+                  '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time ' + meH() + ' fills it in without asking you</span></label>')),
+          btns: live ? '<button type="button" class="gf-askc-no" data-pay-skip="' + esc(e.id) + '">Not now</button><button type="button" class="gf-askc-yes" data-pay="' + esc(e.id) + '">Fill in card</button>' : '' }));
       }
       // (Results to choose from, a purchase's receipt, a payment account's approval: gloopy-shop.js.)
       else if (GLOOPY && window.MateShop && ['options', 'wallet', 'paid'].includes(e.type) && window.MateShop.html(e, i, S) !== null) out.push(window.MateShop.html(e, i, S));
@@ -7356,8 +7349,8 @@
         // I'm done and Take over): Gloopy's browser, live, right here (a QR code can be scanned from it); "I'm done" when the
         // step is done without taking over; "Take over" to use the browser yourself.
         const live = cardOpen(i, e);
-        if (GLS() && window.mateAskCard) { out.push(window.mateAskCard({ kind: 'handoff', title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, small: 'Needs you', foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-          btns: live ? '<button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
+        if (GLS()) { out.push(window.mateAskCard({ id: e.id, title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, who: me(), ic: ICON.web, foot: until(i, e) + gone(i, e), err: sayErr(e),
+          btns: live ? '<button type="button" class="gf-askc-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="gf-askc-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
         out.push('<div class="cd-secret cd-handoff"><div class="cd-secret-icon">' + ICON.web.replace('width="16" height="16"', 'width="26" height="26"') + '</div><b class="cd-secret-t">' + meH() + ' needs you in its browser</b>' +
           '<p class="cd-secret-how">' + esc(e.task || '') + (e.site ? ' · <code>' + esc(e.site) + '</code>' : '') + '</p>' +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
@@ -7368,8 +7361,8 @@
       // (THE NEW PASSWORD, 2026-12-28: hidden until the person asks for it; it comes from their Vault then, and is on this page only.)
       else if (e.type === 'password') {
         const shown = S.pwShown && S.pwShown.id === e.id ? S.pwShown.password : '';
-        if (window.mateAskCard) out.push(window.mateAskCard({ kind: 'password', title: String(e.site || ''), at: String(e.username || '') }, { html: '<p class="gls-pw' + (shown ? '' : ' is-hid') + '" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</p>', esc, live: true, small: 'Password changed', err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-          btns: '<button type="button" class="cd-card-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button><button type="button" class="cd-card-no" data-pw-copy="' + esc(e.id) + '">Copy</button>' }));
+        out.push(window.mateAskCard({ title: 'Password changed', at: [e.site ? 'On ' + e.site : '', e.username ? (e.site ? 'for ' : 'For ') + e.username : ''].filter(Boolean).join(', ') }, { esc, live: true, who: me(), ic: ICON.lock, err: sayErr(e), html: '<div class="gf-askc-in is-pw' + (shown ? '' : ' is-hid') + '" role="group" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</div>',
+          btns: '<button type="button" class="gf-askc-no" data-pw-copy="' + esc(e.id) + '">Copy</button><button type="button" class="gf-askc-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button>' }));
       }
       else if (e.type === 'secret') out.push(keyCardHTML(e, i));
       // (A connector's question for you, MCP elicitation: elicitHTML.)
