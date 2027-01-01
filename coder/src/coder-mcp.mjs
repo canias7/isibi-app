@@ -1619,6 +1619,8 @@ async function tokenCall(endpoint, form, client, fetchFn) {
  * good for a minute, so the tries end before that. What is said in the end is the first no, unless a later one says what the person can do.
  */
 export const SOON_WAITS = [1000, 2500, 5000];
+/** How long a service gets to know a sign-in it just gave, before its tools are asked for a second time. */
+const NEW_WAIT_MS = 1500;
 async function codeCall(endpoint, form, client, fetchFn) {
   let first = null;
   for (let i = 0; ; i++) {
@@ -1825,7 +1827,10 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
   // ITS TOOLS, once the sign-in is safe (2026-12-29): a slow service, or a page closed meanwhile, no longer loses it. Not read, they are at the next look.
   c.status = "ok"; c.error = "";
-  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
+  // (Refused with the sign-in it was given a moment ago: its service doesn't know it everywhere yet. Asked once more a little later: the page said its tools
+  // could not be read, and to sign in. 2027-01-01.)
+  const read = () => listTools(c.url, String(j.access_token), { fetchFn });
+  try { c.tools = await read().catch(async (e) => { if (!(e instanceof NeedsSignIn) || e.scope) throw e; await pause(NEW_WAIT_MS); return read(); }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   await changeConnector(bucket, p.uid, c.id, (x) => { const at = accountIn(x, c.aid); if (!at || (c.status !== "ok" && !sameBox(at, c))) return false; putFound(x, c); return undefined; }).catch(() => null);
   await ended;
   return { uid: p.uid, id: c.id, side, name: c.name, ...(c.status === "error" ? { unread: true } : {}), ...(c.tools && c.tools.icons && c.tools.icons.length ? { icons: c.tools.icons } : {}) };

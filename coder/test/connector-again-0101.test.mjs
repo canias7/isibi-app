@@ -78,3 +78,11 @@ test("AG6 one with no sign-in anywhere, marked as wanting one: a press gives bac
   const { b, w, press, id } = await app("coder", { open: true }, true); w.hook = (u) => (/well-known|register/.test(u.pathname) ? new Response("no", { status: 404 }) : null); await M.changeConnector(b, UID, id, (c) => { c.status = "auth"; });
   const r = await press(); assert.equal(r.status, 200); assert.equal(r.data.connector.status, "ok"); assert.equal(await row(b, "coder"), "ok");
 });
+
+test("AG7 a service that doesn't know its own new sign-in for a moment: its tools are asked for once more, and it is connected; still no, it is said", async () => {
+  for (const side of SIDES) for (const times of [1, 9]) {
+    const { b, w, go, press } = await app(side, {}, true), href = (await press()).data.signIn; let n = 0;
+    w.hook = (u, init) => (u.pathname === "/mcp" && init.method === "POST" && n++ < times ? no() : null);
+    assert.match((await go.back(href)).to, times === 1 ? /connector=connected/ : /connector=unread/); assert.match(await row(b, side), times === 1 ? /^ok$/ : /^error/); if (times > 1) assert.equal(n, 2, "once more, no oftener");
+  }
+});
