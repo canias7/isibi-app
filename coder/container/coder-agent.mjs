@@ -6121,7 +6121,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       mcpBg.delete(k);
       const text = noCodes(scrub(String((b.r && b.r.text) || "")), b.tool);
       if (say) emit({ type: "note", text: b.task ? taskEndLine(b.task.taskId, b.task.server, b.task.tool, b.r && b.r.isError ? "failed" : "completed") : "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
-      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + stillKept(bgLong(text, b.r && b.r.isError), text, b.r && b.r.notes, b.tool));
+      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + markUntrusted(CONNECTOR_DATA + stillKept(bgLong(text, b.r && b.r.isError), text, b.r && b.r.notes, b.tool), "connector result").text);
     }
     return out;
   };
@@ -8402,7 +8402,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           deps.helpersAfter(going.map(([id, b]) => ({ id, b: { kind: "mcp", promise: b.promise, entry: { description: b.task.server + "/" + b.task.tool + " (MCP task " + b.task.taskId + ")", name: b.label } }, note: () => {
             const text = noCodes(scrub(String((b.r && b.r.text) || "")), b.tool);
             const ok = !(b.r && b.r.isError);
-            return { id, kind: "mcp", ok, usage: [], line: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed"), text: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed") + " " + id + " (" + b.label + "):\n" + CONNECTOR_DATA + stillKept(bgLong(text, !ok), text, b.r && b.r.notes, b.tool) };
+            return { id, kind: "mcp", ok, usage: [], line: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed"), text: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed") + " " + id + " (" + b.label + "):\n" + markUntrusted(CONNECTOR_DATA + stillKept(bgLong(text, !ok), text, b.r && b.r.notes, b.tool), "connector result").text };
           } })));
         } catch { for (const [id, b] of going) mcpBg.set(id, b); }
       }
