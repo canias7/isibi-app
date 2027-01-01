@@ -70,9 +70,11 @@ export const CONNECTOR_USE_TOOL = Object.freeze({ type: "function", function: { 
 // (Writing with no spaces between words, Chinese, Japanese, Thai…: looked for by pairs of letters.)
 const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+$/u;
 const split = (s) => fold(s).split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+const SMALL = new Set("a an the of from in on for to and or with my your its is are what which can".split(" "));
+const ASKS_ALL = new Set([...SMALL, ..."all any every everything whole full list show see tool tools app apps connector connectors".split(" ")]);
 function wordsOf(q) {
-  const out = new Set();
-  for (const w of split(q)) {
+  const out = new Set(), all = split(q), told = all.filter((w) => !SMALL.has(w));
+  for (const w of told.length ? told : all) {
     const c = [...w];
     if (UNSPACED.test(w) && c.length > 2) for (let i = 0; i < c.length - 1; i++) out.add(c[i] + c[i + 1]);
     else if (c.length > 1 || /\d|[^\x00-\x7f]/.test(w)) out.add(w);
@@ -88,17 +90,17 @@ function ranked(tools, q) {
   const rare = words.map((_, k) => Math.log(1 + tools.length / Math.max(1, rows.filter((r) => r[k]).length)));
   return tools.map((t, i) => [rows[i].reduce((n, s, k) => n + s * rare[k], 0), t]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]);
 }
-const ASKS_ALL = new Set("all any every everything whole full list show see tool tools app apps connector connectors of from in for the its what which can".split(" "));
-/** The app a search names, and whether that is all it asks for. → { tools, only } or null */
-function appNamed(tools, q) {
-  const said = split(q), apps = new Map();
+/** The apps a search names, and whether that is all it asks for. → { apps: [[name, tools]], tools, only, rest } or null */
+function appsNamed(tools, q) {
+  const said = split(q), apps = new Map(), by = [];
   for (const t of tools) for (const n of [appOf(t), slugOf(t)]) { const k = split(n).join(" "); if (k) apps.set(k, (apps.get(k) || new Set()).add(t)); }
-  let best = null;
-  for (const [k, its] of apps) {
-    const w = k.split(" "), at = said.findIndex((_, i) => w.every((x, j) => said[i + j] === x));
-    if (at >= 0 && (!best || w.length > best.long)) best = { long: w.length, tools: [...its], rest: said.filter((_, i) => i < at || i >= at + w.length) };
+  // (The longest name first: "Google Calendar" is not "Google".)
+  for (const [k, its] of [...apps].sort((a, b) => b[0].length - a[0].length)) {
+    const w = k.split(" "), at = said.findIndex((_, i) => w.every((x, j) => said[i + j] === x)); if (at < 0) continue;
+    said.fill(null, at, at + w.length); by.push([appOf([...its][0]), [...its].sort(byName)]);
   }
-  return best && { tools: best.tools, only: best.rest.every((w) => ASKS_ALL.has(w)), rest: best.rest.join(" ") };
+  const rest = said.filter(Boolean);
+  return by.length ? { apps: by, tools: [...new Set(by.flatMap((x) => x[1]))], only: rest.every((w) => ASKS_ALL.has(w)), rest: rest.join(" ") } : null;
 }
 /** What a search asks for: tools to open (`open`; `exact`: named), apps to list (`apps`), others that match (`also`) and names nobody has (`none`). */
 function look(tools, query) {
@@ -108,8 +110,8 @@ function look(tools, query) {
     const part = raw.trim().replace(/^select:\s*/i, "").replace(/^["'`]+|["'`]+$/g, "").trim(); if (!part) continue;
     const one = find.get(part.toLowerCase()); if (one) { exact.add(one); continue; }
     if (/^mcp__\S+$/i.test(part)) { none.push(part); continue; }
-    const app = appNamed(tools, part);
-    if (app && app.only) { apps.set(appOf(app.tools[0]), app.tools.sort(byName)); continue; }
+    const app = appsNamed(tools, part);
+    if (app && app.only) { for (const [n, its] of app.apps) apps.set(n, its); continue; }
     let got = app ? ranked(app.tools, app.rest) : []; if (!got.length) got = ranked(tools, part);
     let n = 0, size = 0;
     for (const [score, t] of got) { const l = toolText(t).length; if (n < FOUND_MAX && score >= got[0][0] / 2 && (!n || size + l <= FOUND_CHARS)) { best.add(t); n++; size += l; } else also.add(t); }
