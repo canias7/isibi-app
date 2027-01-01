@@ -212,7 +212,7 @@ test("PC8 the skills: page-design, page-diagramming and page-capabilities load f
 test("PC9 the page: /slides and /design in the commands; /pages has a type filter and New from template, which asks the server to create", async () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(js, /\['\/slides', 'Start a slide deck as a page/);
-  assert.match(js, /\['\/design', 'Start a visual design/);
+  assert.match(js, /\['\/design', 'Design screens or pages, shown as a page/);
   assert.match(js, /New from template/);
   assert.match(js, /JSON\.stringify\(\{ create: b\.dataset\.pgNew \}\)/);
   assert.match(js, /data-pg-type=/);
