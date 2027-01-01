@@ -2727,24 +2727,10 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-usage-list span { font-size: 13.5px; color: var(--ga-dm); }
 #gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; }
 
-/* The feedback report form (2026-12-09; the draft cards and their list are gone since 2026-12-22) */
-#gfApp .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-#gfApp .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #585858; }
-#gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { font: inherit; font-size: 13px; color: #383838; border: 1px solid #d5d5d5; border-radius: 6px; padding: 5px 7px; background: #fff; }
-#gfApp .cd-fbcard-f textarea { resize: vertical; min-height: 80px; }
-#gfApp .cd-fbcard-scope { align-self: flex-start; font-size: 12px; }
-#gfApp .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }
-#gfApp .cd-sure-box.cd-fbq { width: min(560px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; }
-#gfApp .cd-fbq .cd-fbq-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-#gfApp .cd-fbq .cd-fbq-h span { color: #6c6c6c; font-size: 12px; }
-#gfApp .cd-fbq .cd-fbq-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-/* (Send's own top margin put it lower than Cancel, and made it shorter. 2026-12-22.) */
-#gfApp .cd-fbq .cd-fbq-foot .cd-btn { margin-top: 0; }
-#gfApp .cd-fbq .cd-fbcard-form, .cd-fbq .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-#gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #585858; }
-#gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { font: inherit; font-size: 13px; border: 1px solid #d5d5d5; border-radius: 6px; padding: 5px 7px; }
-#gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #585858; }
-#gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }
+/* THE FEEDBACK REPORT, in the ask card's gray (2026-12-31): its fields are an app's form's, round. The rest is in ask-card.css. */
+#gfApp .gf-askc.gf-askc.gf-askc.cd-fb { width: 100%; max-width: 560px; } #gfApp .cd-fb-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+#gfApp .cd-fb .cd-el-in { min-height: 40px; padding: 9px 15px; border-radius: 19px; } #gfApp .cd-fb select.cd-el-in:disabled { opacity: .55; } #gfApp .cd-fb textarea.cd-el-in { min-height: 118px; resize: vertical; }
+#gfApp .cd-fb-tr { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; cursor: pointer; }
 /* The task list can be hidden and shown (batch 8 T5, 2026-12-09). */
 #gfApp button.cd-todo-head{all:unset;display:block;width:100%;line-height:22px;cursor:pointer}
 :is(#gfApp, #gfGloopyApp) .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
@@ -3392,9 +3378,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, body) input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
 :is(#gfApp, body) .cd-notify-sw > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
 :is(#gfApp, body) .cd-sign-save > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-auto > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
-/* The last tick boxes (2026-12-15, owner: "on and off switch better"): a connector's parts, imports and the feedback report's
-   "Add the conversation". A question's answers are not switches (owner, 2026-12-15: "the questions dont need switches"): round markers, below. */
-#gfApp .cd-fbcard-tr > input.cd-switch[type="checkbox"] { margin-right: 2px; }
 /* ROUND MARKERS ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15, showing the single-answer card: "bro like this"): the
    multi-answer card looks like the single-answer one. Its tick boxes are drawn as the same round marker as the radio (a grey
    ring; picked, a dark ring with a dark dot), on Coder's card, Remote Control's copy and a connector's question. Still

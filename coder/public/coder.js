@@ -9753,13 +9753,14 @@
   // when "Add the conversation" is on, from this chat or this project's chats of the last 24 hours or 7 days.
   const FB_SCOPES = [['chat', 'This chat only'], ['day', 'This project’s chats from the last 24 hours'], ['week', 'This project’s chats from the last 7 days']];
   function fbHistoryHTML(key, st) {
-    return '<label class="cd-fbcard-tr"><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '> Add the conversation to the report</label>' +
-      '<select class="cd-fbcard-scope" data-fb-scope="' + key + '" aria-label="Which conversation"' + (st.transcript === true ? '' : ' disabled') + '>' + FB_SCOPES.map(([v, l]) => '<option value="' + v + '"' + ((st.scope || 'chat') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+    return '<label class="cd-fb-tr"><span>Add the conversation to the report</span><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '></label>' +
+      '<select class="cd-el-in" data-fb-scope="' + key + '" aria-label="Which conversation"' + (st.transcript === true ? '' : ' disabled') + '>' + FB_SCOPES.map(([v, l]) => '<option value="' + v + '"' + ((st.scope || 'chat') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
   }
   function fbFieldsHTML(key, v) {
-    return '<label class="cd-fbcard-f"><span>Title</span><input type="text" maxlength="200" data-fb-f="' + key + ':title" value="' + esc(v.title || '') + '"></label>' +
-      '<label class="cd-fbcard-f"><span>Area</span><input type="text" maxlength="80" data-fb-f="' + key + ':area" value="' + esc(v.area || '') + '" placeholder="A tool, a command, the page…"></label>' +
-      '<label class="cd-fbcard-f"><span>Details</span><textarea rows="5" maxlength="8000" data-fb-f="' + key + ':details">' + esc(v.details || '') + '</textarea></label>';
+    const f = (label, box) => '<label class="cd-el-f"><span class="cd-el-l">' + label + '</span>' + box + '</label>', at = (k, max) => ' class="cd-el-in" maxlength="' + max + '" data-fb-f="' + key + ':' + k + '"';
+    return f('Title', '<input type="text"' + at('title', 200) + ' value="' + esc(v.title || '') + '">') +
+      f('Area', '<input type="text"' + at('area', 80) + ' value="' + esc(v.area || '') + '" placeholder="A tool, a command, the page…">') +
+      f('Details', '<textarea rows="5"' + at('details', 8000) + '>' + esc(v.details || '') + '</textarea>');
   }
   // A FAILED SEND, SAID PLAINLY (2026-12-09): why, and what to do. Pure, so a test can run it.
   function fbFailText(r, timedOut) {
@@ -15082,9 +15083,9 @@
       const sc = box.querySelector('[data-fb-scope]'); if (sc) sc.onchange = () => { st.scope = sc.value; };
     };
     const paint = () => {
-      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to ' + (GLOOPY ? 'Go Farther' : 'Coder') + '’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
-        (err ? '<div class="cd-fbcard-err" role="alert">' + esc(err) + '</div>' : '') +
-        '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbw-cancel>Cancel</button><button type="button" class="cd-btn" data-fbw-send>Send</button></div>';
+      box.innerHTML = '<div class="gf-askc cd-fb"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + PL_ICON.pencil + '</span><b class="gf-askc-q">Write a feedback report</b></div><p class="gf-askc-l">It goes to us</p><div class="cd-fb-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
+        (err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
+        '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-fbw-cancel>Cancel</button><button type="button" class="gf-askc-yes" data-fbw-send>Send</button></div></div>';
       box.querySelectorAll('[data-fb-f]').forEach((el) => { el.oninput = () => { v[el.dataset.fbF.split(':')[1]] = el.value; }; });
       wire();
       box.querySelector('[data-fbw-cancel]').onclick = close;
@@ -15104,7 +15105,7 @@
         if (!box.isConnected) return clearInterval(late);
         if (!S.project) return;
         clearInterval(late);
-        if (!box.querySelector('[data-fb-tr]')) { box.querySelector('.cd-fbcard-form').insertAdjacentHTML('beforeend', fbHistoryHTML('w', st)); wire(); }
+        if (!box.querySelector('[data-fb-tr]')) { box.querySelector('.cd-fb-form').insertAdjacentHTML('beforeend', fbHistoryHTML('w', st)); wire(); }
       }, 200);
     }
   }

@@ -118,3 +118,14 @@ for (const [where, o] of [...WAYS, SMALL]) test("CC51 a workflow: the gray card,
   const w = await open("coder", said(run({ phases: ["Read", "Look", "Fix", "Write"].map((title) => ({ title })) })), { ...o, running: true }), wide = await see(w, ".cd-wfc", PARTS); assert.ok(/phone/.test(where) ? wide.card[1] === ask.card[1] : wide.card[1] > 560, "more steps, more room"); assert.equal(wide.fits, true); await w.end();
 });
 
+for (const [where, o] of [...WAYS, SMALL]) test("CC81 a feedback report, typed in Coder and from Settings with a Mate open: the gray card, round fields and buttons, normal letters, “It goes to us”: " + where, skip, async () => {
+  const ask = await askAt(where, o), got = {}, A = "#gfApp "; for (const who of WHO) {
+    const c = await open(who, [u("Hi"), a("Hello.")], o); if (who === "mate") await c.p.evaluate(() => window.CoderPage.open("report")); else { await c.p.fill(A + "textarea", "/feedback"); await c.p.keyboard.press("Enter"); await c.p.waitForTimeout(300); if (!(await c.p.locator(A + ".cd-fb").count())) await c.p.keyboard.press("Enter"); } await c.p.waitForSelector(A + ".cd-fb", { timeout: 8000 });
+    const k = await see({ ...c, A }, ".cd-fb", { ...PARTS, t: '[data-fb-f="w:title"]', d: '[data-fb-f="w:details"]', s: "select", n: ".cd-el-l" }), hist = !!k.s; k.keys.forEach((x) => { x[2] = 0; }); assert.deepEqual([k.fits, k.small, k.blue], [true, [], 0]); assert.deepEqual(k.card.slice(2), ask.card.slice(2)); assert.deepEqual(k.q.slice(2, 5), ask.q.slice(2, 5)); keysAre(k, ["Cancel", "Send"], ask);
+    assert.match(k.says, /^Write a feedback report\nIt goes to us\nTitle\nArea\nDetails\n/); for (const f of [k.t, k.d, k.s].filter(Boolean)) assert.deepEqual([f[4], f[5], /(?:^| )(\d+)px/.exec(f[2])[1]], [ask.keys[0][5], "19px", /phone/.test(where) ? "16" : "15"]);
+    await c.p.click(A + "[data-fbw-send]"); assert.equal(await c.p.innerText(A + ".cd-fb .gf-askc-err"), "Give a title and the details."); if (who === "coder") assert.equal(hist, true); if (hist) { assert.match(k.says, /Add the conversation to the report/); assert.equal(await c.p.locator(A + ".cd-fb select").isDisabled(), true); await c.p.click(A + ".cd-fb-tr span"); assert.equal(await c.p.locator(A + ".cd-fb select").isDisabled(), false); }
+    await c.p.click(A + "[data-fbw-cancel]"); await c.p.waitForSelector(A + ".cd-fb", { state: "detached" }); got[who] = k; await c.end();
+  }
+  for (const x of ["q", "l", "n", "t", "d"]) assert.deepEqual(got.mate[x].slice(2), got.coder[x].slice(2), x);
+});
+
