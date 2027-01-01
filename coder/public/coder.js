@@ -1525,7 +1525,9 @@
     return { notes: head.split('\n').filter((l) => /^- /.test(l)).map((l) => l.replace(/^- \S+: /, '').replace(/^- /, '')), rest: cut < 0 ? '' : body.slice(cut + 2).trim() };
   }
   function noticeCardHTML(notes) {
-    return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(/https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/) || [])[0]; return '<div class="cd-noticecard-row"><span class="cd-noticecard-ic">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(n.slice(0, 300)) + '</span>' + (u && pageLinkOk(u) ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</div>'; }).join('') + '</div>';
+    // (One quiet line each, the page's address only behind "Open page". 2026-12-31.)
+    const PAGE_AT = /https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/;
+    return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(PAGE_AT) || [])[0], link = u && pageLinkOk(u), t = link ? n.replace(u, '\n').replace(/\s*\(\s*\)|:?\s*\n/, '').trim() : n; return '<p class="cd-noticecard-row"><span class="cd-noticecard-ic" aria-hidden="true">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(t.slice(0, 300)) + ' ' + (link ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</span></p>'; }).join('') + '</div>';
   }
   // THE PAGE CARD'S SMALL PREVIEW SHOWS ONLY ONCE THE PAGE HAS DRAWN (2026-12-11, live in the desktop app: the card's
   // preview was an empty grey box). Under it is the page icon; the frame fades in over it when the page inside has content,

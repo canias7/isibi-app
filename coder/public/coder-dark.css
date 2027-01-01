@@ -201,8 +201,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-chip button { color: #9d9d9d }
 .cd-localnote { color: #9d9d9d }
 .cd-localnote.cd-note-warn { color: #e3af8f }
-.cd-localnote.cd-savecard { color: #c9c9c9 }
-.cd-localnote.cd-savecard.cd-note-warn { color: #e3af8f }
 .cd-monev { color: #b5b5b5 }
 .cd-monev-head b { color: #ebebeb }
 .cd-monev-caught { color: #ebebeb }
@@ -955,10 +953,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-ph { color: #9d9d9d }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb iframe { background: #262626 }
 :is(#gfApp, #gfGloopyApp) .cd-qscard-ic { color: #979797 }
-#gfApp .cd-noticecard { border: 1px solid #393939; background: #1b1b1b }
-#gfApp .cd-noticecard-row { color: #c2c2c2 }
-#gfApp .cd-noticecard-ic { color: #9d9d9d }
-#gfApp .cd-noticecard-a { color: #648cd8 }
+:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt b { color: #ebebeb }
+:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt span { color: #979797 }
 #gfApp .cd-perm-caps { color: #c2c2c2 }
 #gfApp .cd-list-cmt { color: #979797 }
 :is(#gfApp, .mm-vers) .cd-list-vlabel { color: #c2c2c2 }

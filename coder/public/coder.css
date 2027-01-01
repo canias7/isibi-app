@@ -255,9 +255,6 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-localnote { color: #6c6c6c; font-size: 13px; line-height: 1.5; background: transparent; border-radius: 0; padding: 2px 0; margin: 2px 0 6px; white-space: pre-wrap; } /* (a muted step-style line, not a bar: owner 2026-12-12) */
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
 .cd-localnote.cd-note-warn { color: #92400e; background: transparent; }
-/* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
-.cd-localnote.cd-savecard { display: block; width: fit-content; color: #404040; padding: 4px 0; }
-.cd-localnote.cd-savecard.cd-note-warn { color: #92400e; }
 /* /context and /usage (batch 7, MISS-62): a gray card (ask-card.css), with the words, rows and grays of the context window card, .cd-ctxc (2026-12-31). */
 .cd-ctx { box-sizing: border-box; width: 100%; max-width: 430px; padding: 14px; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
 html.ph .cd-ctx { width: calc(100% - 8px); }
@@ -1941,13 +1938,11 @@ label.cd-gset-row{cursor:pointer}
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb iframe.is-shown { opacity: 1; }
 :is(#gfApp, #gfGloopyApp) .cd-qscard { display: flex; align-items: center; gap: 10px; padding: 4px 0; margin: 8px 0; }
 :is(#gfApp, #gfGloopyApp) .cd-qscard-ic { display: inline-flex; color: #727272; flex: none; }
-:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt b { font-size: 13.5px; }
-:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt span { font-size: 12.5px; white-space: normal; }
-#gfApp .cd-noticecard { border: 1px solid #ededed; border-radius: 12px; background: #fbfbfb; padding: 6px 10px; margin: 0 0 6px auto; max-width: 560px; }
-#gfApp .cd-noticecard-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; color: #474747; }
-#gfApp .cd-noticecard-ic { display: inline-flex; color: #6c6c6c; flex: none; }
-#gfApp .cd-noticecard-t { flex: 1; min-width: 0; text-align: left; }
-#gfApp .cd-noticecard-a { font-size: 12.5px; color: #2563d9; text-decoration: none; flex: none; }
+:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt b { font-size: 13.5px; color: #1e1e1e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt span { font-size: 12.5px; color: #727272; }
+/* (News on a page the chat watches: a quiet line, its link black. 2026-12-31.) */
+#gfApp .cd-noticecard { max-width: 88%; padding: 8px 14px 2px; } #gfApp .cd-noticecard-row { display: flex; gap: 8px; margin: 0; font-size: 14px; line-height: 21.75px; color: var(--ga-ld); text-align: left; overflow-wrap: anywhere; } #gfApp .cd-noticecard-row + .cd-noticecard-row { margin-top: 6px; }
+#gfApp .cd-noticecard-ic { display: inline-flex; align-items: center; height: 21.75px; flex: none; } #gfApp .cd-noticecard-ic svg { width: 16px; height: 16px; } #gfApp .cd-noticecard-t { min-width: 0; } #gfApp .cd-noticecard-a { margin-left: 4px; color: var(--ga-tx); font-weight: 550; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 #gfApp .cd-perm-caps { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #474747; }
 #gfApp .cd-perm-caps li { margin: 2px 0; }
 #gfApp .cd-list-cmt { color: #727272; }
