@@ -1994,7 +1994,6 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-wf-row[data-st="cached"] .cd-wf-dot { background: #2563eb; }
 #gfApp .cd-wf-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #gfApp .cd-wf-st, #gfApp .cd-wf-model, #gfApp .cd-wf-tok, #gfApp .cd-wf-time { color: #727272; white-space: nowrap; font-size: 12px; }
-#gfApp .cd-wf-skip { border: 1px solid #e9e9e9; background: #fff; border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer; color: #1f1f1f; }
 #gfApp .cd-wf-cached { color: #2563eb; font-size: 12px; padding: 4px 0; }
 #gfApp .cd-wf-error { color: #b91c1c; font-size: 12.5px; padding: 4px 0; }
 #gfApp .cd-wf-rhead { font-weight: 600; padding: 6px 0 2px; }
@@ -2647,37 +2646,29 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* THE GLOB AND GREP SWITCH on the Tools page (owner, 2026-12-08). */
 #gfApp .cd-tools-modal .cd-tl-sw { margin-left: auto; margin-right: 8px; align-self: center; }
 
-/* A workflow run as a card, its phases as nodes left to right (2026-12-09, the owner's pick: option E). */
-#gfApp .cd-wfc { padding: 4px 0; margin: 6px 0; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; max-width: 100%; box-sizing: border-box; min-width: 0; }
-#gfApp .cd-wfc-hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
-#gfApp .cd-wfc-tx { min-width: 0; flex: 1; }
-#gfApp .cd-wfc-tt { font-weight: 600; color: #1e1e1e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-wfc-sub { font-size: 12.5px; color: #6b6b6b; }
-#gfApp .cd-wfc .is-bad { color: #b42318; }
-#gfApp .cd-wfc-chev { flex: none; margin-left: auto; border: 0; background: transparent; color: #6b6b6b; font-size: 22px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
-#gfApp .cd-wfc-chev:hover { background: #f1f1f1; color: #1e1e1e; }
-#gfApp .cd-wfc-spin { width: 12px; height: 12px; border: 2px solid #2563eb; border-right-color: transparent; border-radius: 50%; flex: none; animation: cd-turn .9s linear infinite; box-sizing: border-box; }
-#gfApp .cd-wfc-nt .cd-wfc-spin { width: 10px; height: 10px; }
-#gfApp .cd-wfc-ok { color: #187a41; flex: none; }
-#gfApp .cd-wfc-bad { color: #b42318; flex: none; }
-#gfApp .cd-wfc-o { color: #6c6c6c; flex: none; }
-#gfApp .cd-wfc-cv { margin-top: 10px; border: 1px solid #e9e9e9; border-radius: 10px; padding: 14px; background-color: #fbfbfb; background-image: radial-gradient(#d3d3d3 1px, transparent 1.2px); background-size: 14px 14px; overflow-x: auto; overscroll-behavior-x: contain; }
+/* A workflow run as a card, its phases as nodes left to right (2026-12-09, the owner's pick: option E), in the ask card's gray
+   (2026-12-31): the rest of it is in ask-card.css. With three steps or more it is as wide as an answer. */
+#gfApp .gf-askc.gf-askc.gf-askc.cd-wfc.is-wide { max-width: max(430px, var(--cl-max, 636px)); }
+#gfApp .cd-wfc .is-bad, #gfApp .cd-wfc-bad { color: var(--ga-bad); }
+#gfApp .cd-wfc-chev { flex: none; margin: -3px -6px -3px 0; border: 0; background: transparent; color: var(--ga-dm); font-size: 22px; line-height: 22px; padding: 3px 8px; border-radius: 8px; }
+#gfApp .cd-wfc-chev:hover { background: var(--ga-in); color: var(--ga-tx); }
+#gfApp .cd-wfc-spin { width: 14px; height: 14px; border: 2px solid var(--ga-tx); border-right-color: transparent; border-radius: 50%; flex: none; animation: cd-turn .9s linear infinite; box-sizing: border-box; }
+#gfApp .cd-wfc-nt .cd-wfc-spin { width: 11px; height: 11px; } #gfApp .cd-wfc-nt > [role] { flex: none; }
+#gfApp .cd-wfc-cv { white-space: normal; overflow-x: auto; overscroll-behavior-x: contain; }
 #gfApp .cd-wfc-flow { display: flex; align-items: center; min-width: min-content; }
-#gfApp .cd-wfc-nd { background: #fff; border: 1.5px solid #e9e9e9; border-radius: 10px; padding: 8px 10px; flex: 1 0 150px; max-width: 320px; box-sizing: border-box; }
-#gfApp .cd-wfc-nd.is-run { border-color: #2563eb; box-shadow: 0 0 0 4px rgba(37, 99, 235, .16); }
-#gfApp .cd-wfc-nd.is-wait { opacity: .55; border-style: dashed; }
-#gfApp .cd-wfc-nt { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: #1e1e1e; white-space: nowrap; }
+#gfApp .cd-wfc-nd { background: var(--ga-bg); border-radius: 10px; padding: 8px 10px; flex: 1 0 150px; max-width: 320px; box-sizing: border-box; }
+#gfApp .cd-wfc-nd.is-run { box-shadow: inset 0 0 0 1.5px var(--ga-tx); }
+#gfApp .cd-wfc-nt { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14.5px; white-space: nowrap; }
 #gfApp .cd-wfc-nt span:last-child { overflow: hidden; text-overflow: ellipsis; }
-#gfApp .cd-wfc-nc { font-size: 11.5px; color: #6b6b6b; }
+#gfApp .cd-wfc-nc { font-size: 13.5px; color: var(--ga-dm); }
 #gfApp .cd-wfc-grid { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
-#gfApp .cd-wfc-sq { width: 8px; height: 8px; border-radius: 2px; box-sizing: border-box; background: #393939; }
-#gfApp .cd-wfc-sq.is-r { background: #2563eb; }
-#gfApp .cd-wfc-sq.is-f { background: #dc2626; }
-#gfApp .cd-wfc-sq.is-w { background: transparent; border: 1.5px solid #c5c5c5; }
-#gfApp .cd-wfc-ln { flex: 0 0 24px; height: 2px; background: #c5c5c5; position: relative; }
-#gfApp .cd-wfc-ln::after { content: ""; position: absolute; right: -1px; top: -3px; border: 4px solid transparent; border-left: 5px solid #c5c5c5; border-right: 0; }
-#gfApp .cd-wfc-ln.is-on { background: #393939; }
-#gfApp .cd-wfc-ln.is-on::after { border-left-color: #393939; }
+#gfApp .cd-wfc-sq { flex: none; width: 8px; height: 8px; border-radius: 2px; box-sizing: border-box; background: var(--ga-tx); }
+#gfApp .cd-wfc-sq.is-r { animation: cd-wfc-on 1.4s ease-in-out infinite; } @keyframes cd-wfc-on { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { #gfApp .cd-wfc-sq.is-r { animation: none; opacity: .45; } }
+#gfApp .cd-wfc-sq.is-f { background: var(--ga-bad); }
+#gfApp .cd-wfc-sq.is-w { background: transparent; border: 1.5px solid var(--ga-dm); }
+#gfApp .cd-wfc-ln { flex: 0 0 24px; height: 2px; background: var(--ga-dm); position: relative; opacity: .5; }
+#gfApp .cd-wfc-ln::after { content: ""; position: absolute; right: -1px; top: -3px; border: 4px solid transparent; border-left: 5px solid var(--ga-dm); border-right: 0; }
+#gfApp .cd-wfc-ln.is-on { opacity: 1; }
 @media (max-width: 560px) {
   #gfApp .cd-wfc-flow { flex-wrap: wrap; gap: 8px; min-width: 0; }
   #gfApp .cd-wfc-ln { display: none; }
@@ -2758,15 +2749,8 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp button.cd-todo-head{all:unset;display:block;width:100%;line-height:22px;cursor:pointer}
 :is(#gfApp, #gfGloopyApp) .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
 #gfApp .cd-todo-more{padding:3px 0 0 19px;color:#6c6c6c;font-size:13px}
-/* Stop one agent of a workflow from its card (batch 8 WR3, 2026-12-09). */
-#gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }
-#gfApp .cd-wf-sq { width: 7px; height: 7px; border-radius: 1px; background: currentColor; display: inline-block; }
 /* "Waiting for N background agents to finish" under the last answer (batch 8 WR7, 2026-12-09). */
 #gfApp .cd-bgwait { margin: 6px 0 10px; font-size: 13px; color: #6c6c6c; }
-#gfApp .cd-wfc-run { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
-#gfApp .cd-wfc-ra { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
-#gfApp .cd-wfc-rl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3c3c3c; }
-#gfApp .cd-wfc-rmore { font-size: 12px; color: #6c6c6c; padding-left: 16px; }
 /* Code Mode's Code row (2026-12-09): the code behind the tool calls, collapsed. */
 #gfApp .cd-repl-code { margin: 6px 0; font-size: 13px; color: #6a6a6a; }
 #gfApp .cd-repl-code > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }

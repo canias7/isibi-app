@@ -3793,6 +3793,8 @@ both, beside the ask card, on a computer, a phone, a 320px phone and in the dark
 - A page (`.cd-pagecard`) and a file on the computer (`sentFilesHTML`, one card for each file): a file's gray card, as in a Mate's chat. Pictures and films stay as they are,
   with no box.
 - News on a page (`noticeCardHTML`) and what was saved in memory are quiet gray lines; a page's address is behind its words, not written out.
+- A workflow (`wfCardHTML`): its phases are "steps" and its agents "helpers". The step it is at has a ring, a running helper's square blinks, and with three steps or more
+  the card is as wide as an answer. The code name is the title's tooltip.
 
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by

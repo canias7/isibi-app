@@ -108,3 +108,13 @@ for (const [where, o] of [...WAYS, SMALL]) test("CC66 CC117 news on a page and w
 });
 
 const run = (o) => ({ type: "note", id: "w1", text: "Workflow check-the-shop", workflow: "wf_1", wfView: { runId: "wf_1", name: "check-the-shop", description: "Check every page of the shop", status: "running", at: T - 60e3, phases: [{ title: "Look" }, { title: "Fix" }], agents: [{ n: 1, label: "Home page", status: "done", phase: "Look", at: T - 60e3, ms: 9000 }, { n: 2, label: "Cart page", status: "running", phase: "Look", at: T - 50e3 }], ...o } });
+for (const [where, o] of [...WAYS, SMALL]) test("CC51 a workflow: the gray card, helpers and steps in words, a round Stop, letters one can read, its steps drawn, and its two saves when it is over: " + where, skip, async () => {
+  const ask = await askAt(where, o), c = await open("coder", said(run()), { ...o, running: true }), k = await asAsk(c, ".cd-wfc", ask, { more: IN });
+  assert.match(k.says.replace(/\s+/g, " "), /^Check the shop › Workflow · 2 helpers · \d+m \d+s · 2 steps Look 1 of 2 helpers done ○ ?Fix Not started yet Cart page Stop$/); assert.deepEqual(await rows(c, ".cd-wfc"), [rowOf("Stop", ask)]); assert.equal(await c.p.locator(c.A + ".cd-wfc-sq").count(), 3); assert.doesNotMatch(await c.p.$eval(c.A + ".cd-wfc", (e) => e.outerHTML), /[^-]\bagents?\b|phases?\b(?!=)/i);
+  assert.deepEqual(await c.p.$$eval(c.A + ".cd-wfc-nd", (l) => l.map((e) => /inset/.test(getComputedStyle(e).boxShadow))), [true, false], "the step it is at has a ring");
+  await c.p.click(c.A + ".cd-wfc [data-wf-stop1]"); await c.p.waitForTimeout(300); assert.match(JSON.stringify(c.st.sent), /"workflow":"wf_1","agent":2,"stopAgent":true/); await c.p.click(c.A + ".cd-wfc-chev"); await c.p.waitForSelector(c.A + ".cd-bgp-card, .cd-bgp"); await c.end();
+  const d = await open("coder", said(run({ status: "done", agents: run().wfView.agents.map((x) => ({ ...x, status: "done", ms: 9000 })) })), o), f = await asAsk(d, ".cd-wfc", ask); assert.deepEqual(f.keys.map((x) => x[0]), ["Save as command", "Save as personal command"]); for (const x of f.keys) assert.deepEqual([x[4], ...x.slice(5)], [ask.keys[0][4], ...ask.keys[0].slice(5)]);
+  await d.p.click(d.A + '.cd-wfc [data-wf-where="personal"]'); await d.p.waitForTimeout(300); assert.match(JSON.stringify(d.st.sent), /wf_1/); await d.end();
+  const w = await open("coder", said(run({ phases: ["Read", "Look", "Fix", "Write"].map((title) => ({ title })) })), { ...o, running: true }), wide = await see(w, ".cd-wfc", PARTS); assert.ok(/phone/.test(where) ? wide.card[1] === ask.card[1] : wide.card[1] > 560, "more steps, more room"); assert.equal(wide.fits, true); await w.end();
+});
+

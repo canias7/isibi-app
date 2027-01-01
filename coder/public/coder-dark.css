@@ -984,7 +984,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-wf-row + .cd-wf-row { border-top: 1px solid #363636 }
 #gfApp .cd-wf-dot { background: #626262 }
 #gfApp .cd-wf-st, #gfApp .cd-wf-model, #gfApp .cd-wf-tok, #gfApp .cd-wf-time { color: #979797 }
-#gfApp .cd-wf-skip { border: 1px solid #3c3c3c; background: #262626; color: #eaeaea }
 #gfApp .cd-wf-cached { color: #6488d8 }
 #gfApp .cd-wf-error { color: #d86565 }
 #gfApp .cd-wf-result pre { background: #202020 }
@@ -1256,24 +1255,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-watchroom-yes, #gfApp .cd-watchroom-no { border: 1px solid #e1e1e1 }
 #gfApp .cd-watchroom-yes { background: #e0e0e0; color: #212121 }
 #gfApp .cd-watchroom-no { background: #262626; color: #ebebeb; border-color: #4c4c4c }
-#gfApp .cd-wfc-tt { color: #ebebeb }
-#gfApp .cd-wfc-sub { color: #9e9e9e }
-#gfApp .cd-wfc .is-bad { color: #da746c }
-#gfApp .cd-wfc-chev { color: #9e9e9e }
-#gfApp .cd-wfc-chev:hover { background: #323232; color: #ebebeb }
-#gfApp .cd-wfc-ok { color: #9be6ba }
-#gfApp .cd-wfc-bad { color: #da746c }
-#gfApp .cd-wfc-o { color: #9d9d9d }
-#gfApp .cd-wfc-cv { border: 1px solid #3c3c3c; background-color: #1b1b1b; background-image: radial-gradient(#444444 1px, transparent 1.2px) }
-#gfApp .cd-wfc-nd { background: #262626; border: 1.5px solid #3c3c3c }
-#gfApp .cd-wfc-nt { color: #ebebeb }
-#gfApp .cd-wfc-nc { color: #9e9e9e }
-#gfApp .cd-wfc-sq { background: #d4d4d4 }
-#gfApp .cd-wfc-sq.is-w { border: 1.5px solid #575757 }
-#gfApp .cd-wfc-ln { background: #4d4d4d }
-#gfApp .cd-wfc-ln::after { border-left: 5px solid #575757 }
-#gfApp .cd-wfc-ln.is-on { background: #d4d4d4 }
-#gfApp .cd-wfc-ln.is-on::after { border-left-color: #c6c6c6 }
 #gfApp .cd-dir-chip { color: #b5b5b5 }
 #gfApp .cd-dir-menu b { color: #9f9f9f }
 #gfApp .cd-rp-rmdir { color: #9d9d9d }
@@ -1296,8 +1277,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { color: #da746c }
 #gfApp .cd-todo-more { color: #9d9d9d }
 #gfApp .cd-bgwait { color: #9d9d9d }
-#gfApp .cd-wfc-rl { color: #cdcdcd }
-#gfApp .cd-wfc-rmore { color: #9d9d9d }
 #gfApp .cd-repl-code { color: #9f9f9f }
 #gfApp .cd-repl-code > summary::before { color: #9d9d9d }
 #gfApp .cd-repl-k { color: #ebebeb }

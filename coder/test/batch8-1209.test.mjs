@@ -463,7 +463,7 @@ test("WR3 on the page: each running agent of a workflow has Stop on the run's ca
   const evs = [{ at: 10, type: "user", text: "Audit every route" }, { at: 11, type: "note", text: "Workflow audit-routes", workflow: "wf_2", wfView: wfRunning() }, { at: Date.now() - 50000, type: "done", text: "The audit runs in the background." }];
   const { ctx, p, errors } = await site(browser, R.handler, evs);
   await p.waitForSelector(".cd-wfc .cd-wfc-run");
-  assert.deepEqual(await p.locator(".cd-wfc-ra .cd-wfc-rl").allTextContents(), ["Check /api/cart", "Check /api/checkout"]);
+  assert.deepEqual(await p.locator(".cd-wfc-run .gf-askc-it > div").allTextContents(), ["Check /api/cart", "Check /api/checkout"]);
   assert.equal(await p.locator(".cd-wfc [data-wf-stop1]").count(), 2);
   await p.waitForSelector(".cd-bgwait[data-live]");
   assert.match(await p.textContent(".cd-bgwait"), /^A workflow is still working · \d+s$/);
@@ -500,6 +500,6 @@ test("M2 and TS3 on the page: /mcp shows 'Connected · tools fetch failed' with 
 }));
 
 test("the dark sheet is made again from the light one (node make-dark-css.mjs)", () => {
-  for (const sel of [".cd-todo-head", ".cd-bgwait", ".cd-wfc-rl"]) assert.ok(CSS.includes(sel), sel);
+  for (const sel of [".cd-todo-head", ".cd-bgwait", ".cd-wfc-nd"]) assert.ok(CSS.includes(sel), sel);
   assert.ok(DARK.includes(".cd-bgwait") || DARK.length > 0);
 });

@@ -5977,22 +5977,21 @@
     const st = v.status === 'running' ? 'running' : v.status === 'done' ? 'done' : String(v.status || 'failed');
     const starts = agents.map((a) => Number(a.at) || 0).filter(Boolean);
     const ms = st === 'running' ? Number(v.at) || (starts.length ? Math.min(...starts) : 0) : agents.reduce((n, a) => Math.max(n, Number(a.ms) || 0), 0);
-    // (A FINISHED RUN'S SAVE BUTTONS ON ITS LINE, live test 1203b: the chat draws this line, not wfHTML's block, so its Save
-    // buttons were nowhere in the chat. None while it runs.)
-    const run = String(v.runId || '');
-    return wfCardHTML(v, agents, st, ms, run) + (st !== 'running' && run ? wfSaveBarHTML(run) : '');
+    // (A FINISHED RUN'S SAVE BUTTONS ARE ON ITS CARD, live test 1203b. None while it runs.)
+    return wfCardHTML(v, agents, st, ms, String(v.runId || ''));
   }
   // ── A WORKFLOW RUN AS A CARD, ITS PHASES AS NODES LEFT TO RIGHT (2026-12-09, the owner's pick: option E of
   // docs/mockups/wfcard-1209.html, docs/screens/wfcard-E-1209.png) ──
-  // Spinner or check, the name, "Workflow · N agents · time · K phases", a chevron that opens the run's detail (the background
-  // panel, as View transcript did). Below, a dotted panel: one small card per phase joined by arrows, each with its agents'
-  // counts and one square per agent (dark done, blue running, red failed, outline waiting). From the run's view: its phases and
-  // each agent's phase (coder-agents.mjs). The panel scrolls sideways when the run is wide.
+  // The ask card's gray (2026-12-31), in everyday words: an agent is a helper here, a phase a step. Spinner or check, the name in
+  // words, "Workflow · N helpers · time · K steps", a chevron that opens the run's detail (the background panel, as View transcript
+  // did). Below, in the darker box: one small card per step joined by arrows, each with its helpers' counts and one square per
+  // helper (dark done, blinking running, red failed, outline waiting). From the run's view: its phases and each agent's phase
+  // (coder-agents.mjs). The box scrolls sideways when the run is wide.
   const WF_SQ = { done: 'd', cached: 'd', running: 'r', failed: 'f' };
   function wfPhaseNodes(v, agents) {
     const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title).map((x) => ({ title: String(x.title), list: agents.filter((a) => a.phase === x.title) }));
     const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
-    if (loose.length || !phases.length) phases.push({ title: phases.length ? 'Other' : 'Agents', list: loose });
+    if (loose.length || !phases.length) phases.push({ title: phases.length ? 'Other' : 'Helpers', list: loose });
     return phases.map((g) => {
       const fail = g.list.filter((a) => a.status === 'failed').length, fin = g.list.filter((a) => a.status !== 'running').length;
       const s = g.list.some((a) => a.status === 'running') ? 'run' : g.list.length ? 'done' : 'wait';
@@ -6003,23 +6002,26 @@
     const nodes = wfPhaseNodes(v, agents);
     const icon = (s) => s === 'run' ? '<span class="cd-wfc-spin" role="img" aria-label="running"></span>' : s === 'done' ? '<span class="cd-wfc-ok" role="img" aria-label="done">✓</span>' : s === 'bad' ? '<span class="cd-wfc-bad" role="img" aria-label="' + esc(st) + '">✕</span>' : '<span class="cd-wfc-o" role="img" aria-label="waiting">○</span>';
     const time = st === 'running' ? (Number(ms) > 0 ? '<span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? hlTime(ms) : '';
-    const sub = ['Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), time, nodes.length + ' phase' + (nodes.length === 1 ? '' : 's')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
+    const many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const sub = ['Workflow', many(agents.length, 'helper'), time, many(nodes.length, 'step')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
     const node = (g, i) => (i ? '<span class="cd-wfc-ln' + (g.s !== 'wait' ? ' is-on' : '') + '" aria-hidden="true"></span>' : '') +
       '<div class="cd-wfc-nd is-' + g.s + '" data-phase="' + esc(g.title) + '"><div class="cd-wfc-nt">' + icon(g.s) + '<span>' + esc(g.title) + '</span></div>' +
-      '<div class="cd-wfc-nc">' + g.list.length + ' agent' + (g.list.length === 1 ? '' : 's') + ' · ' + g.fin + '/' + g.list.length + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
+      '<div class="cd-wfc-nc">' + (g.list.length ? g.fin + ' of ' + many(g.list.length, 'helper') + ' done' : 'Not started yet') + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
       (g.list.length ? '<div class="cd-wfc-grid">' + g.list.map((a) => '<span class="cd-wfc-sq is-' + (WF_SQ[a.status] || 'w') + '" data-tip="' + esc(String(a.label || '') + ' · ' + (WF_STATUS[a.status] || a.status || '')) + '"></span>').join('') + '</div>' : '') + '</div>';
-    return '<div class="cd-wfc" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="cd-wfc-hd">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') +
-      '<div class="cd-wfc-tx"><div class="cd-wfc-tt">' + esc(v.name || v.description || run || 'Workflow') + '</div><div class="cd-wfc-sub">' + sub + '</div></div>' +
-      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" data-tip="Open the workflow">›</button></div>' +
-      '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) + '</div>';
+    const name = String(v.name || ''), said = S.wfSaved && S.wfSaved[run];
+    return '<div class="gf-askc cd-wfc' + (nodes.length > 2 ? ' is-wide' : '') + '" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="gf-askc-h"><span class="gf-askc-ic">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') + '</span>' +
+      '<b class="gf-askc-q"' + (name ? ' data-tip="' + esc(name) + '"' : '') + '>' + esc(/^[\w.-]+$/.test(name) && window.ToolWords ? window.ToolWords.plainName(name) : name || v.description || 'Workflow') + '</b>' +
+      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" data-tip="Open the workflow">›</button></div><p class="gf-askc-l">' + sub + '</p>' +
+      '<div class="gf-askc-in is-all cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) +
+      (st !== 'running' && run ? '<div class="gf-askc-b">' + WF_SAVES.map(([where, tip, label]) => '<button type="button" class="gf-askc-no" data-wf-save="' + esc(run) + '" data-wf-where="' + where + '" data-tip="' + tip + '">' + label + '</button>').join('') + '</div>' + (said ? '<p class="gf-askc-l">' + esc(said) + '</p>' : '') : '') + '</div>';
   }
   // ONE AGENT OF A RUNNING WORKFLOW STOPPED FROM ITS CARD (batch 8 WR3, 2026-12-09; the reference app: "stop one running agent
-  // of a workflow while the others continue"): under the phases, each running agent with a Stop button; the others go on.
+  // of a workflow while the others continue"): under the steps, each running helper with a Stop button; the others go on.
   function wfRunningHTML(agents, st, run) {
     if (st !== 'running' || !run) return '';
     const live = agents.filter((a) => a && a.status === 'running' && Number(a.n) > 0);
     if (!live.length) return '';
-    return '<div class="cd-wfc-run">' + live.slice(0, 20).map((a) => '<div class="cd-wfc-ra"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><span class="cd-wfc-rl">' + esc(String(a.label || 'agent ' + a.n)) + '</span><button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(run + ':' + a.n) + '" data-tip="Stop this agent; the others go on" aria-label="Stop ' + esc(String(a.label || 'agent ' + a.n)) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button></div>').join('') + (live.length > 20 ? '<div class="cd-wfc-rmore">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
+    return '<div class="gf-askc-in is-list cd-wfc-run">' + live.slice(0, 20).map((a) => { const n = esc(String(a.label || 'Helper ' + a.n)); return '<div class="gf-askc-it"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><div>' + n + '</div><button type="button" class="gf-askc-s" data-wf-stop1="' + esc(run + ':' + a.n) + '" data-tip="Stop this helper; the others go on" aria-label="Stop ' + n + '">Stop</button></div>'; }).join('') + (live.length > 20 ? '<div class="gf-askc-k">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {
@@ -6049,9 +6051,9 @@
   }
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
-  // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
-  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" data-tip="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" data-tip="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
-  const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
+  // (The two save buttons of a workflow run and what its last save said: on the run's card, and as links in the panel's transcript.)
+  const WF_SAVES = [['project', 'Save to .coder/workflows/ in this project: shared with everyone who clones it', 'Save as command'], ['personal', 'Save to your personal workflows: in every project, visible only to you', 'Save as personal command']];
+  const wfSaveButtons = (run) => WF_SAVES.map(([where, tip, label]) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="' + where + '" data-tip="' + tip + '">' + label + '</button>').join(' ') + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   async function wfControl(run, what, btn, p = S.project) {
     const id = p && p.id;
     if (!id) return;
@@ -7393,7 +7395,7 @@
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && Array.isArray(e.loopUse)) out.push(usageHTML(e.loopUse));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
-      // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
+      // (A workflow run: one card, drawn where its first note is, from its newest one.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
       else if (e.type === 'note' && typeof e.cloudChat === 'string' && !GLOOPY && window.gfCloudContinue) out.push(window.gfCloudContinue.lineHTML(e));
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));

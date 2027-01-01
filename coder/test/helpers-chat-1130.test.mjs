@@ -135,7 +135,7 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^◇HelperReview the TODOs( · \d+s)?View transcript$/);
     // (A workflow run is a card now, its phases as nodes: the owner's option E, 2026-12-09, test/wfcard-1209.test.mjs.)
-    assert.match(await page.textContent(".cd-wfc-hd"), /^✓audit-files\s*Workflow · 2 agents · 7s · 1 phase›$/);
+    assert.match((await page.innerText(".cd-wfc")).replace(/\s+/g, " "), /^✓ Audit files › Workflow · 2 helpers · 7s · 1 step /);
     assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
     // (A finished helper: its steps are counted on a small line under its header, not drawn: mockup 39, 2026-12-11.)
     assert.equal(await page.$$eval(".cd-hl-kids .cd-fold1", (n) => n.length), 0);
