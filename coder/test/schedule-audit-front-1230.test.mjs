@@ -169,10 +169,10 @@ test("SF21 a task with hundreds of runs shows them all without working out every
   assert.equal(await p.$$eval(".mts-rec button > span", (l) => l.filter((e) => /\d:\d\d/.test(e.textContent)).length >= 196), true); await end();
 });
 
-test("SF22 on a small phone what became of a run is never cut off: Running now, Waiting for you, Didn’t finish", async () => {
+test("SF22 on a small phone what became of a run is never cut off: Running now, Needs your answer, Failed", async () => {
   const cutOff = (p) => p.$$eval(".mts-rec small", (l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), fits = (p) => p.$eval(".mts-rec", (e) => e.scrollWidth <= e.clientWidth), wed = now - H;
   for (const [w, h] of [[320, 568], [390, 844]]) {
     const { p, openIt, how, end } = await coder({ phone: true, chats: [{ id: "c1", title: "a", status: "running", at: wed }], tasks: [T("Daily", { runs: [{ at: wed, result: "started", chat: "c1", now: true }], run_counts: { total: 1 } })], rows: [{ started_at: iso(wed), session_id: "c1", status: "SUCCEEDED" }] }); await p.setViewportSize({ width: w, height: h }); await openIt("Daily"); assert.deepEqual(await until(how, (l) => l[0] === "Running now"), ["Running now"]); assert.deepEqual(await cutOff(p), []); assert.equal(await fits(p), true); await end();
-    const m = await mates({ phone: true, tasks: [M("Daily")], log: [["waiting", 1], ["failed", 2]].map(([outcome, n]) => ({ id: "Daily", at: wed - n * 6e4, result: "ran", outcome })) }); await m.p.setViewportSize({ width: w, height: h }); await m.p.click('[data-id="Daily"] [data-open]'); await m.p.waitForSelector(".mts-rec"); assert.deepEqual((await m.p.$$eval(".mts-rec small", (l) => l.map((e) => e.textContent))).sort(), ["Didn’t finish", "Waiting for you"]); assert.deepEqual(await cutOff(m.p), []); assert.equal(await fits(m.p), true); await m.end();
+    const m = await mates({ phone: true, tasks: [M("Daily")], log: [["waiting", 1], ["failed", 2]].map(([outcome, n]) => ({ id: "Daily", at: wed - n * 6e4, result: "ran", outcome })) }); await m.p.setViewportSize({ width: w, height: h }); await m.p.click('[data-id="Daily"] [data-open]'); await m.p.waitForSelector(".mts-rec"); assert.deepEqual((await m.p.$$eval(".mts-rec :is(small, .mts-fail)", (l) => l.map((e) => e.textContent))).sort(), ["Failed", "Needs your answer"]); assert.deepEqual(await cutOff(m.p), []); assert.equal(await fits(m.p), true); await m.end();
   }
 });

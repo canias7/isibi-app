@@ -204,8 +204,8 @@
       }
 
       // ── OPENED ──
-      const STATE = { failed: 1, started: 'Started', waiting: 'Waiting for you', done: 'Done' };
-      const runOf = (r, a) => (a ? { at: r.at, chat: r.chat, how: STATE[r.state] || 'Done', bad: r.state === 'failed', why: r.what } : { at: r.at || Date.parse(r.started_at), chat: r.chat || r.session_id, bad: /failed/i.test(r.result || r.status || ''), how: r.now ? 'Running now' : /cancel/i.test(r.result || r.status || '') ? 'Cancelled' : /skipped/i.test(r.result || r.status || '') ? 'Skipped' : r.needs ? ('tag' in r ? 'Needs your answer' : 'Waiting for you') : 'Done', why: r.why, tag: r.tag, asks: r.asks });
+      const STATE = { failed: 1, started: 'Started', waiting: 'Needs your answer', done: 'Done' };
+      const runOf = (r, a) => (a ? { at: r.at, chat: r.chat, how: STATE[r.state] || 'Done', bad: r.state === 'failed', why: r.what } : { at: r.at || Date.parse(r.started_at), chat: r.chat || r.session_id, bad: /failed/i.test(r.result || r.status || ''), how: r.now ? 'Running now' : /cancel/i.test(r.result || r.status || '') ? 'Cancelled' : /skipped/i.test(r.result || r.status || '') ? 'Skipped' : r.needs ? 'Needs your answer' : 'Done', why: r.why, tag: r.tag, asks: r.asks });
       const runRows = (l) => { const day = daysOf(l); return l.map((e, i) => '<button type="button"' + (e.chat ? ' data-chat="' + esc(e.chat) + '"' : ' disabled') + '><span>' + esc(day(e, i)) + (e.tag ? ' · ' + e.tag : '') + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span>' + (e.bad ? failed : '<small' + howClass(e.how) + '>' + e.how + '</small>') + svg(ICONS.RIGHT, 14, 2) + '</button>' + (e.asks && e.asks.length ? '<div class="cds-asks"><b>' + esc(L.SKIPPED) + '</b><ul>' + e.asks.map((y) => '<li>' + esc(y) + '</li>').join('') + '</ul></div>' : '')).join(''); };
       function opened(id) {
         const x = find(id); if (!x) return; const a = isAlert(x) || !!x.al, box = (l, v) => '<h3 class="mts-l">' + l + '</h3><p class="mts-v" dir="auto">' + v + '</p>', who = !x.loc && S.github && S.github.login, made = Number(x.at) || Date.parse(x.created_at || ''), FEW = 3, t = x.loc ? x.t : null, gh = !!t && L.gh(t);
