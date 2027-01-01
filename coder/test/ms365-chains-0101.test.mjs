@@ -121,3 +121,8 @@ test("MC12 a mail folder moved and renamed at once, onto one of its old name: th
   await bad(call("change_mail_folder", { folder, new_name: "Old ones", top: true }), /already a folder called “Clients” there\. Give this one its new name first, then move it/); await bad(call("change_mail_folder", { folder, top: true }), /called “Clients” there\.$/);
   assert.match(await ok(call("change_mail_folder", { folder, new_name: "Old ones" })), /is now “Clients\/Old ones”/); assert.match(await ok(call("change_mail_folder", { folder: "Clients/Old ones", top: true })), /is now “Old ones”/);
 });
+
+test("MC13 a draft’s answer says everybody it goes to, as sending it asks for them", async () => {
+  const { call } = rig(), a = { to: ["bo@shop.test"], cc: ["cy@shop.test"], bcc: ["di@shop.test"], subject: "Plan", body: "Hi" }, t = await ok(call("draft_mail", a)); assert.match(t, /“Plan”, to bo@shop\.test, cc cy@shop\.test, bcc di@shop\.test\.\n/);
+  assert.match(await ok(call("send_draft", { ...a, id: /Id: (\S+)/.exec(t)[1] })), /^Sent to/); assert.match(await ok(call("draft_mail", { bcc: a.bcc, subject: "x", body: "y" })), /“x”, bcc di@shop\.test\./); assert.match(await ok(call("draft_mail", { subject: "x", body: "y" })), /“x”, to nobody yet\./);
+});

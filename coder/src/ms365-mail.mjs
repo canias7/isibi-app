@@ -205,7 +205,7 @@ const toWhom = (a) => [...(a.to || []), ...(a.cc || []), ...(a.bcc || [])].join(
 const someone = (a) => { if (![a.to, a.cc, a.bcc].some((l) => l && l.length)) throw new Say("Not done: say whom it goes to, in \"to\"."); };
 async function draft(g, a) {
   if (a.reply_to && a.forward_of) throw new Say("Not done: a draft is either a reply or a forward, not both.");
-  const d = await ifLost(DRAFT_LOST, () => draftOf(g, a)); return "The draft is in Drafts, not sent. Subject: “" + titled(d.subject) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
+  const d = await ifLost(DRAFT_LOST, () => draftOf(g, a)); return "The draft is in Drafts, not sent. Subject: “" + titled(d.subject) + "”" + ([["to", d.toRecipients], ["cc", d.ccRecipients], ["bcc", d.bccRecipients]].map(([k, l]) => people(l) && ", " + k + " " + people(l)).join("") || ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
 }
 async function send(g, a) {
   someone(a); let files = [];
