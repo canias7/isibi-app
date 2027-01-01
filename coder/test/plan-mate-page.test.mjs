@@ -28,7 +28,7 @@ for (const [tag, o] of [["web", {}], ["web-dark", { dark: true }], ["phone", { w
     await p.route(/\/api\/coder\/plan(?:[/?]|$)/, async (route) => { const q = route.request(), u = new URL(q.url()), a = await handlePlan(new Request("https://gofarther.dev" + u.pathname + u.search, { method: q.method(), ...(q.method() === "POST" ? { body: q.postData() || "{}" } : {}) }), r.env, null, { authUser: async () => ({ id: "u1", email: "ana@x.test" }), coderAllowed: () => true }, {}); await route.fulfill({ status: a.status, contentType: "application/json", body: await a.text() }); });
     const asked = r.asks ? r.asks.length : 0, box = "#gfGloopyApp #cdIn";
     await p.fill(box, "Find me a table for two"); await p.press(box, "Enter");
-    await p.waitForFunction(() => [...document.querySelectorAll(".pl-strip")].some((e) => /You've used all of/.test(e.textContent)), null, { timeout: 30000 });
+    await p.waitForFunction(() => [...document.querySelectorAll(".pl-strip")].some((e) => /You’ve used all of/.test(e.textContent)), null, { timeout: 30000 });
     await p.waitForTimeout(400); assert.equal(await p.inputValue(box), "Find me a table for two"); assert.equal(r.asks ? r.asks.length : 0, asked); assert.equal(await p.locator(".pl-page").count(), 0);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "mate-limit-month-" + tag + ".png") });
   } finally { await x.end(); }
