@@ -533,10 +533,10 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      * with what it asked, and the task is free for its next run (before, it counted as running for six hours).
      */
     needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) return close(name, r, (h) => { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); }); return false; },
-    /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History. */
-    ended(chat, skipped = []) {
+    /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History; `stopped`: by the person. */
+    ended(chat, skipped = [], stopped = false) {
       const list = cleanSkipped(skipped);
-      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) return close(name, r, list.length ? (h) => { h.skippedAsks = list; } : null);
+      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) return close(name, r, (h) => { if (list.length) h.skippedAsks = list; if (stopped === true) h.status = "cancelled"; });
       return false;
     },
     tick,

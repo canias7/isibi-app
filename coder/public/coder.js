@@ -2246,9 +2246,10 @@
   // A SCHEDULED RUN IS OVER (2026-12-22): done, or, with `why`, failed with that reason in its History. A run whose turn broke
   // off (an error, the time limit, no connection) had a ✓ there. (An installed app from before knows a failed run by its own
   // id only: it answers false, and the run is ended as before.)
-  const schedOver = (chat, why, skipped) => {
+  // (`stopped`: by the person, with Stop or a No on its card: Cancelled there, as a cloud task's. An app from before says Done. 2027-01-01.)
+  const schedOver = (chat, why, skipped, stopped) => {
     if (!DESKTOP_SCHED || !chat) return Promise.resolve();
-    const done = () => DESKTOP_SCHED.ended({ chat, ...(Array.isArray(skipped) && skipped.length ? { skipped } : {}) });
+    const done = () => DESKTOP_SCHED.ended({ chat, ...(Array.isArray(skipped) && skipped.length ? { skipped } : {}), ...(stopped ? { stopped: true } : {}) });
     return Promise.resolve().then(() => (why && typeof DESKTOP_SCHED.failed === 'function' ? DESKTOP_SCHED.failed({ id: chat, why: String(why) }).then((ok) => (ok === true ? ok : done()), done) : done())).catch(() => {}).then(lscChanged);
   };
   /** A time as a date-and-time box takes it, in this computer's time. */
@@ -16563,7 +16564,7 @@
     const on = ltOn(me.id) && !me.away;
     const evs = [...me.head, ...(me.parts ? me.parts.map((x, k) => ({ at: me.at, type: 'user', text: x, ...(k ? { queued: true } : {}) })) : [{ at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }]), ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
-    schedOver(me.id);
+    schedOver(me.id, '', null, true);
     // (The conversation the send began with, `me.msgs`: this chat's own, whichever chat is on screen now. 2026-12-13.)
     // (WHAT WAS STOPPED STAYS IN CODER'S CONVERSATION, 2026-12-22, with the mark a turn stopped in the runner gets: the chat showed the
     // message, yet Coder never knew of it, and "go on" after a quick Stop meant nothing. Not a command: nothing of it had begun.)
@@ -17269,7 +17270,7 @@
     // (A run set to "Skip that step and keep going": what it skipped goes to its History. 2026-12-19.)
     // (A Mate that said it couldn't do its job, could_not_do: failed too, with its reason.)
     const notDone = result && result.notDone && typeof result.notDone === 'object' ? (result.notDone.why === 'blocked' ? 'The website blocked it.' : 'The website signed it out.') : '';
-    schedOver(run.id, run.stopping ? '' : ltBroke(run, result) || notDone, result && result.skippedAsks);
+    schedOver(run.id, run.stopping ? '' : ltBroke(run, result) || notDone, result && result.skippedAsks, run.stopping || (run.evs || []).some((e) => e && e.type === 'interrupted'));
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
