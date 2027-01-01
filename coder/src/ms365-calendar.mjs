@@ -47,8 +47,10 @@ const placeSaid = (e) => String((e.location && e.location.displayName) || "").tr
 
 // ── LOOKING ──
 async function list(g, a) {
-  const tz = zoneOf(a.time_zone), { from, to } = span(a, tz, 400), c = await calendarOf(g, a.calendar), low = String(a.query || "").toLowerCase().trim();
-  const r = await g.list(c.at + "/calendarView", { startDateTime: iso(from), endDateTime: iso(to), $orderby: "start/dateTime", $top: 100, $select: LIST }, SHOW, { ...ID, keep: low ? (e) => [e.subject, placeSaid(e), e.bodyPreview, person(e.organizer), ...(e.attendees || []).map(person)].join("\n").toLowerCase().includes(low) : null, seen: 4000 });
+  const tz = zoneOf(a.time_zone), { from, to } = span(a, tz, 400), c = await calendarOf(g, a.calendar), low = String(a.query || "").toLowerCase().trim(), first = dayOf(from, tz), last = dayOf(to - 1, tz);
+  // (A whole day has no zone: Outlook may give the one before or after too, whose hours reach into these somewhere else.)
+  const here = (e) => !e.isAllDay || (String(e.start.dateTime).slice(0, 10) <= last && String(e.end.dateTime).slice(0, 10) > first);
+  const r = await g.list(c.at + "/calendarView", { startDateTime: iso(from), endDateTime: iso(to), $orderby: "start/dateTime", $top: 100, $select: LIST }, SHOW, { ...ID, keep: (e) => here(e) && (!low || [e.subject, placeSaid(e), e.bodyPreview, person(e.organizer), ...(e.attendees || []).map(person)].join("\n").toLowerCase().includes(low)), seen: 4000 });
   const other = a.calendar ? [] : (await calendars(g)).filter((x) => !x.isDefaultCalendar).map((x) => "“" + x.label + "”"), tail = other.length ? "\nThis is the main calendar. Others: " + other.slice(0, 30).join(", ") + "." : "";
   if (!r.items.length) return "No events" + (low ? " with “" + a.query + "”" : "") + " in that time." + tail;
   return r.items.length + (r.items.length === 1 ? " event" : " events") + (c.name ? " in “" + c.name + "”" : "") + ". Times are in " + tz + ".\n\n" + r.items.map((e, i) => {
@@ -61,7 +63,7 @@ async function read(g, a) {
   const tz = zoneOf(a.time_zone), e = await g.get((await calendarOf(g, a.calendar)).one(a.id), { $select: LIST + ",body,recurrence,onlineMeeting,onlineMeetingUrl,reminderMinutesBeforeStart,isReminderOn" }, TEXT), join = (e.onlineMeeting && e.onlineMeeting.joinUrl) || e.onlineMeetingUrl || "", o = others(e);
   return "“" + (e.subject || NO_TITLE) + "”" + (e.isCancelled ? " (cancelled)" : "") + "\nWhen: " + whenSaid(e, tz) + " (" + tz + ")" + (e.recurrence ? "\nRepeats: " + repeatSaid(e.recurrence) : e.seriesMasterId ? "\nOne of a series that repeats." : "") + (placeSaid(e) ? "\nWhere: " + placeSaid(e) : "") + (join ? "\nOnline: " + join : "") +
     "\nOrganizer: " + (e.isOrganizer ? "this account" : person(e.organizer) + "\nThis account’s answer: " + (answers[(e.responseStatus || {}).response] || "no answer yet")) + (o.length ? "\nInvited:\n" + o.map((x) => "- " + person(x) + ": " + (answers[(x.status || {}).response] || "no answer yet") + (x.type === "optional" ? " (optional)" : "")).join("\n") : "") +
-    (e.isReminderOn ? "\nReminder: " + e.reminderMinutesBeforeStart + " minutes before" : "") + "\nId: " + e.id + "\n\n" + cutText((e.body && e.body.content) || "");
+    (e.isReminderOn ? "\nReminder: " + e.reminderMinutesBeforeStart + " minutes before" : "") + "\nId: " + e.id + "\n\n" + cutText((e.body && e.body.content) || "", a.from_character || 0);
 }
 
 // ── FREE TIME ──
@@ -100,8 +102,10 @@ function stamped(s, e, all, tz, repeat) {
 }
 function repeats(r, start) {
   const day = start.dateTime.slice(0, 10), d = new Date(day + "T00:00:00Z"), type = { day: "daily", week: "weekly", month: "absoluteMonthly", year: "absoluteYearly" }[r.every]; if (r.until && r.times) throw new Say("Not done: a repeat ends on a day (\"until\") or after a number of times (\"times\"), not both.");
-  if (r.days && r.every !== "week") throw new Say("Not done: \"days\" is for an event that repeats every week."); if (r.until && (!/^\d{4}-\d\d-\d\d$/.test(r.until) || r.until < day)) throw new Say("Not done: \"until\" has to be a day after the first one, like 2027-06-30.");
-  return { pattern: { type, interval: r.interval || 1, ...(type === "weekly" ? { daysOfWeek: r.days && r.days.length ? r.days : [WEEK[d.getUTCDay()]], firstDayOfWeek: "monday" } : {}), ...(/^absolute/.test(type) ? { dayOfMonth: d.getUTCDate() } : {}), ...(type === "absoluteYearly" ? { month: d.getUTCMonth() + 1 } : {}) }, range: { type: r.until ? "endDate" : r.times ? "numbered" : "noEnd", startDate: day, recurrenceTimeZone: start.timeZone, ...(r.until ? { endDate: r.until } : {}), ...(r.times ? { numberOfOccurrences: r.times } : {}) } };
+  if (r.days && r.every !== "week") throw new Say("Not done: \"days\" is for an event that repeats every week."); if (r.until && (!when(r.until, "UTC", "until").day || r.until.trim() < day)) throw new Say("Not done: \"until\" has to be a day after the first one, like 2027-06-30.");
+  // (The card says when it begins, so it has to begin then: Outlook would take the next of the days instead.)
+  if (r.days && r.days.length && !r.days.includes(WEEK[d.getUTCDay()])) throw new Say("Not done: it begins on " + saidDay(day) + ", which isn’t one of \"days\" (" + r.days.join(", ") + "). Give the first of those days as \"start\".");
+  return { pattern: { type, interval: r.interval || 1, ...(type === "weekly" ? { daysOfWeek: r.days && r.days.length ? r.days : [WEEK[d.getUTCDay()]], firstDayOfWeek: "monday" } : {}), ...(/^absolute/.test(type) ? { dayOfMonth: d.getUTCDate() } : {}), ...(type === "absoluteYearly" ? { month: d.getUTCMonth() + 1 } : {}) }, range: { type: r.until ? "endDate" : r.times ? "numbered" : "noEnd", startDate: day, recurrenceTimeZone: start.timeZone, ...(r.until ? { endDate: r.until.trim() } : {}), ...(r.times ? { numberOfOccurrences: r.times } : {}) } };
 }
 const LOST = /may have been done/;
 async function make(g, a) {
@@ -132,7 +136,8 @@ async function change(g, a) {
     // (A series begins on its own first day: only its time of day is another one.)
     if (e.recurrence) {
       if (all || e.isAllDay) throw new Say("Not done: the days of a whole series can’t be changed here. Cancel it and make a new one.");
-      const on = (ms) => when(dayOf(s0, tz) + "T" + wall(ms, tz).slice(11), tz, "start").ms, long = !a.end ? e0 - s0 : a.start ? n.ms - s.ms : on(n.ms) - s0; s = { ms: a.start ? on(s.ms) : s0 }; n = { ms: s.ms + long };
+      const on = (ms, day = s0) => when(dayOf(day, tz) + "T" + wall(ms, tz).slice(11), tz, "start").ms, over = dayOf(s0, tz) !== dayOf(e0 - 1, tz) && a.end && !a.start && on(n.ms) <= s0; // (It goes over midnight, and still does.)
+      const long = !a.end ? e0 - s0 : a.start ? n.ms - s.ms : on(n.ms, over ? nextDay(s0, tz) : s0) - s0; s = { ms: a.start ? on(s.ms) : s0 }; n = { ms: s.ms + long };
     }
     const end = n ? (all ? nextDay(n.ms, tz) : n.ms) : all ? (e.isAllDay ? when(new Date(Date.parse(dayOf(s.ms, tz) + "T00:00:00Z") + Math.round((e0 - s0) / DAY) * DAY).toISOString().slice(0, 10), tz, "end").ms : nextDay(s.ms, tz)) : s.ms + (e0 - s0); if (end <= s.ms) throw new Say("Not done: it ends before it begins.");
     Object.assign(out, stamped(s.ms, end, all, tz, e.recurrence));
@@ -144,12 +149,14 @@ async function change(g, a) {
   // (An online meeting's way in stands in its words: without it there nobody could join.)
   if (a.body !== undefined && a.body !== null) out.body = e.isOnlineMeeting ? above(a.body, e.body) : { contentType: "Text", content: a.body };
   if (a.reminder_minutes !== undefined && a.reminder_minutes !== null) Object.assign(out, { isReminderOn: true, reminderMinutesBeforeStart: a.reminder_minutes }); if (!Object.keys(out).length) throw new Say("Not done: say what is to change.");
-  const now = await g.patch(e.at, out, ID), told = (out.attendees || had).length || had.length; return "Changed" + (e.recurrence ? " for the whole series" : "") + ": “" + ((now && now.subject) || out.subject || e.subject) + "”" + (now && now.start ? ", " + whenSaid(now, tz) + " (" + tz + ")" : "") + "." + (told ? " Outlook tells the people who are invited." : "") + "\nId: " + e.id;
+  // (A reminder is the account's own; with other people alone only those hear of it.)
+  const keys = Object.keys(out), mine = keys.every((k) => /^(?:isReminderOn|reminderMinutesBeforeStart)$/.test(k)), few = keys.every((k) => k === "attendees");
+  const now = await g.patch(e.at, out, ID), told = !mine && ((out.attendees || had).length || had.length); return "Changed" + (e.recurrence ? " for the whole series" : "") + ": “" + ((now && now.subject) || out.subject || e.subject) + "”" + (now && now.start ? ", " + whenSaid(now, tz) + " (" + tz + ")" : "") + "." + (told ? (few ? " Outlook tells those who are new or no longer invited." : " Outlook tells the people who are invited.") : "") + "\nId: " + e.id;
 }
 async function cancel(g, a) {
   const e = await event(g, a), had = others(e), name = "“" + (e.subject || NO_TITLE) + "”" + (e.recurrence ? ", the whole series," : ""); if (e.isOrganizer === false && !e.isCancelled) throw new Say("Not done: " + person(e.organizer) + " organizes it, so only they can cancel it. To say that the person isn’t coming use answer_invite.");
   if (had.length && e.isOrganizer !== false && !e.isCancelled) { await g.post(e.at + "/cancel", a.comment ? { comment: a.comment } : {}, { as: "none" }); return name + " is cancelled, and " + had.map(person).join(", ") + (had.length === 1 ? " was" : " were") + " told" + (a.comment ? ", with the words given" : "") + "."; }
-  await g.del(e.at); return name + " is taken out of " + (e.cal.name ? "“" + e.cal.name + "”" : "the calendar") + "." + (e.cal.shared ? "" : " It is in Outlook’s Deleted Items.");
+  await g.del(e.at); return name + " is taken out of " + (e.cal.name ? "“" + e.cal.name + "”" : "the calendar") + "." + (e.cal.shared || e.seriesMasterId ? "" : " It is in Outlook’s Deleted Items.");
 }
 async function answer(g, a) {
   const e = await event(g, a); if (e.isOrganizer) throw new Say("Not done: this account organizes it itself. To change or cancel it use change_event or cancel_event."); if (e.isCancelled) throw new Say("Not done: that event was cancelled. To take it out of the calendar use cancel_event.");
@@ -166,7 +173,7 @@ const MAKE = { title: str("Its title.", { maxLength: 255 }), start: str("When it
 export const CALENDAR = [
   { name: "list_calendars", title: "List the calendars", read: true, run: listCalendars, description: "All calendars of the person, and those others shared with them, with what can be done in each.", input: { properties: {} } },
   { name: "list_events", title: "List calendar events", read: true, run: list, description: "The events of a calendar between two days, with each one's id, which the other calendar tools take.", input: { properties: { from: str("The first day, or a day and a time, like 2026-12-28."), to: str("The last day (it counts too), or a day and a time."), time_zone: TZ, query: str("Only events with these words in their title, place, text or people."), calendar: CAL }, required: ["from", "to", "time_zone"] } },
-  { name: "read_event", title: "Read a calendar event", read: true, run: read, description: "One event in full: when, where, who is invited and what they answered, how to join, and its text.", input: { properties: { id: str("The event's id, from list_events."), time_zone: TZ, calendar: CAL }, required: ["id", "time_zone"] } },
+  { name: "read_event", title: "Read a calendar event", read: true, run: read, description: "One event in full: when, where, who is invited and what they answered, how to join, and its text.", input: { properties: { id: str("The event's id, from list_events."), time_zone: TZ, calendar: CAL, from_character: { type: "integer", minimum: 0, maximum: 100_000_000, description: "For a long text: go on from here." } }, required: ["id", "time_zone"] } },
   { name: "find_free_time", title: "Find free time", read: true, run: free, description: "When there is nothing in the calendar. With a work or school account also when other people in the company are free.", input: { properties: { from: str("The first day to look at."), to: str("The last day to look at, at most 31 days later."), time_zone: TZ, minutes: { type: "integer", minimum: 5, maximum: 1440, description: "How long it has to be (30 when left out)." }, day_start: str("Not before this time of day (09:00 when left out)."), day_end: str("Not after this time of day (18:00 when left out)."), weekends: { type: "boolean", description: "true: Saturdays and Sundays too." }, with: addresses("Work accounts: other people who have to be free too, as email addresses."), calendar: CAL }, required: ["from", "to", "time_zone"] } },
   { name: "create_event", title: "Create an event", run: make, description: "Puts an event in a calendar. Nobody is invited: for that use invite_people.", input: { properties: MAKE, required: ["title", "start", "time_zone"] } },
   { name: "invite_people", title: "Send an invite", run: invite, description: "Puts an event in the calendar and sends an invite to the people given.", input: { properties: { ...MAKE, people: addresses("Who is invited, as email addresses."), optional_people: addresses("Who can come but doesn't have to.") }, required: ["title", "start", "time_zone"] } },
