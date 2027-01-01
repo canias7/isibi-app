@@ -55,3 +55,9 @@ async function mateReal(f, o = {}) {
 test("SP5 a Mate's one time that is more than a year away is refused in plain words", () => mateReal(async (r, p, list) => {
   await p.click("#mtsNew"); await p.fill("#glsTask", "Do it."); await p.selectOption("#glsEvery", "once"); await p.fill("#glsAt", new Date().getFullYear() + 2 + "-02-01T09:00"); await create(p); assert.equal(await said(p), "At most a year from now"); assert.equal((await list()).length, 0);
 }));
+
+test("SP6 with a browser in another language, an alert's day is said in the page's own words, as every other date on it", async () => {
+  const w = (id, o) => ({ id, at: Date.now() - 864e5, until: Date.now() + 30 * 864e5, again: true, kind: "page", url: "https://shop.example.com/a", name: "Jacket", when: "It’s back in stock", words: "When it’s back in stock", on: ["changed"], minutes: 15, chat: "gloopy-main", task: "", ...o });
+  const x = await open({ at: "/gloopy/schedule", wait: false, answer: (k, b, u) => (/watches$/.test(u.pathname) ? { ok: true, apps: {}, connectors: [], watches: [w("w1", { ended: "found", found: new Date(2026, 9, 20, 12).getTime() })] } : /schedules$/.test(u.pathname) ? { ok: true, schedules: [], log: [] } : undefined) }), { p } = x;
+  try { const c = await p.context().newCDPSession(p); await c.send("Emulation.setLocaleOverride", { locale: "de-DE" }); await p.reload(); await p.waitForSelector("#mtsNew"); await p.click('[data-mts-top="alerts"]'); await p.waitForSelector('[data-id="w1"]'); assert.match(await p.innerText('[data-id="w1"]'), /It happened on October 20(, 2026)?, so it stopped\./); } finally { await x.end(); }
+});
