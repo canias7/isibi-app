@@ -130,7 +130,7 @@ test("SF14 a one-time cloud task that ran says so when it is opened", async () =
 });
 
 test("SF15 pressed twice, a cloud task is made once, runs once and is copied once", async () => {
-  const { openIt, p, s, end } = await coder({ tasks: [T("Daily")] }), twice = (q) => p.evaluate((x) => { const b = document.querySelector(x); b.click(); b.click(); }, q); await p.click("#mtsNew"); await p.fill("#cdsWords", "x"); await twice('.gls-dlg [type="submit"]'); await away(p); await openIt("Daily"); await twice("[data-run]"); await p.waitForFunction(() => /has started/.test(document.querySelector(".cds").textContent)); await twice("[data-copy]"); await p.waitForTimeout(400);
+  const { openIt, p, s, end } = await coder({ tasks: [T("Daily")] }), twice = (q) => p.evaluate((x) => { const b = document.querySelector(x); b.click(); b.click(); }, q); await p.click("#mtsNew"); await p.fill("#cdsName", "Once more"); await p.fill("#cdsWords", "x"); await twice('.gls-dlg [type="submit"]'); await away(p); await openIt("Daily"); await twice("[data-run]"); await p.waitForFunction(() => /has started/.test(document.querySelector(".cds").textContent)); await twice("[data-copy]"); await p.waitForTimeout(400);
   assert.deepEqual(s.sent.map((b) => (b.create ? "create" : b.run ? "run" : b.duplicate ? "copy" : "?")), ["create", "run", "copy"]); await end();
 });
 
