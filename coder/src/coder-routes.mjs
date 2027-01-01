@@ -2466,7 +2466,9 @@ export async function handleCoder(request, env, ctx, deps) {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const who = await readState(env, String(b.state || ""), Date.now());
       if (!who || who !== uid || !b.code) return json({ error: "GitHub did not connect. Try again." }, 400);
-      if (!(await finishGithub(env, bucket, uid, String(b.code), fetchFn))) return json({ error: "GitHub did not connect. Try again." }, 502);
+      // (Finished also when the app's line drops meanwhile, as a connector's.)
+      const work = finishGithub(env, bucket, uid, String(b.code), fetchFn); if (behind(ctx)) behind(ctx)(work);
+      if (!(await work)) return json({ error: "GitHub did not connect. Try again." }, 502);
       return json({ ok: true });
     }
     if (what === "disconnect" && request.method === "POST") {

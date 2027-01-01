@@ -33,6 +33,16 @@ T("CCP2 Sign in starts GitHub's own sign-in, once for two presses; one that can'
   x.asked.length = 0; await p.evaluate((g) => { const b = () => document.querySelector(g + ' [data-cx="sign"]'); b().click(); b().click(); }, G); await p.waitForURL("https://github.com/**"); assert.equal(x.asked.filter((k) => /github\/start/.test(k)).length, 1); await end(x);
 });
 
+T("CCP2b back from GitHub: on the Connectors page when it was begun there, and it says how it went; begun somewhere else, a no is said over the box, where nobody was told; each is said once", async () => {
+  const x = await connectors({ gh: "out" }), { p } = x, sign = async () => { await p.waitForSelector(G + ' [data-cx="sign"]'); await p.click(G + ' [data-cx="sign"]'); await p.waitForURL("https://github.com/**"); };
+  await p.route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>GitHub</h1>" }));
+  await sign(); await p.goto("https://gofarther.test/?github=failed"); await note(p, "GitHub did not connect. Try again."); assert.equal(new URL(p.url()).pathname + new URL(p.url()).search, "/plugins/connectors");
+  await sign(); await p.goto("https://gofarther.test/?github=connected"); await note(p, "GitHub is connected.");
+  await sign(); await p.goto("https://gofarther.test/?github=finish&code=c&state=s"); await note(p, "GitHub did not connect. Try again.");
+  await p.goto("https://gofarther.test/?github=failed"); await p.waitForFunction(() => { const e = document.querySelector("#gfApp :is(#cdNlErr, .cd-errbar)"); return e && e.textContent === "GitHub did not connect. Try again." && e.getClientRects().length; }); assert.equal(await p.locator("#gfApp .mcx").count(), 0);
+  await p.goto("https://gofarther.test/?github=connected"); await p.waitForSelector("#gfApp :is(#cdNlIn, #cdIn)"); await p.waitForTimeout(700); assert.equal(await p.locator("#gfApp :is(#cdNlErr, .cd-errbar, .mcx)").count(), 0); await end(x);
+});
+
 T("CCP3 GitHub's page: On/Off, Disconnect, the line, Read-only and Write/delete tools; choices are saved one by one and for a group, stay after a reload, and are Coder's own", async () => {
   for (const phone of [false, true]) {
     const x = await opened({ phone }), { p } = x, t = (await p.innerText(".mcx-m")).replace(/\s+/g, " "); assert.match(t, /^GitHub On Disconnect Work on your repositories and pull requests in cloud chats\. Tool permissions Read-only tools /); assert.deepEqual(await p.$$eval("section[data-g]", (l) => l.map((e) => e.querySelectorAll("li").length)), [2, 5]); assert.doesNotMatch(t, /https?:|every pull request|Review a pull request|Auto-fix a pull request/);

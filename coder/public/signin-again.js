@@ -18,12 +18,14 @@
   /**
    * A SIGN-IN THAT CAME BACK TO AN APP, FINISHED (`call`: the page's own; `q`: what came with it). A phone that has just come back from its browser often has
    * no line for a moment, and the sign-in was lost with that one call. Asked again then: the server finishes each once, and says so the next time. 2027-01-01.
+   * `github`: GitHub's, the same way. Its second no may be for one that arrived though its answer was lost, so it is asked whether GitHub is connected.
    */
-  async function finishIt(call, q) {
-    const body = JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' });
+  async function finishIt(call, q, github) {
+    const ask = (path, o) => Promise.resolve(call(path, o)).catch(() => null), body = JSON.stringify(github ? { code: q.code || '', state: q.state || '' } : { code: q.code || '', state: q.state || '', iss: q.iss || '' });
     for (let i = 0; ; i++) {
-      const r = await Promise.resolve(call('/connectors/finish', { method: 'POST', body, limit: 90000 })).catch(() => null);
-      if ((r && r.status && r.status < 500) || i > 2) return r || { status: 0, data: {} };
+      const r = await ask(github ? '/github/finish' : '/connectors/finish', { method: 'POST', body, limit: 90000 });
+      if (github && i && r && r.status && r.status !== 200) { const g = await ask('/github'); return g && g.status === 200 && g.data && g.data.connected ? { status: 200, data: {} } : r; }
+      if ((r && r.status && (github || r.status < 500)) || i > 2) return r || { status: 0, data: {} };
       await new Promise((ok) => setTimeout(ok, [1000, 3000, 6000][i]));
     }
   }

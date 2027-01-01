@@ -278,7 +278,7 @@
 
     /** What was asked for with it, once the lists are here. */
     function asked() {
-      const c = String(popts.confirm || '').toLowerCase(); if (c) { const [n, m] = c.split('@'); open(one(c) ? 'i:' + c : m === 'gofarther' ? 'l:' + n : 'm:' + c); } else if (popts.add !== undefined) add(String(popts.add || ''), !!popts.add && popts.look !== false);
+      const c = String(popts.confirm || '').toLowerCase(); if (c) { const [n, m] = c.split('@'); open(one(c) ? 'i:' + c : m === 'gofarther' ? 'l:' + n : 'm:' + c); } else if (popts.add !== undefined) { add(String(popts.add || ''), !!popts.add && popts.look !== false); if (popts.why && V.win) { V.win.err = String(popts.why); V.win.paint(); } } // (`why`: its GitHub sign-in didn't work)
     }
     let first = true;
     const start = async () => { if (!(await read())) return; if (first) { first = false; if (!V.id) asked(); else look(); if (V.id && V.mine && !cur()) draw(); setTimeout(() => { if (alive()) checkNew(); }, 0); if (HERE) HERE.pluginSync().then((s) => { V.sync = s || null; if (alive() && V.id && V.n < 0) draw(); }, () => {}); } };

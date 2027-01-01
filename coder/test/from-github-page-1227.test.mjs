@@ -119,7 +119,9 @@ T("FGP10 your repositories: private and public, their own search, one chosen or 
 T("FGP11 not connected: Connect GitHub goes to GitHub and comes back to the window, with the link that was typed", async () => {
   const x = await fromGithub(), { p } = x; await x.ctx.route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Sign in to GitHub</h1>" }));
   await p.click('[data-fg="add"]'); await p.waitForSelector(".fg-cgh"); await p.fill("#fgLink", "acme/three"); await p.click(".fg-cgh"); await p.waitForURL(/^https:\/\/github\.com\/login\/oauth/); await p.goto("https://gofarther.test/?github=connected"); await p.waitForSelector("#fgLink"); assert.equal(await p.inputValue("#fgLink"), "acme/three"); assert.equal(path_(p), "/plugins");
-  await p.goto("https://gofarther.test/?github=connected"); await p.waitForTimeout(700); assert.equal(await p.$(sel.win), null, "only once"); await ok(x);
+  await p.goto("https://gofarther.test/?github=connected"); await p.waitForTimeout(700); assert.equal(await p.$(sel.win), null, "only once");
+  // (GitHub said no: the window is back, and says so.)
+  await p.goto("https://gofarther.test/plugins"); await p.click('[data-fg="add"]'); await p.waitForSelector(".fg-cgh"); await p.click(".fg-cgh"); await p.waitForURL(/^https:\/\/github\.com\/login\/oauth/); await p.goto("https://gofarther.test/?github=failed"); await p.waitForSelector(".fg-w .mcx-e"); assert.equal(await p.textContent(".fg-w .mcx-e"), "GitHub did not connect. Try again."); await ok(x);
 });
 
 T("FGP12 a plugin's settings: open by themselves when it can't work without them, else behind a word; a secret is never shown", async () => {

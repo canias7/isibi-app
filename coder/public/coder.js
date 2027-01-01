@@ -996,12 +996,16 @@
     if (mates) { window.MateConnectors.back({ how: ok ? (r.data.unread ? 'unread' : 'connected') : bad ? r.data.why : 'failed', account: bad ? r.data.account : '', id: ok || bad ? r.data.id : '', name: ok || bad ? r.data.name : '', no: (r.data && r.data.code) || (q && q.why) || '' }); window.GloopyView.connectors(true); } else window.CoderView.connectors(false, ok && !r.data.unread ? window.MateConnectors.signed(r.data.name) : bad || window.MateConnectors.unfinished((r.data && r.data.code) || (q && q.why)));
     window.dispatchEvent(new CustomEvent('gf:signin-done'));
   }
-  const ghStart = async () => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
+  // (`page`: begun on the Connectors page, so it comes back there, as every other one on it. Kept for this tab, for as long as the sign-in lasts. 2027-01-01.)
+  const GH_FROM = 'gf_gh_page', ghFrom = (on) => { let was = 0; try { was = Number(sessionStorage.getItem(GH_FROM)) || 0; if (on) sessionStorage.setItem(GH_FROM, String(Date.now())); else sessionStorage.removeItem(GH_FROM); } catch (e) { /* back on the chat, then */ } return Date.now() - was < 15 * 60000; };
+  const ghStart = async (page) => { const r = await call('/github/start').catch(() => null); if (r && r.status === 200 && r.data && r.data.url) { ghFrom(page === true); outSignIn(r.data.url); return { status: 200 }; } return r && r.status !== 200 ? r : { status: 0, data: { error: 'GitHub could not be opened. Try again.' } }; };
   async function connectGithub() {
     const r = await ghStart(); if (r.status === 200) return true;
-    S.error = (r.data && r.data.error) || 'GitHub could not be opened. Try again.'; draw();
+    ghNot((r.data && r.data.error) || 'GitHub could not be opened. Try again.');
     return false;
   }
+  /** Why GitHub didn't connect, where it is seen: New chat has its own line for it, and never showed the chats' (since December nobody was told). 2027-01-01. */
+  function ghNot(t) { if (S.phase === 'pick') { S.clErr = t; S.local = S.local || {}; S.local.error = t; } else S.error = t; draw(); }
   async function disconnectGithub() {
     const r = await call('/github/disconnect', { method: 'POST' }).catch(() => null);
     if (!r || r.status !== 200) return r;
@@ -21805,12 +21809,13 @@
       // (A payment account connected in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
       if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.told((r.status === 200 && r.data && r.data.done) || ''); }); }
       if (q.has('github') && !GLOOPY) {
-        const g = q.get('github'), add = window.CoderFromGithub && window.CoderFromGithub.returned(), done = () => load().then((x) => { if (add && window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'github', { add: add.add, look: false }); return x; }); // (begun in From GitHub's Add window: back there)
+        const g = q.get('github'), add = window.CoderFromGithub && window.CoderFromGithub.returned(), here = ghFrom(false) && !add, NO = 'GitHub did not connect. Try again.';
+        // (`bad`: why not. Begun in From GitHub's Add window, or on the Connectors page: back there, and said there.)
+        const done = (bad) => { if (here) { showConnectors(bad || window.MateConnectors.signed('GitHub')); return load(); } return load().then((x) => { if (add && window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'github', { add: add.add, look: false, why: bad }); else if (bad) ghNot(bad); return x; }); };
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
         // (GitHub's first return came without this browser's cookie: finished here, signed in. 2026-11-29.)
-        if (g === 'finish') { return call('/github/finish', { method: 'POST', body: JSON.stringify({ code: q.get('code') || '', state: q.get('state') || '' }) }).then((r) => { if (r.status !== 200) S.error = 'GitHub did not connect. Try again.'; return done(); }); }
-        if (g !== 'connected') S.error = g === 'failed' ? 'GitHub did not connect. Try again.' : 'GitHub is not set up for Coder yet.';
-        return done();
+        if (g === 'finish') return window.SigninAgain.finish(call, { code: q.get('code'), state: q.get('state') }, true).then((r) => done(r.status === 200 ? '' : NO));
+        return done(g === 'connected' ? '' : g === 'failed' ? NO : 'GitHub is not set up for Coder yet.');
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 1000000); } catch (e) {} }
@@ -21918,7 +21923,7 @@
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
   if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, fold: foldText, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], mateConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey },
     coderConnectors: { call, signIn: outSignIn, badge: cxBadge, title: cxTitle, urlKey: cxUrlKey, esc, icon: CX_ICON, desk: DESKTOP_LOCAL,
-      gh: { mark: GH_MARK, read: () => ghEnsure(true).then(() => { if (S.reposErr) { S.repos = null; S.reposErr = ''; } return S.ghFail ? null : S.github; }), connect: ghStart, disconnect: disconnectGithub },
+      gh: { mark: GH_MARK, read: () => ghEnsure(true).then(() => { if (S.reposErr) { S.repos = null; S.reposErr = ''; } return S.ghFail ? null : S.github; }), connect: () => ghStart(true), disconnect: disconnectGithub },
       lm: { target: mcpTarget, ask: mcpAsk, openSignIn: mcpOpenSignIn, signInBox: mcpSignInBox, addForm: mcpAddForm, whyTitle: mcpWhyTitle, whyHTML: mcpWhyHTML, skippedHTML: mcpSkippedHTML, STATUS: MCP_STATUS, KIND: MCP_KIND, TOOLS_FAILED: MCP_TOOLS_FAILED, CHEV: CX_CHEV } },
     chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
