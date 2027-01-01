@@ -177,3 +177,27 @@ test("AG14 a renewed sign-in the app doesn't know yet for a moment: asked once m
     if (what === "Reconnect") assert.equal(!!r.data.signIn, !good, name);
   }))));
 });
+
+test("AG15 signed in, and the app says no to the whole account (a 403 as it is connected to): said as that and the sign-in stays, not \"Needs sign-in\" each time it was given; a sign-in that did end still asks", async () => {
+  const said = /^the MCP server said no to this account \(403\): .*not turned on for your workspace/, words = (t) => assert.match(t, /^You’re signed in, but it says no to this account\. Its plan or its administrator may not allow this\./);
+  for (const side of SIDES) for (const exp of [3600, 0]) for (const renews of [true, false]) {
+    const name = [side, exp, renews].join(", "), b = store(), w = service({ exp: exp || undefined }), go = browser(b, w); let no403 = true;
+    w.hook = async (u, init) => { const t = String((init.headers || {}).authorization || "").slice(7); if (u.pathname === "/token" && !renews) { const f = Object.fromEntries(new URLSearchParams(init.body)); const n = "only-" + f.code; w.valid.add(n); return Response.json({ access_token: n, ...(exp ? { expires_in: exp } : {}) }); } return no403 && u.pathname === "/mcp" && w.valid.has(t) ? Response.json({ error: "MCP is not turned on for your workspace" }, { status: 403 }) : null; };
+    const r = await go("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" }), id = r.data.connector.id, one = async () => (await list(b, side))[0], use = () => M.callTool(envOf(b), b, UID, id, "read_mail", {}, { side, fetchFn: w.fetchFn });
+    assert.match((await go.back(r.data.signIn)).to, /connector=noaccess/, name); assert.equal((await one()).status, "error", name); assert.match((await one()).error, said, name);
+    const shown = (await go("GET", "/connectors" + q(side))).data.connectors[0]; words(shown.error); assert.equal(/It said: “.*not turned on for your workspace”\.$/.test(shown.error), side === "coder", name);
+    const look = await go("POST", "/connectors/" + id + q(side), { later: true }); assert.equal(look.data.connector.status, "error", name); assert.equal(look.data.signIn, undefined, name);
+    await M.refreshTools(envOf(b), b, UID, { side, fetchFn: w.fetchFn, force: true }); assert.equal((await one()).status, "error", name);
+    // (Pressed: renewed, it says so again. One that can't be renewed is offered its sign-in, as another account may do.)
+    const pressed = await go("POST", "/connectors/" + id + q(side), {}); assert.equal(!!pressed.data.signIn, !renews, name); if (renews) words(pressed.data.connector.error);
+    if (!renews) assert.match((await go.back(pressed.data.signIn)).to, /connector=noaccess/, name);
+    // Allowed there since: it works by itself, with the same sign-in. Not allowed any more while it is used: its call says so, and it stays signed in.
+    no403 = false; await M.refreshTools(envOf(b), b, UID, { side, fetchFn: w.fetchFn }); assert.equal((await one()).status, "ok", name); assert.equal((await use()).isError, false, name);
+    w.valid.clear(); w.live.clear(); assert.match((await use()).text, /sign in again/, name); assert.equal((await one()).status, "auth", name);
+  }
+});
+
+test("AG16 the same no in the middle of its use: the call says so, and it stays signed in", async () => {
+  for (const side of SIDES) { const { b, w, id } = await app(side); w.hook = (u, init) => (u.pathname === "/mcp" && init.method === "POST" && w.valid.has(String((init.headers || {}).authorization || "").slice(7)) ? Response.json({ error: "Your plan has no MCP" }, { status: 403 }) : null);
+    const r = await M.callTool(envOf(b), b, UID, id, "read_mail", {}, { side, fetchFn: w.fetchFn }); assert.equal(r.isError, true); assert.doesNotMatch(r.text, /sign in again/); assert.match(r.text, /said no to this (?:account|one)/); assert.equal(await row(b, side), "ok"); }
+});

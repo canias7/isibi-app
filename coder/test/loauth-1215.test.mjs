@@ -80,6 +80,7 @@ function world(o = {}) {
       log.push(["mcp", tok, init.method || "GET"]);
       if (init.method === "DELETE") return NO(200);
       if (!(good.has(tok) || (o.anonymousOk && !tok))) return new Response("no", { status: 401, headers: { "www-authenticate": "Bearer resource_metadata=\"" + (o.prmAt || "https://srv.dev/.well-known/oauth-protected-resource/mcp") + "\"" } });
+      if (o.shut) return new Response("no", { status: 403 });
       const msg = JSON.parse(init.body);
       if (!("id" in msg)) return NO(202);
       if (msg.method === "tools/call" && msg.params.name === "write_thing" && !o.scopeOk) return new Response("", { status: 403, headers: { "www-authenticate": "Bearer error=\"insufficient_scope\", scope=\"write\", resource_metadata=\"https://srv.dev/.well-known/oauth-protected-resource/mcp\"" } });
@@ -313,6 +314,23 @@ test("LO7c a refused refresh: needs authentication, \"needs you to sign in again
     assert.match(out.text, /^error: "srv" needs you to sign in again/);
     s = statusOf(mcp, "srv");
     assert.equal(s.status, "needs authentication"); assert.match(s.why, /needs you to sign in again/);
+  } finally { await mcp.close(); c.done(); }
+});
+
+test("LO7c2 signed in, and it says no to the whole account (a 403 with no permission named): said as that, not a sign-in asked for again each time; with no sign-in yet it still asks", async () => {
+  const c = computer(), o = { good: ["live"], shut: true }, w = world(o);
+  addSrv(c);
+  let store = stored(c, { access_token: "live", refresh_token: "r" }), mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn, auth: store });
+  try {
+    await mcp.sync(); let s = statusOf(mcp, "srv");
+    assert.equal(s.status, "failed"); assert.match(s.why, /^You’re signed in, but it says no to this account/); assert.equal(s.signedIn, true); assert.ok(store.get(EP), "the sign-in is kept");
+    o.shut = false; await mcp.act({ action: "reconnect", server: "srv" }); assert.ok(await until(() => statusOf(mcp, "srv").status === "connected"));
+    // (Its time is over and nothing renews it: it may have ended, so it asks.)
+    await mcp.close(); o.shut = true; store = stored(c, { access_token: "live", refresh_token: "", expires_at: Date.now() - 1000 }); mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn, auth: store });
+    await mcp.sync(); assert.equal(statusOf(mcp, "srv").status, "needs authentication");
+    await mcp.close();
+    const c2 = computer(); addSrv(c2); mcp = L.makeLocalMcp({ home: c2.home, folder: c2.folder, choicesFile: c2.choicesFile, fetchFn: async (u, i = {}) => (String(u) === "https://srv.dev/mcp" ? new Response("no", { status: 403 }) : w.fetchFn(u, i)) });
+    await mcp.sync(); assert.equal(statusOf(mcp, "srv").status, "needs authentication"); c2.done();
   } finally { await mcp.close(); c.done(); }
 });
 

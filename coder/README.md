@@ -3937,6 +3937,9 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
   (`connectors/pending/<state>.done.json`), so its return page loaded again says the same. The sign-in is saved before the tools are read.
 - A sign-in is renewed by one copy of the Worker at a time: it first writes `connectors/<uid>/renewing-<account>.json`, only if none is there
   (`claimRenewal`; it runs out by itself), and the others use what it saved. A renewed one the storage would not take is used and saved later.
+- A 403 while connecting, with a sign-in that is good (just given, just renewed, or not run out), is the app's no to that account, not the end of
+  the sign-in (`saidNo`, 2027-01-01): the connector is "Not working" with that reason, and no sign-in is opened by itself. One whose sign-in can't be
+  renewed is offered it at Reconnect, as another account may do. The desktop app's own web connectors say the same (`container/local-mcp.mjs`).
 - Two connectors whose names are typed the same are numbered (`typedNames`: `@x:`, `@x2:`), worked out from the list, never kept.
 - Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
   leaves nothing behind.

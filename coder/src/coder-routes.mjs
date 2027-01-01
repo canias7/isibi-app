@@ -2338,7 +2338,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Finished also when the page is closed meanwhile.)
       const work = finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce, iss: url.searchParams.get("iss") || "", fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
       // (`done`: this page loaded again, after it was connected.)
-      const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
+      const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = d.noAccess ? "noaccess" : "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
     }
     // (Which account it was goes by its id: the page has its name in the list.)
     catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed&why=" + encodeURIComponent(signInCode((e && e.code) || "save"))) + whose); }
@@ -2535,7 +2535,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const work = finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
       try { const d = done = await work.catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", code: signInCode((e && e.code) || "save"), ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
-      return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true } : {}) }); // (`again`: it was finished before)
+      return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true, ...(done.noAccess ? { noAccess: true } : {}) } : {}) }); // (`again`: it was finished before)
     }
     // "SIGN IN TO NOTION AGAIN" (signin-ended.mjs): the card a chat has for a sign-in that ended and that a schedule or an alert needs, and its Not now.
     if (cid === "ended" && parts.length === 2) {

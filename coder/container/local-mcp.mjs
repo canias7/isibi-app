@@ -658,6 +658,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers);
         rec.again = row.type !== "stdio" && !rec.auth && (s.passing === true || transientError(s.error));
         const seen = seenOf(row.key);
+        // (SIGNED IN, AND IT SAYS NO TO THE ACCOUNT, a 403 with no permission named: "needs authentication" led to Sign in, back, and the same again. 2027-01-01.)
+        // (Its time is over, or nobody said how long it lasts and it is not new: it may have ended.)
+        const own = row.signedIn && auths.get(signInKey(row)), good = !!own && (own.expires_at ? own.expires_at > now() : now() - (own.at || 0) < 600_000);
+        if (rec.auth && good && !seen.scope && !seen.expired && /HTTP 403\b/.test(s.error)) { rec.auth = false; rec.error = "You’re signed in, but it says no to this account (HTTP 403). Its plan or its administrator may not allow this."; }
         if (rec.auth && seen.scope) rec.error = morePermsWhy(row, seen.scope.scope);
         else if (rec.auth && row.signedIn && seen.expired) rec.error = signAgainWhy(row.name);
         else if (rec.auth && isWeb(row) && signIns.unsure(whoOf(row))) rec.error = "Sign in again: more than one connector on this computer uses this address, and the sign-in saved here did not say which one it was for. Each has its own from now on.";

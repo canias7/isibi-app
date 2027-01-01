@@ -34,11 +34,15 @@ export function whyNotConnectedCoder(e, how) {
   return own(s).slice(0, 300);
 }
 const own = (s) => { const t = String(s).replace(/\b(the|this|that) MCP server(?=[’']s\b)/gi, "$1 connector").replace(/\b(the|this|that) MCP server\b/gi, "$1 connector’s server"); return t.charAt(0).toUpperCase() + t.slice(1); };
+/** (The page says the same as it comes back from the sign-in: public/mate-connectors.js, NOACCESS.) */
+const NO_ACCESS = "You’re signed in, but it says no to this account. Its plan or its administrator may not allow this.";
 /** Why one on the list isn't working, from what was kept of it (`error`): what it means and what to do. `mates`: no server's words at all. */
 export function whyNotWorking(error, mates = false) {
   const s = String(error || ""); if (!s) return "";
   if (/answered 429/.test(s)) return "It is being asked too often right now. Press Reconnect in a few minutes.";
   if (/answered 5\d\d|sign-in server refused \((?:429|5\d\d)\b/.test(s) || SILENT.test(s)) return "It isn’t answering right now. Press Reconnect in a few minutes.";
+  // (Signed in, and its tools are not for this account: coder-mcp.mjs saidNo. Its own words on Coder's page alone, as any other's. 2027-01-01.)
+  if (/said no to this account/.test(s)) { const w = /\(403\): (.+)$/s.exec(s); return NO_ACCESS + (w && !mates ? " It said: “" + w[1].replace(/[“”"]/g, "").replace(/\.$/, "") + "”." : ""); }
   if (/too large to keep/.test(s)) return "It has more tools than can be kept here.";
   return mates && /MCP server/.test(s) ? "Something is wrong on its side. Press Reconnect. If that doesn’t help, disconnect it and connect it again." : own(s);
 }
