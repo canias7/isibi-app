@@ -142,7 +142,7 @@ test("OP4 browser (plain browser, no desktop app): no computer's chats in the li
     await p.waitForSelector("#cdLocalAway");
     assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on DESKTOP-R1DR3A4. Open it in the desktop app there to continue.");
     const st = await p.$eval("#cdLocalAway", (n) => { const c = getComputedStyle(n); return { b: c.borderTopStyle, w: c.borderTopWidth, bg: c.backgroundColor, pad: c.paddingTop, pl: c.paddingLeft }; });
-    assert.equal(st.b, "none"); assert.equal(st.w, "0px"); assert.equal(st.bg, "rgba(0, 0, 0, 0)"); assert.equal(st.pad, "0px"); assert.equal(st.pl, "42px");
+    assert.equal(st.b, "none"); assert.equal(st.w, "0px"); assert.equal(st.bg, "rgba(0, 0, 0, 0)"); assert.equal(st.pad, "0px"); assert.equal(st.pl, "56px"); // (where the answer’s words start)
     await shot(p, "browser-lives-on");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

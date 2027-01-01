@@ -1498,7 +1498,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-cpr-t a { color: #ebebeb }
 #gfApp .cd-cpr-ok { color: #91d6a9 }
 #gfApp .cd-cpr-bad { color: #d86e64 }
-#gfApp .cd-cpr-go { color: #212121; background: #e0e0e0 }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { color: #9f9f9f }
 #gfApp .cd-cpr-err { color: #d86e64 }
 #gfApp .cd-cpr-patch { color: #9f9f9f }

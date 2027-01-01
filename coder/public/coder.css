@@ -169,6 +169,7 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-hbtn:hover { border-color: #151515; }
 .cd-hbtn[aria-pressed="true"] { background: #151515; color: #fff; border-color: #151515; }
 .cd-changes { max-width: 760px; margin: 12px auto 0; width: calc(100% - 40px); border: 1px solid #e8e8e8; border-radius: 12px; background: #fff; max-height: 42vh; overflow: auto; }
+html.ph .cd-changes { margin-bottom: 12px; } /* (the first message doesn’t touch it) */
 .cd-changes-sum { padding: 10px 16px; font-size: 13px; color: #545454; border-bottom: 1px solid #efefef; }
 .cd-compare { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #efefef; font-size: 13px; color: #545454; }
 .cd-compare select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid #d9d9d9; border-radius: 8px; background: #fff; color: #282828; max-width: 60%; }
@@ -1323,7 +1324,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; min-width: 160px; }
 #gfApp .cd-title-sep { display: block; height: 1px; background: #e8e8e8; margin: 4px 2px; }
 #gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
-#gfApp .cd-local-away.cd-arch { display: flex; align-items: center; gap: 12px; padding-left: 56px; } @media (max-width: 640px) { #gfApp .cd-local-away.cd-arch { padding-left: 46px; } } /* (where the bubbles’ words start, 2026-12-31) */
+#gfApp .cd-local-away.cd-arch { display: flex; align-items: center; gap: 12px; }
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
 #gfApp .cd-title-bar[role="button"] { cursor: text; }
 #gfApp .cd-title-edit { position: relative; display: inline-flex; flex: 0 2 auto; min-width: 12ch; }
@@ -2103,8 +2104,8 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-nl-private small { display: block; font-size: 12px; color: #6c6c6c; }
 #gfApp .cd-priv-chip { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #efefef; color: #5a5a5a; font: 500 11.5px/1.6 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 /* ("This chat lives on …" floats as plain grey text, no box or border: nothing in the chat is a card. Owner, 2026-12-17.) */
-#gfApp .cd-local-away { margin: 8px 0 14px; max-width: none; padding: 0 0 0 42px; border: 0; border-radius: 0; background: none; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; text-align: left; }
-@media (max-width: 640px) { #gfApp .cd-local-away { padding-left: 32px; } }
+#gfApp .cd-local-away { margin: 8px 0 14px; max-width: none; padding: 0 0 0 56px; border: 0; border-radius: 0; background: none; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; text-align: left; }
+@media (max-width: 640px) { #gfApp .cd-local-away { padding-left: 46px; } } /* (where the bubbles’ words start, 2026-12-31) */
 #gfApp .cd-cloud-paused { margin: 8px auto 14px; max-width: 520px; padding: 12px 14px; border: 1px solid #d4d4d4; border-radius: 12px; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #464646; text-align: center; }
 #gfApp .cd-btn:disabled { opacity: .5; cursor: not-allowed; }
 #gfApp .cd-trust-path { display: block; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f4f4f4; border-radius: 8px; padding: 8px 10px; margin: 8px 0 4px; word-break: break-all; color: #151515; }
@@ -3294,8 +3295,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-cpr-bad { color: #b3382c; }
 #gfApp .cd-cpr-r { flex: none; display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
 #gfApp .cd-cpr-sw { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-#gfApp .cd-cpr-go { font: 500 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #fff; background: #1e1e1e; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-#gfApp .cd-cpr-go:disabled { opacity: .45; cursor: default; }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { margin: 2px 0 0; font: 13px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }
 #gfApp .cd-cpr-err { color: #b3382c; }
 #gfApp .cd-cpr-patch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 16px; font: 13px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6a6a6a; }

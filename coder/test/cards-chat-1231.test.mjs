@@ -129,3 +129,13 @@ for (const [where, o] of [...WAYS, SMALL]) test("CC81 a feedback report, typed i
   for (const x of ["q", "l", "n", "t", "d"]) assert.deepEqual(got.mate[x].slice(2), got.coder[x].slice(2), x);
 });
 
+for (const [where, o] of [...WAYS, SMALL]) test("CC124 and See changes: a chat on another computer starts where an archived one does; its downloads are round, and on a phone the first message has room: " + where, skip, async () => {
+  const show = async (project, state) => { const c = await open("coder", [u("Hi"), end("Hello.")], { ...o, project }); await c.p.evaluate((x) => { const s = window.CoderView._state; Object.assign(s, x.s || {}); if (x.p) Object.assign(s.project, x.p); window.CoderView.toChat("c1"); }, state || {}); await c.p.waitForTimeout(300); return c; };
+  const start = async (q, ...x) => { const c = await show(...x); await c.p.waitForSelector(c.A + q); const at = await c.p.evaluate(([A, sel]) => { const g = document.createRange(); g.selectNodeContents(document.querySelector(A + sel).firstChild); return [Math.round(g.getClientRects()[0].left), Math.round((document.querySelector(A + ".cd-ai .cl-say") || document.querySelector(A + ".cd-ai")).getBoundingClientRect().left) + 14]; }, [c.A, q]); await c.end(); return at; };
+  const arch = await start("#cdArchived", {}, { p: { archived: T } }), away = await start("#cdLocalAway", {}, { p: { where: "local", kind: "folder", repo: "", folder: "/work/my-shop", computer: "Studio", computerId: "f".repeat(32) } }); assert.equal(away[0], arch[0]); assert.equal(away[0], away[1], "where the bubbles’ words start");
+  const files = { files: [{ path: "src/cart.js", add: 4, del: 9, patch: "" }], add: 4, del: 9 };
+  for (const [q, words, project] of [["#cdZip", "Download everything", { scratch: true, repo: "", branch: "" }], ["#cdCprPatch", "Download patch", { readOnly: true }]]) {
+    const c = await show(project, { s: { showChanges: true, changes: files } }), b = await c.p.$eval(c.A + q, (e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.innerText, s.backgroundColor, s.color, parseFloat(s.borderRadius) >= r.height / 2, r.right <= innerWidth]; }), bright = (x) => +/\d+/.exec(x)[0]; assert.deepEqual([b[0], b[3], b[4]], [words, true, true]); assert.ok(/dark/.test(where) ? bright(b[1]) > 200 && bright(b[2]) < 60 : bright(b[1]) < 60 && bright(b[2]) > 200, "the main one: " + b);
+    const gap = await c.p.evaluate((A) => document.querySelector(A + ".cd-thread .cd-bubble").getBoundingClientRect().top - document.querySelector(A + ".cd-changes").getBoundingClientRect().bottom, c.A); assert.ok(gap >= 12, "room before the first message: " + gap); await c.p.click(c.A + q); await c.p.waitForTimeout(200); await c.ctx.close();
+  }
+});

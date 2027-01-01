@@ -3797,6 +3797,7 @@ both, beside the ask card, on a computer, a phone, a 320px phone and in the dark
   the card is as wide as an answer. The code name is the title's tooltip.
 - A feedback report (`fbFieldsHTML`, typed or in Settings, Help): the fields of an app's form (`.cd-el-in`), round.
 - What is scheduled here (`/scheduled`, `.cd-cron`): the gray card of what is in the context and what its loops used.
+- A chat that is on another computer: its line starts where the answers' words do, as an archived chat's. The downloads in See changes are the small round button.
 
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by
