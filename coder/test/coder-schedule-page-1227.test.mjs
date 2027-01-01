@@ -143,3 +143,10 @@ test("CS21 an alert's run the person stopped says Cancelled, as a task's, not Fa
   const { p, alertsTab, end } = await page({ alerts: [A("Stopped", { runs: [{ at: now - H, state: "cancelled", chat: "c2" }] })] }); await alertsTab(); assert.doesNotMatch(await p.innerText("li[data-id]"), /Failed/);
   await p.click("li[data-id] [data-open]"); await p.waitForSelector(".mts-open .cds-recents .mts-rec"); const h = await p.innerText(".cds-recents"); assert.match(h, /Cancelled/); assert.doesNotMatch(h, /Failed|Done/); await end();
 });
+
+test("CS22 a chat's own timers on the website: one clock in a line, its zone only when it isn't the one here (2027-01-01)", async () => {
+  const c = (id, when) => ({ id, kind: "cron", chat: "c1", chatTitle: "Shop", prompt: id, when, next: +mid(1) + 9.5 * H, enabled: true });
+  const { p, end } = await page({ chats: [c("One", "every weekday at 09:30 " + tz), c("Two", "every day at 17:00 Pacific/Auckland"), c("Three", "every 2 hours at :07"), c("Four", "Dec 22 at 09:33 " + tz + " (once)")] });
+  const l = (await p.$$eval("[data-goto] small", (x) => x.map((e) => e.textContent))).map((x) => x.replace(/\s+/g, " "));
+  assert.match(l[0], /^Every weekday at 9:30 AM · next tomorrow at 9:30 AM · Shop$/); assert.match(l[1], /^Every day at 5:00 PM \(Auckland time\) · next /); assert.match(l[2], /^Every 2 hours at :07 · next /); assert.match(l[3], /^Dec 22 at 9:33 AM \(once\) · next /); await end();
+});

@@ -16184,7 +16184,7 @@
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
   // when that is not today. The time is when it really fires: a one-time timer set on :00, :15, :30 or :45 goes up to 5 minutes early.)
   // (A cloud chat's words come with their zone: said only when it isn't the one here. "Every day at 09:30 America/New_York · next 9:30 AM" had two clocks. 2027-01-01.)
-  const ctClock = (w) => String(w || '').replace(/ at (\d{2}):(\d{2})(?: (\S+))?$/, (m, h, mi, z) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()) + (z && z !== lcZone() ? ' ' + z : ''));
+  const ctClock = (w) => String(w || '').replace(/ at (\d{2}):(\d{2})(?: (\S+))?$/, (m, h, mi, z) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()) + (z && z !== lcZone() ? ' (' + z.split('/').pop().replace(/_/g, ' ') + ' time)' : ''));
   const lcWordsShown = (c) => ctClock(lcWords(c));
   const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
   const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');

@@ -21,7 +21,7 @@ test("TW2 on the Schedule page a cloud chat's one reads in the same clock, its z
   const was = process.env.TZ; process.env.TZ = "America/New_York";
   try {
     for (const cron of ["30 9 * * *", "0 17 * * 1-5", "5 0 * * 0", "0 9 1 * *", "7 */2 * * *", "*/5 * * * *"]) assert.equal(P.ctClock(cronWords(cron, "America/New_York")), P.lcWordsShown({ cron }), cron);
-    assert.match(P.ctClock(cronWords("30 9 * * *", "America/New_York")), /^every day at 9:30\sAM$/); assert.match(P.ctClock(cronWords("30 9 * * *", "Europe/London")), /^every day at 9:30\sAM Europe\/London$/); assert.equal(P.ctClock("every hour"), "every hour"); assert.equal(P.ctClock(undefined), "");
+    assert.match(P.ctClock(cronWords("30 9 * * *", "America/New_York")), /^every day at 9:30\sAM$/); assert.match(P.ctClock(cronWords("30 9 * * *", "Europe/London")), /^every day at 9:30\sAM \(London time\)$/); assert.equal(P.ctClock("every hour"), "every hour"); assert.equal(P.ctClock(undefined), "");
     const row = cut("      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push("); assert.match(row, /ctWhen\(ctClock\(x\.when\), true,/);
     // (The line over the box, and the list of what goes on in the chat, here and in the cloud.)
     assert.match(PAGE, /const says = 'Loop is on · ' \+ \(x\.wake \? [^:]+ : lcWordsShown\(c\) \+ ', next at '/); assert.match(PAGE, /when: lcWordsShown\(c\) \+ \(c\.recurring \? '' : ', once'\) \+ ' · next run '/); assert.match(PAGE, /when: \(x\.humanSchedule \? ctClock\(x\.humanSchedule\) : ''\)/);
