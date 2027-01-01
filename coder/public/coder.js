@@ -2132,7 +2132,7 @@
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
   const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
-  const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
+  const TRUST_TEXT = 'Coder can read, change and run files in this folder on this computer. If the folder has settings of its own, the commands in them that start by themselves run once you trust it. What they allow without asking, and their extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions. Only trust a folder you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   // GITHUB-EVENT TASKS (owner, 2026-12-10, back for local): the task starts when the event happens in the repository, while the
   // desktop app is open (Coder's Worker queues the event; desktop/scheduled.js fireEvent starts the run).
@@ -14667,8 +14667,8 @@
     // (WHAT REALLY HAPPENS, 2026-12-04: the window said all of these "also apply" once trusted. The hooks do; the allow rules
     // and extra folders are held back until "Trust this folder’s settings" is ticked on the Permission rules page.)
     const held = (g.allow || []).length || (g.dirs || []).length;
-    return '<div class="cd-trust-grants"><p class="cd-trust-note">This folder’s ' + esc((g.files || []).join(' and ')) + ' asks for the following.' + ((g.hooks || []).length ? ' Its hooks run once you trust the folder.' : '') + (held ? ' Its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page.' : '') + '</p>' +
-      list('Hooks that run commands (on once trusted)', g.hooks) + list('Allowed without asking (off until you tick the box)', g.allow) + list('Extra folders Coder may use (off until you tick the box)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
+    return '<div class="cd-trust-grants"><p class="cd-trust-note">This folder’s ' + esc((g.files || []).join(' and ')) + ' asks for the following.' + ((g.hooks || []).length ? ' Its commands that start by themselves run once you trust the folder.' : '') + (held ? ' What it allows without asking, and its extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions.' : '') + '</p>' +
+      list('Commands that start by themselves (on once trusted)', g.hooks) + list('Allowed without asking (off until you turn it on)', g.allow) + list('Extra folders Coder may use (off until you turn it on)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
   }
   async function loadLocal() {
     if (ghCan()) await ghLoad().catch(() => null);
