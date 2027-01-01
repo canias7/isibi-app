@@ -21,7 +21,7 @@ function bgHTMLWith(list, st = {}) {
   const start = page.indexOf("  const bgList = () =>");
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const UI_X = '<svg></svg>', GLS = () => false, wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const UI_X = '<svg></svg>', GLS = () => false, wfLatest = () => ({ view: new Map() });\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
 }
 const P = { id: "p1" };
 const SCHED = { chat: "p1", crons: [{ id: "c1", prompt: "check the deploy", humanSchedule: "Every 5 minutes", nextFireAt: Date.now() + 60000 }], wake: { at: Date.now() + 120000, reason: "keep checking CI" } };

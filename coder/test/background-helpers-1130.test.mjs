@@ -120,7 +120,7 @@ function bgHTMLWith(list, st = {}) {
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + "const UI_X = '<svg></svg>', GLS = () => false;\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + "const UI_X = '<svg></svg>', GLS = () => false;\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
 }
 const LIST = () => [{ id: "job1", desc: "npm run dev", at: Date.now() - 396000 }, { id: "job2", desc: "tail -f server.log", at: Date.now(), monitor: true }, { id: "h1", desc: "Check the payment tests", helper: "agent", at: Date.now() - 134000 }, { id: "h2", desc: "Review", helper: "workflow", at: Date.now(), ended: "failed" }];
 
