@@ -3793,6 +3793,13 @@ keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connect
 computer) and /sandbox. The panels over the message box (`boxPanel` in `coder.js`, `.cd-btw`: /btw, /agents, /output-style) and the row of a running preview are the
 ask card's gray (`--ga-*`), as wide as the box; what only some want to read (tools, model, files) is under "Show details". Tests: `test/cards-two-win-1231.test.mjs`.
 
+The last windows that were their own are New skill's too (2026-12-31): a question you answered, New task and a task, New Mate and Change, New group, Share a Mate
+and adding one, Bring memory over, Add from GitHub, a team's security windows, Background (its X at the right; its kinds are called Helpers, Helper teams, Commands,
+Watching and Connectors) and a page in its own window (`.cd-pwin-host`; on a phone from the bottom). "Turn on notifications?", "<Mate> is added" and a page that asks
+for the camera are "Are you sure". A yes is red only where something is gone for good; where nothing is lost (Disconnect, Hand over, Leave, Remove a person, Restore,
+Trust folder, Cancel plan) it is black: `safe` in `askSure` and `gfDialog.ask`, `bad` in `ui.ask` and `T.sure`. The buttons of the pages are round. Tests:
+`test/windows-mates-1231.test.mjs`, `test/windows-coder-1231.test.mjs` (both hold a window against the real New skill, `test/fixtures/window-look.mjs`).
+
 **The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
 - "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
 - A watch's news (`monitorHTML`) stands under the watch's own name, its end in words (`MONITOR_END`); the model still reads the runner's words.
