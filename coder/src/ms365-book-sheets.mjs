@@ -2,10 +2,10 @@
 // follows its new name: formulas, names, colour rules, lists, charts, links. A sheet others count on is not deleted, and what a copy can't take along
 // (a pivot table, a slicer, a button) is said instead of left out.
 import { Say } from "./own-words.mjs";
-import { colName, rangeName } from "./ms365-office.mjs";
-import { cant, cellXml, dayNumber, rezip } from "./ms365-xlsx.mjs";
+import { unesc as unq, DAY0 } from "./ms365-office.mjs";
+import { cant, writeCells, dayNumber, rezip } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, deep, get, has, set, drop, textOf, setText, copy, escAttr } from "./ms365-xml.mjs";
-import { edit, bookTree, sheetsNow, openSheet, tablesOf, notLocked, MAIN, REL } from "./ms365-book.mjs";
+import { edit, bookTree, sheetsNow, openSheet, tablesOf, notLocked, mayName, MAIN, REL } from "./ms365-book.mjs";
 import { renamed, sheetsIn, usesWord, sheetText, pieces } from "./ms365-formula.mjs";
 
 const XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n", SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml", same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
@@ -16,16 +16,17 @@ export function sheetName(name, all = []) {
 }
 /** A new workbook with these first rows. A day in them gets the look of one. */
 export async function newBook({ name = "Sheet1", rows = [] } = {}) {
-  const day0 = Date.UTC(1899, 11, 30), body = rows.map((r, i) => "<row r=\"" + (i + 1) + "\">" + r.map((v, k) => { const day = typeof v === "string" ? dayNumber(v, day0) : null; return v === null || v === undefined || v === "" ? "" : cellXml(colName(k + 1) + (i + 1), day === null ? "" : day % 1 ? "2" : "1", v, { kind: day === null ? "" : "date", day0 }); }).join("") + "</row>").join("");
-  const types = [["/xl/workbook.xml", "sheet.main"], ["/xl/worksheets/sheet1.xml", "worksheet"], ["/xl/styles.xml", "styles"]].map(([p, t]) => "<Override PartName=\"" + p + "\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml." + t + "+xml\"/>").join(""), rels = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map(([id, type, to]) => "<Relationship Id=\"" + id + "\" Type=\"" + REL + "/" + type + "\" Target=\"" + to + "\"/>").join("") + "</Relationships>", w = Math.max(0, ...rows.map((r) => r.length));
+  const day0 = DAY0;
+  const types = [["/xl/workbook.xml", "sheet.main"], ["/xl/worksheets/sheet1.xml", "worksheet"], ["/xl/styles.xml", "styles"]].map(([p, t]) => "<Override PartName=\"" + p + "\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml." + t + "+xml\"/>").join(""), rels = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map(([id, type, to]) => "<Relationship Id=\"" + id + "\" Type=\"" + REL + "/" + type + "\" Target=\"" + to + "\"/>").join("") + "</Relationships>";
   const parts = {
     "[Content_Types].xml": XML + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + types + "</Types>",
     "_rels/.rels": rels([["rId1", "officeDocument", "xl/workbook.xml"]]), "xl/_rels/workbook.xml.rels": rels([["rId1", "worksheet", "worksheets/sheet1.xml"], ["rId2", "styles", "styles.xml"]]),
     "xl/workbook.xml": XML + "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\"><bookViews><workbookView/></bookViews><sheets><sheet name=\"" + escAttr(name) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
     "xl/styles.xml": XML + "<styleSheet xmlns=\"" + MAIN + "\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"22\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles><dxfs count=\"0\"/><tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/></styleSheet>",
-    "xl/worksheets/sheet1.xml": XML + "<worksheet xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\"><dimension ref=\"" + (rows.length ? rangeName({ c1: 1, r1: 1, c2: Math.max(1, w), r2: rows.length }) : "A1") + "\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/>" + days(rows, day0) + (body ? "<sheetData>" + body + "</sheetData>" : "<sheetData/>") + "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/></worksheet>",
+    "xl/worksheets/sheet1.xml": XML + "<worksheet xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\"><dimension ref=\"A1\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/>" + days(rows, day0) + "<sheetData/><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/></worksheet>",
   };
-  return rezip({ zip: [], all: new Uint8Array(0) }, new Map(Object.entries(parts).map(([k, v]) => [k, new TextEncoder().encode(v)])));
+  const b = await rezip({ zip: [], all: new Uint8Array(0) }, new Map(Object.entries(parts).map(([k, v]) => [k, new TextEncoder().encode(v)])));
+  return rows.some((r) => r.some((v) => v !== null && v !== undefined && v !== "")) ? (await writeCells(b, { start: "A1", rows })).bytes : b;
 }
 // (A day doesn't fit in a column of the usual width, and would show as ####.)
 function days(rows, day0) { const wide = new Map(); for (const r of rows) r.forEach((v, k) => { const n = typeof v === "string" ? dayNumber(v, day0) : null; if (n !== null) wide.set(k + 1, Math.max(wide.get(k + 1) || 0, n % 1 ? 16.7 : 11.7)); }); return wide.size ? "<cols>" + [...wide].sort((a, b) => a[0] - b[0]).map(([c, w]) => "<col min=\"" + c + "\" max=\"" + c + "\" width=\"" + w + "\" customWidth=\"1\"/>").join("") + "</cols>" : ""; }
@@ -42,13 +43,13 @@ export async function addSheet(bytes, { name }) {
 }
 
 // ── WHAT NAMES A SHEET ──
-const F = /(<f\b[^>]*[^/]>|<f>)([^<]+)(<\/f>)/g, unq = (s) => s.replace(/&(amp|lt|gt|quot|apos);/g, (m, n) => ({ amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'" })[n]), q = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const F = /(<f\b[^>]*[^/]>|<f>)([^<]+)(<\/f>)/g, q = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /**
  * Every formula of the workbook, given to `how(text, { sheet, where, kind })`; what it gives back is put in its place (the same or undefined: it stays).
- * `only`: a text that has to be in a part for it to be looked at. `skip`: a sheet left out. `inside`: only what is in these sheets; `outside`: only the rest. Kinds: cell, rule, name, table, chart, shape, pivot, link.
+ * `only`: a sheet's name that has to be in a part for it to be looked at. `skip`: a sheet left out. `inside`: only what is in these sheets; `outside`: only the rest. Kinds: cell, rule, name, table, chart, shape, pivot, link.
  */
 export async function everyFormula(e, w, all, how, { only = "", skip = "", inside = false, outside = false } = {}) {
-  const may = (x) => !only || x.toLowerCase().includes(q(only).toLowerCase()) || x.toLowerCase().includes(escAttr(only.replace(/'/g, "''")).toLowerCase());
+  const may = (x) => !only || mayName(x, only);
   const go = async (t, about) => { const n = await how(t, about); return n === undefined ? t : n; };
   for (const sheet of outside ? [] : all) {
     if (sheet.name === skip || sheet.chart) continue; const xml = await e.text(sheet.path); if (!may(xml)) continue; let out = "", at = 0, other = false;
@@ -124,8 +125,8 @@ export async function deleteSheet(bytes, { sheet: which, check = false }) {
 
 // ── A COPY ──
 const guid = () => "{" + crypto.randomUUID().toUpperCase() + "}";
-/** What a part points to, written anew: [{ id, full, to, out }]. */
-const relsXml = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map((r) => "<Relationship Id=\"" + escAttr(r.id) + "\" Type=\"" + escAttr(r.full) + "\" Target=\"" + escAttr(r.out ? r.to : "/" + r.to) + "\"" + (r.out ? " TargetMode=\"External\"" : "") + "/>").join("") + "</Relationships>";
+/** What a part points to, written anew: [{ id, full, to, out, mode }]. */
+const relsXml = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map((r) => "<Relationship Id=\"" + escAttr(r.id) + "\" Type=\"" + escAttr(r.full) + "\" Target=\"" + escAttr(r.out ? r.to : "/" + r.to) + "\"" + (r.mode ? " TargetMode=\"" + escAttr(r.mode) + "\"" : "") + "/>").join("") + "</Relationships>";
 const relsAt = (n) => n.replace(/([^/]*)$/, "_rels/$1.rels");
 const TAKEN = { drawing: 1, chart: 1, chartUserShapes: 1, chartStyle: 1, chartColorStyle: 1, themeOverride: 1, comments: 1, vmlDrawing: 1, threadedComment: 1, table: 1, printerSettings: 1, chartEx: 1 }, KEPT = { image: 1, hyperlink: 1 };
 /** A part with what hangs on it, copied under free names. `say`: what changes in the words of each. */

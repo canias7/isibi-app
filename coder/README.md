@@ -3991,15 +3991,15 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 - Excel: a work account's workbook is changed by Excel at Microsoft (`ms365-excel*.mjs`), which Microsoft has for work and school accounts only. A personal
   account's, and for both what Microsoft 1.0 doesn't have (copying a sheet, freezing, colour rules, limits, notes), is changed in the file itself
   (`ms365-book*.mjs`): only the parts that have to, every other one byte for byte. Formulas, names, charts, tables and rules that count on moved cells move
-  with them (`ms365-formula.mjs`), and what can't be done right for all of them is refused, with what to do instead.
+  with them (`ms365-formula.mjs`); a new formula is checked first and written as the file has it (`ms365-formula-in.mjs`); and what can't be done right for all of them is refused, with what to do instead.
 - For work and school accounts an administrator mostly has to approve first: Microsoft's own default lets employees say yes to none of mail, calendar,
   contacts and tasks by themselves. Somebody who closes Microsoft's page then never comes back to us, so only those who go back see our sentence.
 - Work and school accounts only: Excel's own functions at Microsoft, when others are free, links for the company, and a full search of what others shared.
 - Teams, SharePoint and Planner would each be another entry, with its own list of tools in `ms365.mjs`.
 
 Tests, all with a made-up Microsoft (`test/fixtures/graph-rig.mjs`, which refuses a sign-in what its connector didn't ask for): `own-connectors-1231`,
-`ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`, `ms365-excel-0101`, `ms365-more-0101`, `ms365-mail-audit-0101` (what an audit of
-mail, calendar and tasks found), and the page in `ms365-page-1231`.
+`ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`, `ms365-excel-0101`, `ms365-more-0101`, `ms365-mail-audit-0101` and
+`ms365-excel-audit-0101` (what an audit of them found), and the page in `ms365-page-1231`.
 
 **Several accounts** (2026-12-27; `container/connector-accounts.mjs`, `viewOf` in `src/coder-mcp.mjs`): one connector, one row, one switch and one
 set of tool permissions, with up to `ACCOUNTS_MAX` (5) sign-ins behind it.

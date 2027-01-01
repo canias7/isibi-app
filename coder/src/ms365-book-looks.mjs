@@ -6,7 +6,8 @@ import { attr, colName, rangeOf, rangeName } from "./ms365-office.mjs";
 import { cant, dayNumber } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, deep, get, has, set, place, drop, textOf, setText, copy } from "./ms365-xml.mjs";
 import { edit, pick, cellsIn, cellAt, cellAttr, setCellAttr, full, mergedOf, tablesOf, areas, areasText, meets, within, minus, BOOK_ORDER, ODD } from "./ms365-book.mjs";
-import { pieces } from "./ms365-formula.mjs";
+import { pieces, refText, sheetText } from "./ms365-formula.mjs";
+import { formulaIn } from "./ms365-formula-in.mjs";
 import { prune } from "./ms365-book-shift.mjs";
 import { shown } from "./ms365-book-cells.mjs";
 
@@ -19,8 +20,15 @@ export function numberCode(kind, { decimals = null, currency = "" } = {}) {
   switch (kind) {
     case "general": return "General"; case "text": return "@"; case "number": return "#,##0" + d; case "percent": return "0" + d + "%"; case "day": return "m/d/yyyy"; case "time": return "h:mm"; case "day and time": return "m/d/yyyy h:mm";
     case "money": return c && !/^(?:[$£¥₹₩₽₺₫]|[A-Z]{2}\$)$/.test(c) ? "#,##0" + two + " \"" + c + "\"" : "\"" + (c || "$") + "\"#,##0" + two;
-    default: if (/[\n\r]/.test(kind) || kind.length > 200 || (kind.match(/"/g) || []).length % 2) throw new Say("Not done: that isn’t a way to show numbers Excel knows. Use one of the words, or a format like 0.00."); return kind;
+    default: { const why = wrongCode(kind); if (why !== null) throw new Say("Not done: “" + kind.slice(0, 60) + "” isn’t a way to show numbers Excel knows" + why + ". Use one of the words, or a format like 0.00 or dd/mm/yyyy."); return kind; }
   }
+}
+/** What is wrong with a format somebody wrote; null when Excel takes it. (One it doesn't take makes it call the whole workbook damaged.) */
+function wrongCode(code) {
+  if (!code.trim() || /[\n\r]/.test(code) || code.length > 200) return ""; const x = code.replace(/"[^"]*"|\\[\s\S]|[_*][\s\S]/g, "\u0001"); if (x.includes("\"")) return ": a quote isn’t closed"; if (x.split(";").length > 4) return ": it has at most four parts";
+  const y = x.replace(/\[(?:black|blue|cyan|green|magenta|red|white|yellow|color ?\d{1,2}|h+|m+|s+|(?:[<>]=?|=|<>)\s*-?\d+(?:\.\d+)?|\$[^\]]*|dbnum\d+|natnum\d+)\]/gi, "\u0001"); if (/[[\]]/.test(y)) return ": what stands in [ ] is a colour, a condition like [>100], or [h]";
+  for (const [w] of y.replace(/am\/pm|a\/p/gi, "\u0001").replace(/(?<=[0#?])e[+-](?=[0#?])/gi, "\u0001").matchAll(/\p{L}+/gu)) if (!/^(?:general|(?:y+|m+|d+|h+|s+|b+|g+|e+)+)$/i.test(w)) return ": words in it stand in \" \", like 0 \"" + w + "\"";
+  return y.split(";").some((s) => /[#0?]/.test(s) && /[yd]/i.test(s) && !/[hs]/i.test(s)) ? ": numbers and days don’t go together" : null;
 }
 const KNOWN = { General: 0, 0: 1, "0.00": 2, "#,##0": 3, "#,##0.00": 4, "0%": 9, "0.00%": 10, "m/d/yyyy": 14, "h:mm": 20, "m/d/yyyy h:mm": 22, "@": 49 };
 const FONT = ["b", "i", "strike", "condense", "extend", "outline", "shadow", "u", "vertAlign", "sz", "color", "name", "family", "charset", "scheme"], STYLES = ["numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles", "dxfs", "tableStyles", "colors", "extLst"], rgb = (c) => "FF" + c;
@@ -46,7 +54,9 @@ export async function stylesOf(e) {
   }
   /** A look for a colour rule. */
   const rule = ({ fill, color, bold }) => { const k = []; if (color || bold) k.push(el("font", {}, [...(bold ? [el("b")] : []), ...(color ? [el("color", { rgb: rgb(color) })] : [])])); if (fill) k.push(el("fill", {}, [el("patternFill", {}, [el("bgColor", { rgb: rgb(fill) })])])); let b = kid(st, "dxfs"); if (!b) b = place(st, el("dxfs", { count: 0 }), STYLES); b.kids.push(el("dxf", {}, k)); b.self = false; const n = kidsOf(b, "dxf").length; set(b, "count", n); return n - 1; };
-  return { derive, rule, put: () => e.put(r.to, write(t)) };
+  /** Whether a look takes everything as words ("@"). */
+  const words = (n) => { const id = Number(get(all[n] || el("x"), "numFmtId")) || 0, own = kidsOf(kid(st, "numFmts"), "numFmt").find((x) => Number(get(x, "numFmtId")) === id); return own ? get(own, "formatCode") === "@" : id === 49; };
+  return { derive, rule, words, put: () => e.put(r.to, write(t)) };
 }
 /** A range as a tool is given it. */
 export function area(text, max = 0, what = "\"range\"") { const r = rangeOf(text); if (!r) throw new Say("Not done: " + what + " is like A1:D20."); const n = (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1); if (max && n > max) throw new Say("Not done: that is " + n.toLocaleString("en-US") + " cells, at most " + max.toLocaleString("en-US") + " at once."); return r; }
@@ -67,7 +77,7 @@ export async function formatCells(bytes, { sheet: which = "", range, how }) {
 
 // ── WIDTHS, HEIGHTS, MERGED, FROZEN ──
 /** Columns c1 to c2 get these attributes; those beside them keep theirs. */
-function setCols(s, c1, c2, attrs) {
+export function setCols(s, c1, c2, attrs) {
   let box = kid(s.ws, "cols"); if (!box) box = s.place(el("cols")); const out = []; let at = c1; const mine = (a, b, from) => { const n = from ? copy(from) : el("col"); n.head = n.head.replace(/(?:^|\s)(?:min|max)="[^"]*"/g, ""); n.head = " min=\"" + a + "\" max=\"" + b + "\"" + (n.head && !/^\s/.test(n.head) ? " " : "") + n.head; return n; };
   for (const k of kidsOf(box, "col")) { const a = Number(get(k, "min")), b = Number(get(k, "max")); if (b < c1 || a > c2) { out.push([a, k]); continue; } if (a < c1) out.push([a, mine(a, c1 - 1, k)]); const x = Math.max(a, c1), y = Math.min(b, c2); if (at < x) out.push([at, Object.entries(attrs).reduce((n, [q, v]) => set(n, q, v), mine(at, x - 1))]); out.push([x, Object.entries(attrs).reduce((n, [q, v]) => set(n, q, v), mine(x, y, k))]); at = y + 1; if (b > c2) out.push([c2 + 1, mine(c2 + 1, b, k)]); }
   if (at <= c2) out.push([at, Object.entries(attrs).reduce((n, [q, v]) => set(n, q, v), mine(at, c2))]); box.kids = out.sort((x, y) => x[0] - y[0]).map((x) => x[1]); box.self = false;
@@ -103,11 +113,11 @@ export async function freeze(bytes, { sheet: which = "", rows = 0, cols = 0 }) {
 }
 
 // ── COLOUR RULES, LISTS AND LIMITS ──
-const quote = (s) => "\"" + String(s).replace(/"/g, "\"\"") + "\"";
-/** A value in a rule: a number, a day, words, or a formula after "=". */
-export function inRule(v, day0) { if (typeof v === "number") return String(v); const s = String(v); if (s.length > 1 && s[0] === "=") return s.slice(1); if (/^-?\d+(?:\.\d+)?$/.test(s)) return s; const d = dayNumber(s, day0); return d === null ? quote(s) : String(d); }
+const quote = (s) => { if (String(s).length > 255) throw new Say("Not done: words in a rule have at most 255 characters."); return "\"" + String(s).replace(/"/g, "\"\"") + "\""; };
+/** A value in a rule: a number, a day, words, or a formula after "=". `sheets`: the names of the workbook's sheets. */
+export function inRule(v, day0, sheets = null) { if (typeof v === "number") return String(v); const s = String(v); if (s.length > 1 && s[0] === "=") return formulaIn(s.slice(1), { sheets, rule: true }).f; if (/^(?:true|false)$/i.test(s)) return s.toUpperCase(); if (/^-?\d+(?:\.\d+)?$/.test(s)) return s; const d = dayNumber(s, day0); return d === null ? quote(s) : String(d); }
 export async function addRule(bytes, { sheet: which = "", range: r, when, value, value2, count, fill, color, bold, scale }) {
-  const e = await edit(bytes), { s, sheet } = await pick(e, which), st = await stylesOf(e), day0 = e.book.day0, first = colName(r.c1) + r.r1, need = (v) => { if (v === undefined || v === null || v === "") throw new Say("Not done: say the value too."); return inRule(v, day0); }; let rule;
+  const e = await edit(bytes), { s, sheet, all } = await pick(e, which), st = await stylesOf(e), day0 = e.book.day0, sheets = all.map((x) => x.name), first = colName(r.c1) + r.r1, need = (v) => { if (v === undefined || v === null || v === "") throw new Say("Not done: say the value too."); return inRule(v, day0, sheets); }; let rule;
   const dxf = when === "scale" ? null : st.rule({ fill, color, bold }), x = (type, more = {}, kids = []) => el("cfRule", { type, dxfId: dxf, priority: 1, ...more }, kids), f = (t) => setText(el("formula"), t);
   if (when === "over" || when === "under" || when === "equal") rule = x("cellIs", { operator: { over: "greaterThan", under: "lessThan", equal: "equal" }[when] }, [f(need(value))]);
   else if (when === "between") rule = x("cellIs", { operator: "between" }, [f(need(value)), f(need(value2))]);
@@ -133,11 +143,11 @@ export async function deleteRules(bytes, { sheet: which = "", range: r, what }) 
 export async function limitCells(bytes, { sheet: which = "", range: r, kind, options = null, from = "", min = null, max = null, say = "", empty = true }) {
   const e = await edit(bytes), { s, sheet, all } = await pick(e, which), day0 = e.book.day0; let attrs = {}, f1 = "", f2 = null;
   if (kind === "list") {
-    if (from) { const p = pieces(from.replace(/^=/, "")).filter((x) => x.s.trim()), ref = p.find((x) => x.ref); if (!ref || p.length > 2 || ref.ref.book || (ref.ref.a[0] !== ref.ref.b[0] && ref.ref.a[1] !== ref.ref.b[1])) throw new Say("Not done: \"options_from\" is one column or row of cells, like Lists!A2:A20."); if (ref.ref.sheet && !all.some((x) => x.name.toLowerCase() === ref.ref.sheet.toLowerCase())) throw new Say("There is no sheet called “" + ref.ref.sheet + "”."); const t = rangeOf(ref.s) || null; f1 = p.filter((x) => x.of).map((x) => x.s).join("") + (t ? "$" + colName(t.c1) + "$" + t.r1 + ":$" + colName(t.c2) + "$" + t.r2 : ref.s); }
+    if (from) { const p = pieces(from.replace(/^=/, "")).filter((x) => x.s.trim()), ref = p.find((x) => x.ref); if (!ref || p.length > 2 || ref.ref.book || ref.ref.to || (ref.ref.a[0] !== ref.ref.b[0] && ref.ref.a[1] !== ref.ref.b[1])) throw new Say("Not done: \"options_from\" is one column or row of cells, like Lists!A2:A20, or 'My lists'!A2:A20."); if (ref.ref.sheet && !all.some((x) => x.name.toLowerCase() === ref.ref.sheet.toLowerCase())) throw new Say("There is no sheet called “" + ref.ref.sheet + "”."); f1 = (ref.ref.sheet ? sheetText(ref.ref.sheet) + "!" : "") + refText({ ...ref.ref, abs: [true, true, true, true] }); }
     else { const l = (options || []).map((x) => String(x).trim()).filter(Boolean); if (!l.length) throw new Say("Not done: give what can be chosen (\"options\", or \"options_from\")."); if (l.some((x) => x.includes(",")) || l.join(",").length > 255) throw new Say("Not done: a list written into the cells has at most 255 characters and no commas in a choice. Put the choices in cells and name those with \"options_from\"."); f1 = quote(l.join(",")); } attrs = { type: "list" };
   } else {
-    if (min === null && max === null) throw new Say("Not done: say from what (\"min\") or up to what (\"max\")."); const v = (x) => { const n = typeof x === "number" ? x : kind === "day" ? dayNumber(String(x), day0) : Number(x); if (n === null || !Number.isFinite(n)) throw new Say("Not done: “" + String(x).slice(0, 40) + "” is no " + (kind === "day" ? "day like 2026-12-28." : "number.")); return n; };
-    attrs = { type: { whole: "whole", number: "decimal", day: "date", length: "textLength" }[kind], operator: min !== null && max !== null ? null : min !== null ? "greaterThanOrEqual" : "lessThanOrEqual" }; f1 = String(v(min !== null ? min : max)); if (min !== null && max !== null) f2 = String(v(max));
+    if (min === null && max === null) throw new Say("Not done: say from what (\"min\") or up to what (\"max\")."); const v = (x) => { const n = typeof x === "number" ? x : kind === "day" ? dayNumber(String(x), day0) : String(x).trim() ? Number(x) : null; if (n === null || !Number.isFinite(n)) throw new Say("Not done: “" + String(x).slice(0, 40) + "” is no " + (kind === "day" ? "day like 2026-12-28." : "number.")); return n; };
+    attrs = { type: { whole: "whole", number: "decimal", day: "date", length: "textLength" }[kind], operator: min !== null && max !== null ? null : min !== null ? "greaterThanOrEqual" : "lessThanOrEqual" }; f1 = String(v(min !== null ? min : max)); if (min !== null && max !== null) { f2 = String(v(max)); if (Number(f1) > Number(f2)) throw new Say("Not done: \"min\" is more than \"max\"."); }
   }
   without(s, r, "limits"); let box = kid(s.ws, "dataValidations"); if (!box) box = s.place(el("dataValidations")); const t = (is, x) => setText(el(is), x);
   box.kids.push(el("dataValidation", { ...attrs, allowBlank: empty ? 1 : null, showInputMessage: 1, showErrorMessage: 1, error: say ? say.slice(0, 255) : null, sqref: rangeName(r) }, [t("formula1", f1), ...(f2 !== null ? [t("formula2", f2)] : [])])); box.self = false; set(box, "count", kidsOf(box, "dataValidation").length); s.put(); return { bytes: await e.save(), sheet: sheet.name };
