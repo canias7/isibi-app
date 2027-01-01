@@ -6,7 +6,7 @@ html[data-theme="dark"] { --ce-ln: #3d3d3d; --ce-tx: #efefef; --ce-dm: #a4a4a4; 
 .ce-menu { width: 264px; }
 .ce-list { max-height: min(300px, 40vh); overflow-y: auto; }
 .ce-row { position: relative; display: flex; }
-.ce-row .gf-ro-row { padding-right: 40px; min-width: 0; }
+html:not(#gf0) .ce-menu .ce-row .gf-ro-row { padding-right: 42px; min-width: 0; } /* (Room for the pencil beside the tick.) */
 .ce-row .gf-ro-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-pen { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; border: 0; background: none; border-radius: 7px; padding: 7px; color: var(--ce-dm); cursor: pointer; }
 .ce-pen:hover { background: var(--ce-ln); color: var(--ce-tx); }
