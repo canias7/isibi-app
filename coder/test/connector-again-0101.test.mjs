@@ -112,3 +112,20 @@ test("AG9 begun at the site's www address: it comes back there, where they are s
   assert.match((await go("GET", "/github/callback?state=" + encodeURIComponent(st))).to, /^https:\/\/www\.gofarther\.test\/\?github=failed/);
   const other = browser(b, w, { site: "https://www.gofarther.test.evil.test", env }), o = new URL((await other("GET", "/github/start")).data.url).searchParams.get("state"); assert.match((await other("GET", "/github/callback?state=" + encodeURIComponent(o))).to, /^\/\?github=failed/);
 });
+
+test("AG10 a service that keeps one sign-in for a person and an app id: signed in for Coder and for the Mates, and with two accounts, each goes on; each sign-in's document is served at its own address", async () => {
+  const b = store(), w = service({ meta: { client_id_metadata_document_supported: true } }), go = browser(b, w), by = new Map(), ids = [];
+  w.hook = async (u, init) => {
+    if (u.pathname === "/register") assert.fail("nothing is registered"); if (u.pathname !== "/token") return null;
+    const f = Object.fromEntries(new URLSearchParams(init.body)); if (f.grant_type !== "authorization_code") return null;
+    const was = by.get(f.client_id); if (was) { w.valid.delete("access-" + was); w.live.delete("refresh-" + was); } by.set(f.client_id, w.n + 1); return null;
+  };
+  const into = async (href) => { ids.push(new URL(href).searchParams.get("client_id")); assert.match((await go.back(href)).to, /connector=connected/); };
+  for (const side of SIDES) await into((await go("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" })).data.signIn);
+  const id = (await list(b, "coder"))[0].id; w.who = "two@b.test"; await into((await go("POST", "/connectors/" + id + "/accounts", {})).data.signIn);
+  for (const side of SIDES) { const c = (await list(b, side))[0]; await go("POST", "/connectors/" + c.id + q(side), { later: true }); assert.equal(await row(b, side), "ok", side); for (const a of c.accounts || []) assert.equal(a.status, "ok"); }
+  assert.equal(new Set(ids).size, 3);
+  for (const at of ids) { const u = new URL(at); assert.equal(u.search + u.hash, ""); const d = (await go("GET", u.pathname.replace("/api/coder", ""))).data; assert.equal(d.client_id, at); assert.deepEqual(d.redirect_uris, [M.redirectUri(envOf(b))]); assert.equal(d.token_endpoint_auth_method, "none"); }
+  assert.equal((await go("GET", "/connectors/client.json")).data.client_id, M.clientDocUrl(envOf(b)), "the one the sign-ins from before have");
+  const here = "/connectors/local-client/" + "a".repeat(22) + ".json", l = (await go("GET", here)).data; assert.match(l.client_id, /^https:\/\/gofarther\.test\/api\/coder\/connectors\/local-client\/a{22}\.json$/); assert.match(l.redirect_uris[0], /^http:\/\/localhost/);
+});

@@ -1488,9 +1488,14 @@ export function redirectUri(env) { return String((env && env.CODER_PUBLIC_URL) |
  * nothing has to be registered.
  */
 export const CLIENT_DOC_PATH = "/api/coder/connectors/client.json";
-export function clientDocUrl(env) { return String((env && env.CODER_PUBLIC_URL) || "https://coder.gofarther.dev").replace(/\/+$/, "") + CLIENT_DOC_PATH; }
-export function clientDoc(env) {
-  return { client_id: clientDocUrl(env), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: [redirectUri(env)], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "web" };
+// (`id`, 2027-01-01: EACH SIGN-IN HAS AN ADDRESS OF ITS OWN FOR THE DOCUMENT, as it has an id of its own where the app registers. Many services keep one sign-in
+// for a person and an app id, and end the earlier one: with one id for all, signing in for the Mates signed Coder out, and the other way round. A sign-in from before keeps the shared one.)
+const docPath = (path, id) => (id ? path.replace(/\.json$/, "/" + id + ".json") : path);
+/** The id in such an address's last part, or "". */
+export const docIdOf = (last) => (/^([A-Za-z0-9_-]{16,40})\.json$/.exec(String(last || "")) || [])[1] || "";
+export function clientDocUrl(env, id = "") { return String((env && env.CODER_PUBLIC_URL) || "https://coder.gofarther.dev").replace(/\/+$/, "") + docPath(CLIENT_DOC_PATH, id); }
+export function clientDoc(env, id = "") {
+  return { client_id: clientDocUrl(env, id), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: [redirectUri(env)], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "web" };
 }
 
 /**
@@ -1499,14 +1504,14 @@ export function clientDoc(env) {
  * changes each time, which RFC 8252 lets the sign-in server accept for any port.
  */
 export const LOCAL_CLIENT_DOC_PATH = "/api/coder/connectors/local-client.json";
-export function localClientDoc(origin, env) {
+export function localClientDoc(origin, env, id = "") {
   const base = /^https:\/\/[^/]+$/i.test(String(origin || "")) ? String(origin) : String((env && env.APP_ORIGIN) || "https://gofarther.dev").replace(/\/+$/, "");
-  return { client_id: base + LOCAL_CLIENT_DOC_PATH, client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" };
+  return { client_id: base + docPath(LOCAL_CLIENT_DOC_PATH, id), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" };
 }
 
 /** Coder as a client of that sign-in server: its client document where supported, else registered on the fly (RFC 7591). */
 export async function register(where, redirect, { fetchFn = fetch, env = null } = {}) {
-  if (where.cimd && env) return { id: clientDocUrl(env), secret: "" };
+  if (where.cimd && env) return { id: clientDocUrl(env, rand(16)), secret: "" };
   if (!where.register) throw new Error("this MCP server's sign-in does not let new apps register; it may need a key instead");
   let r;
   if (insideAddress(where.register)) throw new Error("the sign-in server could not be reached");

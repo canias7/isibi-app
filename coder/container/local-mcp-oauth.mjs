@@ -279,7 +279,7 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   const redirect = redirectFor(cb.port);
   let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
   if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
-  else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
+  else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl).replace(/\.json$/, "/" + b64url(randomBytes(16)) + ".json"); // (No secret: the document says "none". An address of its own for each sign-in: a service that keeps one for a person and an app id ended the one on their other computer. 2027-01-01.)
   let busy = ep.busy === true;
   if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register && safeAuthUrl(ep.register)) {
     try {

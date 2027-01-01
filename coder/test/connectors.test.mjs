@@ -363,11 +363,11 @@ test("MC13b (2026-12-29) a sign-in that refuses our client document registers us
   };
   for (const n of ["Statsig", "tl;dv", "Descope"]) { const { q } = await start(n); assert.equal(q.get("client_id"), "registered-1", n); assert.ok(q.get("resource"), n); }
   const s = await start("Semgrep");
-  assert.match(s.q.get("client_id"), /client\.json$/);
+  assert.match(s.q.get("client_id"), /\/client\/[\w-]{22}\.json$/);
   assert.equal(s.q.has("resource"), false);
   assert.ok(s.forms.every((f) => !f.has("resource")));
   const l = await start("Linear");
-  assert.match(l.q.get("client_id"), /client\.json$/); assert.ok(l.q.get("resource"));
+  assert.match(l.q.get("client_id"), /\/client\/[\w-]{22}\.json$/); assert.ok(l.q.get("resource"));
   assert.deepEqual([s.forms.length, l.forms.length], [1, 1]); assert.ok(l.forms[0].has("resource"));
 });
 
@@ -383,7 +383,8 @@ test("MC13 (2026-11-11) MongoDB: a sign-in server that reads client documents ge
     return new Response("no", { status: 404 });
   };
   const url = await startSignIn(env, b, { uid: "u1", connector: { id: "cmongo1", url: "https://mcp.mongodb.com/mcp" }, wwwAuth: "", nonce: "n-1234567890abcdef", fetchFn });
-  assert.equal(new URL(url).searchParams.get("client_id"), "https://jessica.gofarther.dev/api/coder/connectors/client.json");
+  // (Each sign-in has its own address of it: 2027-01-01, connector-again-0101.test.mjs AG10.)
+  assert.match(new URL(url).searchParams.get("client_id"), /^https:\/\/jessica\.gofarther\.dev\/api\/coder\/connectors\/client\/[\w-]{22}\.json$/);
   assert.ok(!seen.some((x) => x.includes("register")), "nothing registered");
   const doc = clientDoc(env);
   assert.deepEqual([doc.client_id, doc.redirect_uris[0], doc.token_endpoint_auth_method], ["https://jessica.gofarther.dev/api/coder/connectors/client.json", "https://jessica.gofarther.dev/api/coder/connectors/callback", "none"]);

@@ -4268,6 +4268,11 @@ Built the way Claude Code does them, with Coder's names.
   Worker's `/api/coder/connectors/local-client.json`, served by
   `localClientDoc` with loopback redirect URIs and no secret); otherwise it
   registers on the fly as before. A connector's own `oauth.clientId` still wins.
+  Since 2027-01-01 each sign-in has the document at an address of its own
+  (`…/local-client/<random>.json`, and the account's `…/client/<random>.json`):
+  many services keep one sign-in for a person and an app id, so with one address
+  for all, signing in for the Mates ended Coder's. The plain addresses stay for
+  sign-ins made before.
 - *The last tick boxes are switches* (2026-12-15): connector parts, imports
   and feedback's "include this conversation". Tick boxes stay on the sign-in
   and payment pop-ups' "save" boxes. The question cards with several answers
