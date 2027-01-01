@@ -54,8 +54,8 @@ async function run(steps, { secScan = true, root = "/work/secscan", deps = {} } 
 }
 
 test("SS1 /security-scan is registered: the / menu (both wordings), a local chat's turn command, the server's turn and the hook events", () => {
-  assert.match(PAGE, /\['\/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity/);
-  assert.match(PAGE, /'\/security-scan': 'Scan this whole folder for security risks, read-only/);
+  assert.match(PAGE, /\['\/security-scan', 'Look for security risks in the whole project and list them, the worst first; it changes nothing/);
+  assert.match(PAGE, /'\/security-scan': 'Look for security risks in this whole folder and list them, the worst first; it changes nothing/);
   assert.match(PAGE, /const LOCAL_TURN_CMDS = \/\^\\\/\(init\|review\|code-review\|security-review\|security-scan\|/);
   assert.ok(PAGE.includes("'/security-review', '/security-scan', '/skill-doctor'"));
   assert.ok(PAGE.includes("...(turn && turn.secScan === true ? { secScan: true } : {})"), "the page sends the flag with the turn");
