@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { site, misfits, chromium, skip, PHONE_UA } from "./phone-site.mjs";
+import { still } from "./fixtures/window-look.mjs";
 
 const SHOTS = process.env.PHONE_SHOTS || "";
 const shot = async (p, n) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, n + ".png") }); } };
@@ -76,8 +77,8 @@ test("PH5 the notch and the home bar: the sidebar and a page's window keep clear
   assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the menu's top"); const tab = '.gf-tab[data-agent="coder"]'; if (await p.locator(tab).isVisible()) assert.ok((await box(p, tab)).bottom <= 826, "the tabs, clear of the home bar itself"); // (an account without Mate has no tabs there; phone-list-1225 has them)
   assert.ok((await box(p, ".gf-me")).bottom <= 811, "the person");
   const t = await site(b, { ua: PHONE_UA, start: "/pages" }), q = t.page; await notch(t, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
-  await q.waitForSelector(".cd-pgc-prev"); await q.locator(".cd-pgc-prev").first().click({ force: true }); await q.waitForSelector("#cdPageWin");
-  const w = await box(q, "#cdPageWin"); assert.ok(w.top >= 59 && w.bottom <= 810 && w.h > 600, JSON.stringify(w));
+  await q.waitForSelector(".cd-pgc-prev"); await q.locator(".cd-pgc-prev").first().click({ force: true }); await q.waitForSelector("#cdPageWin"); await still(q);
+  const w = await box(q, "#cdPageWin"); assert.ok(w.top >= 59 && w.bottom === 844 && w.h > 600, JSON.stringify(w)); assert.equal(await q.$eval(".cd-pwin-frame", (e) => getComputedStyle(e).paddingBottom), "34px", "it stands at the bottom; the page in it stays clear of the home bar");
   // On its side the notch is at the left.
   const l = await site(b, { width: 740, height: 360, ua: PHONE_UA }); await l.page.waitForSelector("#cdLog"); await notch(l, { left: 59, right: 59, bottom: 21, leftMax: 59, rightMax: 59, bottomMax: 21 });
   assert.ok((await box(l.page, "#cdMenu")).left >= 59); await burger(l.page); await l.page.waitForTimeout(300); assert.ok((await box(l.page, "#gfSideBtn")).left >= 59);

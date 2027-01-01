@@ -967,13 +967,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 :is(#gfApp, .mm-vers) .cd-list-diff { border: 1px solid #3d3d3d; background: #1b1b1b; color: #c2c2c2 }
 :is(#gfApp, .mm-vers) .cd-list-diff .is-add { color: #b3ecc3; background: #2c362e }
 :is(#gfApp, .mm-vers) .cd-list-diff .is-del { color: #e8a2af; background: #342c2b }
-#gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { background: #262626; border: 1px solid #3d3d3d }
-#gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { background: rgba(0, 0, 0, 0.48) }
-#gfApp .cd-pwin-bar, .cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { border-bottom: 1px solid #393939; background: #1b1b1b }
-#gfApp .cd-pwin-t, .cd-pwin-host .cd-pwin-t, #gfGloopyApp .cd-pwin-t { color: #ebebeb }
-#gfApp .cd-pwin-btn, .cd-pwin-host .cd-pwin-btn, #gfGloopyApp .cd-pwin-btn { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
-#gfApp .cd-pwin-btn:hover, .cd-pwin-host .cd-pwin-btn:hover, #gfGloopyApp .cd-pwin-btn:hover { background: #303030 }
-#gfApp .cd-pwin-frame, .cd-pwin-host .cd-pwin-frame, #gfGloopyApp .cd-pwin-frame { background: #262626 }
+.cd-pwin-host .cd-pwin { box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2) }
+.cd-pwin-host .cd-pwin-frame { background: #262626 }
 #gfApp .cd-wf { border: 1px solid #3c3c3c; background: #262626 }
 #gfApp .cd-wf-head { color: #eaeaea }
 #gfApp .cd-wf-chev { color: #9d9d9d }

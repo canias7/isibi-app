@@ -1730,7 +1730,7 @@
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
     w.className = 'cd-pwin'; w.id = 'cdPageWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title || 'Page');
-    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe name="gfPageWin" class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
+    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="mks-b cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="mks-r" data-pwin-size aria-label="Make the page bigger">' + PWIN_SIZE + '</button><button type="button" class="mks-r" data-pwin-x aria-label="Close the page">' + UI_X + '</button></div><iframe name="gfPageWin" class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
     app.appendChild(back); app.appendChild(w);
     const size = w.querySelector('[data-pwin-size]');
     w.querySelector('[data-pwin-x]').addEventListener('click', pageWinClose);
@@ -1745,7 +1745,7 @@
     // Dragging by the bar (the normal window only).
     const bar = w.querySelector('.cd-pwin-bar');
     bar.addEventListener('pointerdown', (e) => {
-      if (w.classList.contains('is-big') || e.target.closest('button')) return;
+      if (w.classList.contains('is-big') || e.target.closest('button') || matchMedia('(max-width: 760px)').matches) return; // (on a phone it stands at the bottom)
       const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
       w.classList.add('is-drag');
       const move = (m) => {
@@ -9476,6 +9476,7 @@
   // THE BUILT-IN HELPER TYPES (as coder-agents.mjs AGENT_TYPES; 2026-12-02 adds coder and coder-guide): name, description,
   // tools and model, for the @ list and the /agents view.
   const SUB_TOOLS = 'every tool available to helpers';
+  const PWIN_SIZE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
   const UI_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const BUILTIN_AGENTS = [
     { name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks', tools: SUB_TOOLS },
