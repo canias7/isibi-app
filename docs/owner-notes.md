@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the small lines in a chat, the same in Coder and with your Mates (you asked)
+
+You asked for everything that shows after something happened and didn't match, not only the cards. These match now, on the website, computers and phones:
+
+- **The quiet gray lines use the same plain words in both**, also in old chats: "This chat was made shorter. You still see all of it." (was "Conversation compacted"), "New start. Your files, the branch and the memory stay as they are." and "“Run the tests” ended, but it didn't work" (was "Background command … failed with exit code 3"; the code still shows when you point at the line).
+- **A warning is a gray line as the others**, with the word Stopped in black. It was orange. The yellow "Needs your input" line is as it was.
+- **A step that never ran** and **"Jump to latest"** have one look.
+- **On a phone, what the microphone says under the box** no longer fades away behind the tabs.
+- **In a group of Mates** the gray lines and the errors start where the words in the bubbles do, an error is red without a bubble, and when your message could not be sent it says that it is back in the box.
+- **Not changed, as it is for you to say:** what opens under "Used 3 tools" still has the white boxes and the words Input and Output that you approved on December 30. A drawing with gray boxes and plainer words is ready.
+- Tested on the real pages with made-up chats, light and dark. Not online yet.
+
 ## 2027-01-01: Schedule and alerts, what really runs, checked again (you asked)
 
 A helper ran every kind of task and alert with a moved clock: months of times, late starts, stops, a No, and the plan used up. 14 faults were found and fixed:
