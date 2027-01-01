@@ -478,7 +478,7 @@ test("CD325 the Worker keeps the rules per repository (Claude Code's /permission
 test("CD326 a step waiting on the owner is pushed to their phone (Claude Code notifies when it needs your input)", async () => {
   const { pushesFor } = await import("../src/coder-push.mjs");
   const meta = { title: "Fix the cart" };
-  assert.deepEqual(pushesFor([{ type: "permission", tool: "bash", desc: "Run the tests", lines: ["npm test"] }], meta), [{ kind: "actions", title: "Coder needs your approval · Fix the cart", body: "Run: Run the tests" }]);
+  assert.deepEqual(pushesFor([{ type: "permission", tool: "bash", desc: "Run the tests", lines: ["npm test"] }], meta), [{ kind: "actions", title: "Coder needs your OK · Fix the cart", body: "Run: Run the tests" }]);
   assert.deepEqual(pushesFor([{ type: "permission", tool: "plan", plan: "1. x" }], meta), [{ kind: "actions", title: "Coder's plan is ready · Fix the cart", body: "Approve it, or say what to change." }]);
   assert.equal(pushesFor([{ type: "permission", tool: "web_fetch", url: "https://example.com/a" }], meta)[0].body, "Fetch a page from example.com");
   assert.equal(pushesFor([{ type: "permission", tool: "edit", path: "src/cart.js" }], meta)[0].body, "Edit src/cart.js");

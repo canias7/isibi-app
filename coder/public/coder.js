@@ -4333,7 +4333,7 @@
       if (!b || b.status !== 'running' || c.status === 'running') continue;
       if (o.openId === c.id && o.focused) continue;
       const name = c.title || c.repo;
-      if (c.waiting) { if (o.actions) out.push({ id: c.id, title: 'Coder needs your answer · ' + name, body: c.waiting === 'secret' ? 'Coder needs a key to go on.' : c.waiting === 'writeask' ? 'Coder asks to change a protected file.' : c.waiting === 'runask' ? 'Coder asks to run a command.' : c.waiting === 'permission' ? 'Coder needs your approval.' : 'Coder asked you something.' }); }
+      if (c.waiting) { if (o.actions) out.push({ id: c.id, title: 'Coder needs your answer · ' + name, body: c.waiting === 'secret' ? 'Coder needs a key to go on.' : c.waiting === 'writeask' ? 'Coder asks to change a protected file.' : c.waiting === 'runask' ? 'Coder asks to run a command.' : c.waiting === 'permission' ? 'Coder needs your OK.' : 'Coder asked you something.' }); }
       else if (c.status === 'failed') { if (o.decides) out.push({ id: c.id, title: 'Coder stopped · ' + name, body: 'Auto mode stopped the job. Open the chat to try again.' }); }
       // (EVERY FINISH, not only a job of 3 minutes or more: the reference app's desktop docs, "an OS notification when a Code
       // session finishes a task and you aren't currently viewing that session". The owner's list, 2026-12-15.)
@@ -4359,7 +4359,7 @@
       return;
     }
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? me() : 'Coder · ' + name, body: e.text });
-    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) + ((e.lines || []).length > 1 ? ' …' : '') : askSaid(e) || (e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?')) });
+    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? me() : 'Coder') + '\'s plan is ready' : (GLOOPY ? me() : 'Coder') + ' needs your OK') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) + ((e.lines || []).length > 1 ? ' …' : '') : askSaid(e) || (e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?')) });
     // (An app's own question: the job waits on it as on any other card, and this computer said nothing. 2026-12-30.)
     else if (e.type === 'elicit' && info.actions !== false) showLocal({ id, title: 'Coder needs your input · ' + name, body: (e.connector || 'A connector') + (e.mode === 'url' ? ' asks you to open a page.' : ' asks you something.') + ' Answer it to continue.' });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? me() + ' needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });

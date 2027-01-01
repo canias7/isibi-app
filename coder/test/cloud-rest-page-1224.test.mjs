@@ -41,7 +41,7 @@ test("CR2 the desktop app: a cloud chat not on screen that finishes, or waits fo
   assert.deepEqual(await told(), ["Coder finished · Fix the cart | The total is right now."]);
   // Waiting for a yes: told, and the dot says so.
   let n = 0; r.answer = () => (n++ ? say("ok") : run("npm publish")); await r.send(a, "publish it");
-  await p.waitForFunction(() => window.__shown.length > 1); assert.match((await told())[1], /Coder needs your approval · Fix the cart \| Run: Runs it/);
+  await p.waitForFunction(() => window.__shown.length > 1); assert.match((await told())[1], /Coder needs your OK · Fix the cart \| Run: Runs it/);
   await p.waitForFunction((i) => /Waiting for you/.test(document.querySelector('.gf-item[data-chat="' + i + '"]').outerHTML + (document.querySelector('.gf-item[data-chat="' + i + '"]').parentElement || {}).outerHTML), a); await shot(o, "notify-1-waiting-dot");
   await p.evaluate(() => window.__shown[1].onclick()); await p.waitForFunction(() => /npm publish/.test(document.querySelector("#cdLog, .cd-composewrap").ownerDocument.body.innerText)); await shot(o, "notify-2-opened");
   // "When a job finishes" off: a finish is not told.

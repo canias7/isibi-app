@@ -406,11 +406,11 @@ try {
     const card = async () => { await until(() => p.run("return !!document.querySelector('[data-perm-choice=\"yes\"]:not(:disabled)');"), 60000); await p.click('[data-perm-choice="yes"]:not(:disabled)'); };
     const before = (await told()).length;
     await sleep(1500); await p.click("#gfGear");
-    const covered = await until(async () => (await told()).slice(before).find((x) => /needs your approval/.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
+    const covered = await until(async () => (await told()).slice(before).find((x) => /needs your OK/.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("Settings over the chat: its approval is told by the system", covered && (covered.how === "shown" || covered.how === SHOWN) && covered.tag === id && /mkdir told/.test(covered.b), JSON.stringify(covered || (await told())));
     await putAway();
     const away = await until(async () => (await onScreen()) === false || null, 8000);
-    await p.run("window.__told.filter((x) => /needs your approval/.test(x.t)).pop().n.onclick();");
+    await p.run("window.__told.filter((x) => /needs your OK/.test(x.t)).pop().n.onclick();");
     const back = await until(() => p.run("return !document.querySelector('.cd-set-page') && !!document.querySelector('[data-perm-choice=\"yes\"]');"), 20000);
     check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(onScreen, 8000)), "put away: " + !!away + ", its card: " + !!back + ", on the screen: " + (await onScreen())); await p.shot("told-clicked");
     const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await putAway();

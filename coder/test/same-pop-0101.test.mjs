@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { site } from "./phone-site.mjs";
 import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
+import { pushesFor } from "../src/coder-push.mjs";
 
 let chromium = null; try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 if (!chromium && process.env.CODER_TESTS_NEED_BROWSER) throw new Error("the browser is needed");
@@ -62,4 +63,9 @@ test("SP3 on a phone the gray behind an @name lies behind its words, also while 
   await p.focus("#gfApp #cdIn"); await p.keyboard.type("@ca"); await p.waitForTimeout(700); assert.deepEqual(await off(), [0, 0, 0]);
   await p.keyboard.type("rt.js and a few more words, so that the box needs a second line for them"); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]);
   await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]); await end();
+});
+test("SP5 a notification says the same of the same moment: a Mate and Coder that wait for a yes both need your OK", () => {
+  const ok = (events, meta) => pushesFor(events, meta, T)[0].title;
+  assert.equal(ok([{ type: "approval", step: "Send the email" }], { kind: "gloopy", name: "Rosa" }), "Rosa needs your OK");
+  for (const e of [{ type: "permission", tool: "bash", lines: ["npm test"] }, { type: "approval", step: "Linear: create_issue", kind: "connector" }]) assert.equal(ok([e], { title: "Fix the cart" }), "Coder needs your OK · Fix the cart");
 });
