@@ -98,3 +98,11 @@ test("SP10 without a connection the Mates' Schedule says so of Mate, not of the 
     await p.click('[aria-label="Schedule"], #cdSideSchedule, button:has-text("Schedule")'); await p.waitForSelector("#mtsNew"); await p.click("#mtsNew"); await p.fill("#glsTask", "Do it."); off = true; await create(p); assert.equal(await said(p), "Mate could not be reached. Check your connection.");
   } finally { await x.end(); }
 });
+
+test("SP11 a Mate's run that the person stopped says Cancelled, in gray, with why; one that failed by itself stays a red Failed", async () => {
+  const day = 864e5, now = Date.now(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone, log = [["It ran out of time.", 2], ["You stopped it.", 1]].map(([why, n]) => ({ id: "t", name: "Daily", at: now - n * day, outcome: "failed", why, chat: "gloopy-main" }));
+  const x = await open({ at: "/gloopy/schedule", wait: false, answer: (k, b, u) => (/schedules$/.test(u.pathname) ? { ok: true, schedules: [{ id: "t", name: "Daily", task: "Look.", since: 1, tz: zone, every: "day", time: "23:59", next: new Date().setHours(23, 59, 0, 0), chat: "gloopy-main" }], log } : /watches$/.test(u.pathname) ? { ok: true, watches: [], apps: {}, connectors: [] } : undefined) }), { p } = x;
+  try {
+    await p.waitForSelector('.mts-it[data-id="t"]'); await p.click('.mts-it[data-id="t"]'); assert.deepEqual(await p.$$eval(".mts-rec button", (l) => l.map((b) => [b.querySelector(":scope > small, :scope > em").textContent, !!b.querySelector(":scope > .mts-fail"), b.querySelector("span em").textContent])), [["Cancelled", false, "You stopped it."], ["Failed", true, "It ran out of time."]]);
+  } finally { await x.end(); }
+});

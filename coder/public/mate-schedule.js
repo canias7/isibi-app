@@ -284,10 +284,11 @@
 
       // ── OPENED ──
       // (In Coder's words for the same, and its red Failed: coder-schedule.js, runRows. 2027-01-01.)
-      const HOW = (e) => (e.result === 'skipped' ? 'Skipped' : e.outcome === 'failed' ? 'Failed' : e.outcome === 'waiting' ? 'Needs your answer' : e.outcome === 'succeeded' ? 'Done' : 'Started');
+      const cut = (e) => e.outcome === 'failed' && e.why === 'You stopped it.'; // (not a fault: Cancelled, as in Coder's)
+      const HOW = (e) => (e.result === 'skipped' ? 'Skipped' : cut(e) ? 'Cancelled' : e.outcome === 'failed' ? 'Failed' : e.outcome === 'waiting' ? 'Needs your answer' : e.outcome === 'succeeded' ? 'Done' : 'Started');
       /** The last times: a task's runs, an alert's alerts. Pressed, that Mate's chat. */
       function recents(x, a) {
-        const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), bad: e.outcome === 'failed' && e.result !== 'skipped', why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
+        const l = (a ? (x.alerts && x.alerts.length ? x.alerts : log().filter((e) => e.id === x.id && e.result === 'ran')).map((e) => ({ at: e.at, how: e.what || 'Alerted you' })) : log().filter((e) => e.id === x.id && e.result !== 'test').map((e) => ({ at: e.at, how: HOW(e), bad: e.outcome === 'failed' && e.result !== 'skipped' && !cut(e), why: e.why }))).slice(-20).reverse(); if (!l.length) return '';
         const day = daysOf(l);
         return '<h3 class="mts-l">Recents</h3><div class="mts-rec">' + l.map((e, i) => '<button type="button" data-chat><span>' + esc(day(e, i)) + (e.why ? '<em dir="auto">' + esc(e.why) + '</em>' : '') + '</span>' + (e.bad ? '<em class="mts-fail">Failed</em>' : '<small dir="auto"' + howClass(e.how) + '>' + esc(e.how) + '</small>') + svg(RIGHT, 14, 2) + '</button>').join('') + '</div>';
       }
