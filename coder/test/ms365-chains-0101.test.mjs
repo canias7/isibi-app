@@ -68,3 +68,8 @@ test("MC4 a whole series given a day it doesn’t fall on is not changed: only i
   await bad(call("create_event", { title: "x", start: "2027-01-08T12:00", end: "2027-01-08T13:00", repeat: { every: "week", days: ["Friday"] }, time_zone: TZ }), /"repeat\.days\[0\]" has to be one of "sunday", "monday"/);
 });
 
+test("MC5 an event in somebody else’s calendar: the list says what is needed for the next step, and so does the answer without it", async () => {
+  const { me, call } = rig({ events: [ev("b1", "Bo plan", "2027-01-08T10:00:00", "2027-01-08T11:00:00", { cal: "shared-1", organizer: addr("bo@contoso.test", "Bo") })] }); me.calendars.push({ id: "shared-1", name: "Calendar", canEdit: true, owner: { name: "Bo", address: "bo@contoso.test" } });
+  const day = { from: "2027-01-08", to: "2027-01-08", time_zone: TZ }; assert.match(await ok(call("list_events", { ...day, calendar: "Calendar (Bo)" })), /id: b1\nTo read or change one of these give "calendar": "Calendar \(Bo\)" too\./); assert.doesNotMatch(await ok(call("list_events", day)), /To read or change/);
+  for (const [n, a] of [["read_event", { time_zone: TZ }], ["change_event", { time_zone: TZ, new_title: "x" }], ["cancel_event", {}]]) await bad(call(n, { id: "b1", title: "Bo plan", ...a }), /give that one’s name in "calendar" too/); await ok(call("read_event", { id: "b1", title: "Bo plan", time_zone: TZ, calendar: "Calendar (Bo)" }));
+});

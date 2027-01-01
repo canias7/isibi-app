@@ -36,6 +36,8 @@ async function calendarOf(g, name, edit = false) {
 async function listCalendars(g) {
   const l = await calendars(g); return l.map((c) => "- " + c.label + ": " + [c.isDefaultCalendar ? "the main one" : c.shared ? "shared by " + c.by : "their own", c.canEdit === false ? "can only be looked at" : "can be changed"].join(", ")).join("\n") || "There are no calendars.";
 }
+/** An event that is asked for by its id. (One of somebody else's calendar is found only through that calendar: looking for it again would give the same id again.) */
+const found = (a, e) => e.catch((x) => { throw x instanceof Say && !a.calendar && /^That isn’t there any more/.test(x.message) ? new Say("That event isn’t there in the person’s own calendars. If its id came from a list of somebody else’s calendar, give that one’s name in \"calendar\" too; otherwise look for it again.") : x; });
 /** The event `e`, if it has the title that was given. */
 const itsTitle = (a, e) => { if (!sameTitle(a.title, e.subject, NO_TITLE)) throw new Say("Not done: the event with that id is “" + titled(e.subject, NO_TITLE) + "”, not “" + String(a.title).slice(0, 100) + "”."); return e; };
 /** When an event is: "Mon 2026-12-28 10:05 to 11:00", "Mon 2026-12-28, all day". (A whole day has no zone: its date is as it is written.) */
@@ -58,11 +60,11 @@ async function list(g, a) {
   return r.items.length + (r.items.length === 1 ? " event" : " events") + (c.name ? " in “" + c.name + "”" : "") + ". Times are in " + tz + ".\n\n" + r.items.map((e, i) => {
     const mine = (e.responseStatus || {}).response, n = others(e).length;
     return (i + 1) + ". " + whenSaid(e, tz) + ": “" + titled(e.subject, NO_TITLE) + "”" + (placeSaid(e) ? ", at " + placeSaid(e) : "") + (e.isCancelled ? ", cancelled" : "") + (e.type && e.type !== "singleInstance" ? ", repeats" : "") + (e.showAs === "free" ? ", shown as free" : "") + (e.isOrganizer === false ? ", from " + person(e.organizer) + " (" + (answers[mine] || "no answer yet") + ")" : n ? ", with " + n + (n === 1 ? " other" : " others") : "") + "\n   id: " + e.id;
-  }).join("\n") + (r.more ? "\n\nThere are more. Ask again from a later day, or for fewer days." : "") + tail;
+  }).join("\n") + (r.more ? "\n\nThere are more. Ask again from a later day, or for fewer days." : "") + (c.shared ? "\nTo read or change one of these give \"calendar\": \"" + c.name + "\" too." : "") + tail;
 }
 const repeatSaid = (p) => { const x = p.pattern || {}, r = p.range || {}, n = x.interval || 1, unit = { daily: "day", weekly: "week", absoluteMonthly: "month", relativeMonthly: "month", absoluteYearly: "year", relativeYearly: "year" }[x.type] || "time"; return "every " + (n > 1 ? n + " " + unit + "s" : unit) + ((x.daysOfWeek || []).length ? " on " + (/^relative/.test(x.type) ? "the " + x.index + " " : "") + x.daysOfWeek.join(", ") : "") + (r.type === "endDate" ? ", until " + r.endDate : r.type === "numbered" ? ", " + r.numberOfOccurrences + " times" : ""); };
 async function read(g, a) {
-  const tz = zoneOf(a.time_zone), e = itsTitle(a, await g.get((await calendarOf(g, a.calendar)).one(a.id), { $select: LIST + ",body,recurrence,onlineMeeting,onlineMeetingUrl,reminderMinutesBeforeStart,isReminderOn" }, TEXT)), join = (e.onlineMeeting && e.onlineMeeting.joinUrl) || e.onlineMeetingUrl || "", o = others(e);
+  const tz = zoneOf(a.time_zone), e = itsTitle(a, await found(a, g.get((await calendarOf(g, a.calendar)).one(a.id), { $select: LIST + ",body,recurrence,onlineMeeting,onlineMeetingUrl,reminderMinutesBeforeStart,isReminderOn" }, TEXT))), join = (e.onlineMeeting && e.onlineMeeting.joinUrl) || e.onlineMeetingUrl || "", o = others(e);
   return "“" + titled(e.subject, NO_TITLE) + "”" + (e.isCancelled ? " (cancelled)" : "") + "\nWhen: " + whenSaid(e, tz) + " (" + tz + ")" + (e.recurrence ? "\nRepeats: " + repeatSaid(e.recurrence) : e.seriesMasterId ? "\nOne of a series that repeats." : "") + (placeSaid(e) ? "\nWhere: " + placeSaid(e) : "") + (join ? "\nOnline: " + join : "") +
     "\nOrganizer: " + (e.isOrganizer ? "this account" : person(e.organizer) + "\nThis account’s answer: " + (answers[(e.responseStatus || {}).response] || "no answer yet")) + (o.length ? "\nInvited:\n" + o.map((x) => "- " + person(x) + ": " + (answers[(x.status || {}).response] || "no answer yet") + (x.type === "optional" ? " (optional)" : "")).join("\n") : "") +
     (e.isReminderOn ? "\nReminder: " + e.reminderMinutesBeforeStart + " minutes before" : "") + "\nId: " + e.id + "\n\n" + cutText((e.body && e.body.content) || "", a.from_character || 0, a.calendar ? "\"id\", \"title\" and \"calendar\"" : "\"id\" and \"title\"");
@@ -122,7 +124,7 @@ async function invite(g, a) { if (!(a.people || []).length && !(a.optional_peopl
 // ── BY ITS ID, AND CHECKED ──
 /** The event with this id, or with `whole_series` the series it is one of, its title checked; `at`: its address, `cal`: its calendar. */
 async function event(g, a, edit = true) {
-  const q = { $select: "id,subject,start,end,isAllDay,organizer,isOrganizer,attendees,seriesMasterId,type,isCancelled,isOnlineMeeting,body,recurrence" }, cal = await calendarOf(g, a.calendar, edit); let e = itsTitle(a, await g.get(cal.one(a.id), q, ID));
+  const q = { $select: "id,subject,start,end,isAllDay,organizer,isOrganizer,attendees,seriesMasterId,type,isCancelled,isOnlineMeeting,body,recurrence" }, cal = await calendarOf(g, a.calendar, edit); let e = itsTitle(a, await found(a, g.get(cal.one(a.id), q, ID)));
   // (The id of a whole series, as create_event gives it: only when that is said, so the card says it too.)
   if (!a.whole_series && (e.type === "seriesMaster" || e.recurrence)) throw new Say("Not done: that id is the whole series. For all of it give \"whole_series\": true; for one of them take its id from list_events.");
   if (a.whole_series && e.seriesMasterId) e = await g.get(cal.one(e.seriesMasterId), q, ID); return { ...e, at: cal.one(e.id), cal };
