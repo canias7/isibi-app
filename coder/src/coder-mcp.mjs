@@ -2161,8 +2161,8 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   const asNow = async () => (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || c;
   let endOld = k && id ? await openSessions(env, bucket, uid, { fetchFn, id: c.id, aid: c.aid }) : null; // (a new key: the chats' sessions of the old one end once it is saved)
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
-  let token = "", trouble = null;
-  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; trouble = e instanceof NeedsSignIn ? null : e; token = ""; }
+  let token = "", trouble = null, signedOut = !!id && c.status === "auth", out = false;
+  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; trouble = e instanceof NeedsSignIn ? null : e; signedOut = signedOut || !trouble; token = ""; }
   try {
     try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
@@ -2176,14 +2176,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       if (mine && mine.aid === c.aid) c.box = mine.box;
       c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
     }
-    c.status = "ok"; c.error = "";
+    // (Its list needs no sign-in, its tools do: until there is one it stays "Needs sign-in". A Sign in that was begun and left, or a look, had it read
+    // "Connected"; the next press opened nothing, and its next use asked again. 2027-01-01.)
+    out = signedOut && !token && !k;
+    c.status = out ? "auth" : "ok"; c.error = "";
     await save();
-    if (wantsSignIn && (!token || c.needScope) && !k && !later) {
-      let signIn = "";
-      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, side, said, fetchFn, now }); } catch { signIn = ""; }
-      if (signIn) return { connector: c, signIn, ...said };
-    }
-    return { connector: c };
   } catch (e) {
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
     if (e instanceof NeedsSignIn && !k && c.auth !== "key") {
@@ -2209,6 +2206,13 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     await save();
     return { connector: since ? await asNow() : c };
   }
+  if (wantsSignIn && (!token || c.needScope) && !k && !later && !since) {
+    // (One that can't be opened right now is said; that one was called connected. One with no sign-in at all goes on with what works without.)
+    const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: c.needScope || "", nonce, side, said, fetchFn, now }).catch((e) => { if (!out || e.noKey || /could not be reached/.test(String(e.message))) noSignIn(e); return ""; });
+    if (signIn) return { connector: c, signIn, ...said };
+    c.status = "ok"; await save();
+  }
+  return { connector: since ? await asNow() : c };
 }
 
 // ── SEVERAL ACCOUNTS: another one, one signed in again, one disconnected, all looked at (2026-12-27) ──

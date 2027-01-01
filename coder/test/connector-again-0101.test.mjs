@@ -61,3 +61,20 @@ test("AG4 a page that stands before the sign-in server says no (a 403 with no wo
     await later(8_000_000, async () => { assert.match((await use()).text, /sign in again/); assert.equal(await row(b, side), "auth"); });
   }
 });
+
+test("AG5 an app that lists its tools with no sign-in, and wants one for using them: until it is signed in it says so, each press opens the sign-in, and one that can't be opened is said", async () => {
+  for (const side of SIDES) {
+    const { b, w, go, id, press } = await app(side, { open: true }, true); assert.equal(await row(b, side), "ok"); assert.equal((await press()).data.signIn, undefined, "nothing asks for one yet");
+    w.on["tools/call"] = no; await M.callTool(envOf(b), b, UID, id, "read_mail", {}, { side, fetchFn: w.fetchFn }); assert.equal(await row(b, side), "auth");
+    // Looked at, begun and left, begun and refused there: still to be signed in to.
+    assert.equal((await press({ later: true })).data.connector.status, "auth"); assert.ok((await press()).data.signIn); assert.equal(await row(b, side), "auth");
+    const href = (await press()).data.signIn, state = new URL(href).searchParams.get("state"); await go("GET", "/connectors/callback?error=access_denied&state=" + state); assert.equal(await row(b, side), "auth");
+    w.hook = (u) => (u.hostname.startsWith("id-") ? new Response("down", { status: 503 }) : null); const r = await press(); assert.equal(r.status, 400); assert.match(r.data.error, side === "mates" ? /^Its sign-in couldn’t be opened/ : /sign-in server could not be reached/); assert.equal(await row(b, side), "auth"); w.hook = null;
+    delete w.on["tools/call"]; assert.match((await go.back((await press()).data.signIn)).to, /connector=connected/); assert.equal(await row(b, side), "ok"); assert.equal((await press()).data.signIn, undefined);
+  }
+});
+
+test("AG6 one with no sign-in anywhere, marked as wanting one: a press gives back what works without", async () => {
+  const { b, w, press, id } = await app("coder", { open: true }, true); w.hook = (u) => (/well-known|register/.test(u.pathname) ? new Response("no", { status: 404 }) : null); await M.changeConnector(b, UID, id, (c) => { c.status = "auth"; });
+  const r = await press(); assert.equal(r.status, 200); assert.equal(r.data.connector.status, "ok"); assert.equal(await row(b, "coder"), "ok");
+});
