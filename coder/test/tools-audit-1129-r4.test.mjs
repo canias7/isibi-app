@@ -86,7 +86,7 @@ test("R5 /loop is a built-in prompt command (UserPromptExpansion), on the page's
   assert.ok(BUILTIN_PROMPT_COMMANDS.includes("loop"));
   assert.equal(expansionOf("/loop 5m x").command_source, "builtin");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /\['\/loop', 'Run a prompt on repeat/);
+  assert.match(page, /\['\/loop', 'Do something again and again/);
   assert.match(page, /\['\/scheduled', 'See and cancel scheduled tasks', \['crons', 'routines'\]\]/);
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), / coder-loop\.mjs /);
   assert.equal(slashTurn("/looping"), null);

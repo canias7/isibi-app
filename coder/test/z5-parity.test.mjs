@@ -87,7 +87,7 @@ test("Z5-3 /goal: impossible clears it; no tool use three checks in a row stops 
   assert.match(src, /context: null, goal: null, at: Date\.now\(\)/);
   assert.match(src, /\.\.\.goalAfter\(meta\.goal, s\.result\.goal\)/);
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /\['\/goal', 'Set a completion condition/);
+  assert.match(page, /\['\/goal', 'Set a goal; Coder keeps working until it is met/);
   assert.match(page, /Goal is on · /);
 });
 

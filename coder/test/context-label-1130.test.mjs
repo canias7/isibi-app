@@ -11,7 +11,7 @@ test("CTX1 the context panel says Memory files", () => {
 test("CTX2 Memory files and MCP tools open to their items; the machine sends each memory file's full path and size", async () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   for (const k of ["'System prompt'", "'System tools'", "'MCP tools'", "'Memory files'", "deferred:"]) assert.ok(js.includes(k + ": { key:") || js.includes(k + " { key:"), k);
-  assert.match(js, /System tools \(deferred\)/);
+  assert.match(js, /Tools loaded when needed/);
   assert.match(js, /data-ctx-part/);
   const { contextUsage } = await import("../container/coder-compact.mjs");
   const u = contextUsage({ memory: [{ name: "/data/work/x/CODER.md", text: "a".repeat(1536) }], window: 100000 });
