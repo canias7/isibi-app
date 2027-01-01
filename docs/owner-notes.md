@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the card before something is read says what it is (your pick)
+
+- Four cards still showed nothing but Microsoft's long code: reading a mail, getting a file out of a mail, reading an event, and reading a OneNote page. They now show the subject or the title in bold, like the other Microsoft cards.
+- The name is checked first. If it is not the right one, Coder or the Mate gets nothing of what is in there, only the real name.
+- A mail without a subject says "(no subject)", and an event or a page without a title says "(no title)".
+- In Mates and Coder, on a computer and a phone. Not live yet.
+
 ## 2027-01-01: plain words on all the Microsoft cards (your pick)
 
 - All 91 tools of the six Microsoft apps now ask a question a person would ask. "Use “Forward and send mail” in Outlook?" is "Forward this mail in Outlook?"; three mails at once is "Delete 3 mails from Outlook?", with each subject on its own line.

@@ -2,7 +2,7 @@
 // what pages say, so there is none here; and nothing in a page is changed or deleted, only added at its end.
 import { Say, cutText } from "./own-words.mjs";
 import { part } from "./ms365-graph.mjs";
-import { sameTitle } from "./ms365-mail.mjs";
+import { sameTitle, titled } from "./ms365-mail.mjs";
 import { unesc, attr } from "./ms365-office.mjs";
 import { zoneOf, said, msOf } from "./ms365-time.mjs";
 
@@ -25,7 +25,7 @@ async function pages(g, a) {
   // (With very many sections Graph gives no list across them, its error 20266: then it is asked for section by section.)
   else r = await g.list("/me/onenote/pages", q, max, { keep, seen: 2000 }).catch(async (e) => { if (e.code !== "20266") throw e; const items = [], { all, more } = await sections(g); for (const s of all.slice(0, 60)) items.push(...(await g.list(at(s.id), q, max, { keep, seen: 300 })).items); items.sort((x, y) => msOf(y.lastModifiedDateTime) - msOf(x.lastModifiedDateTime)); return { items: items.slice(0, max), more: items.length > max || all.length > 60 || more }; });
   if (!r.items.length) return "No pages found" + (low ? " with “" + a.query + "” in their title. OneNote can’t be searched by what pages say: list the pages and read those that may fit." : ".");
-  return r.items.length + (r.items.length === 1 ? " page" : " pages") + ", last changed first. Times are in " + tz + ".\n\n" + r.items.map((p, i) => (i + 1) + ". “" + (p.title || NO_TITLE) + "”" + (p.parentSection ? ", in " + p.parentSection.displayName : "") + ", changed " + said(msOf(p.lastModifiedDateTime), tz) + "\n   id: " + p.id).join("\n") + (r.more ? "\n\nThere are more. Say a section, or words of the title." : "");
+  return r.items.length + (r.items.length === 1 ? " page" : " pages") + ", last changed first. Times are in " + tz + ".\n\n" + r.items.map((p, i) => (i + 1) + ". “" + titled(p.title, NO_TITLE) + "”" + (p.parentSection ? ", in " + p.parentSection.displayName : "") + ", changed " + said(msOf(p.lastModifiedDateTime), tz) + "\n   id: " + p.id).join("\n") + (r.more ? "\n\nThere are more. Say a section, or words of the title." : "");
 }
 /** A page's HTML as words: headings, lists, tables and check boxes stay readable. */
 export function wordsOf(html) {
@@ -34,8 +34,9 @@ export function wordsOf(html) {
     .replace(/<br\s*\/?>/gi, "\n").replace(/<img\b[^>]*>/gi, (t) => { const alt = attr(t, "alt"); return "[a picture" + (alt ? ": " + alt.slice(0, 500) : "") + "]"; }).replace(/<object\b[^>]*>/gi, (t) => "[a file: " + (attr(t, "data-attachment") || "?") + "]").replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, (t, x) => { const to = attr(/^<a\b[^>]*>/i.exec(t)[0], "href"); return /^https?:/.test(to) && !x.includes(to) ? x + " (" + to + ")" : x; })
     .replace(/<\/(?:p|h[1-6]|div|table|ul|ol)>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/\n\u0001/g, "\n| ").replace(/ *\u0001/g, " | ").replace(/[ \u00a0]+\n/g, "\n").replace(/\n[ \u00a0]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
-const pageAt = (g, id) => g.get("/me/onenote/pages/" + part(id), { $select: "id,title,lastModifiedDateTime" });
-async function read(g, a) { const p = await pageAt(g, a.id), html = await g.get("/me/onenote/pages/" + part(a.id) + "/content", null, { as: "text", headers: { accept: "text/html" } }); return "“" + (p.title || NO_TITLE) + "”\n\n" + cutText(wordsOf(html), a.from_character || 0); }
+/** What is known of the page with this id, its title checked. */
+async function pageAt(g, a) { const p = await g.get("/me/onenote/pages/" + part(a.id), { $select: "id,title,lastModifiedDateTime" }); if (!sameTitle(a.title, p.title, NO_TITLE)) throw new Say("Not done: the page with that id is “" + titled(p.title, NO_TITLE) + "”, not “" + String(a.title).slice(0, 100) + "”."); return p; }
+async function read(g, a) { const p = await pageAt(g, a), html = await g.get("/me/onenote/pages/" + part(a.id) + "/content", null, { as: "text", headers: { accept: "text/html" } }); return "“" + titled(p.title, NO_TITLE) + "”\n\n" + cutText(wordsOf(html), a.from_character || 0, "\"id\" and \"title\""); }
 /** Plain text as the HTML OneNote takes: "# " a heading, "- " a list, "[ ] " a box to tick, and everything else a paragraph. */
 export function pageHtml(text) {
   const out = []; let list = false; const end = () => { if (list) out.push("</ul>"); list = false; };
@@ -50,16 +51,16 @@ async function make(g, a) {
   return "The page “" + a.title + "” is in " + s.path + ".\nId: " + ((p && p.id) || "");
 }
 async function append(g, a) {
-  const p = await pageAt(g, a.id); if (!sameTitle(a.title, p.title, NO_TITLE)) throw new Say("Not done: the page with that id is “" + (p.title || NO_TITLE) + "”, not “" + String(a.title).slice(0, 100) + "”.");
-  await g.patch("/me/onenote/pages/" + part(a.id) + "/content", [{ target: "body", action: "append", content: pageHtml(a.text) }], { as: "none" }); return "Added at the end of “" + (p.title || NO_TITLE) + "”.";
+  const p = await pageAt(g, a);
+  await g.patch("/me/onenote/pages/" + part(a.id) + "/content", [{ target: "body", action: "append", content: pageHtml(a.text) }], { as: "none" }); return "Added at the end of “" + titled(p.title, NO_TITLE) + "”.";
 }
 
 // ── THE TOOLS ──
 const str = (description, more = {}) => ({ type: "string", description, ...more }), TEXT = str("What it says, as plain text. A line that begins with \"# \" is a heading, \"- \" a list, \"[ ] \" a box to tick.", { maxLength: 200_000 });
 export const NOTES = [
   { name: "list_notebooks", title: "List OneNote notebooks", read: true, run: books, description: "The notebooks of OneNote and their sections.", input: { properties: {} } },
-  { name: "list_pages", title: "List OneNote pages", read: true, run: pages, description: "The pages of OneNote, last changed first, with each one's id. They are found by their title, not by what they say.", input: { properties: { query: str("Words of the title."), section: str("Only this section, like Work/Meetings."), count: { type: "integer", minimum: 1, maximum: 100, description: "How many at most (25 when left out)." }, time_zone: str("The person's time zone, like Europe/Lisbon.") } } },
-  { name: "read_page", title: "Read a OneNote page", read: true, run: read, description: "What a page of OneNote says, as text.", input: { properties: { id: str("The page's id, from list_pages."), from_character: { type: "integer", minimum: 0, maximum: 100_000_000, description: "For a long page: go on from here." } }, required: ["id"] } },
+  { name: "list_pages", title: "List OneNote pages", read: true, run: pages, description: "The pages of OneNote, last changed first, with each one's title and id, which the other page tools take. They are found by their title, not by what they say.", input: { properties: { query: str("Words of the title."), section: str("Only this section, like Work/Meetings."), count: { type: "integer", minimum: 1, maximum: 100, description: "How many at most (25 when left out)." }, time_zone: str("The person's time zone, like Europe/Lisbon.") } } },
+  { name: "read_page", title: "Read a OneNote page", read: true, run: read, description: "What a page of OneNote says, as text.", input: { properties: { id: str("The page's id, from list_pages."), title: str("Its title, as it was given. It is checked."), from_character: { type: "integer", minimum: 0, maximum: 100_000_000, description: "For a long page: go on from here." } }, required: ["id", "title"] } },
   { name: "create_page", title: "Make a OneNote page", run: make, description: "Makes a new page in a section of OneNote.", input: { properties: { section: str("The section, like Work/Meetings."), title: str("Its title.", { maxLength: 255 }), text: TEXT }, required: ["section", "title"] } },
   { name: "add_to_page", title: "Add to a OneNote page", run: append, description: "Adds text at the end of a page of OneNote. What is there stays.", input: { properties: { id: str("The page's id, from list_pages."), title: str("Its title, as it was given. It is checked."), text: TEXT }, required: ["id", "title", "text"] } },
 ];

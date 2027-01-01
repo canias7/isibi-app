@@ -3987,9 +3987,12 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 - `suite` in an entry is the name several stand under: in Discover they stand together there, after a small heading (`public/mate-connectors.js`), and
   `find` has more words they are found by. Once connected each stands in Yours by its own name.
 - A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).
-- A tool that acts on something by its id is given its title or subject too, which is on the card and is checked first. Beside it the id itself isn't
-  shown (`noId` in `public/ask-card.js`, by our own logos; test MP8): a new tool must require the name and check it before it does anything. A mail goes to exactly the people
-  given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
+- A tool that acts on something by its id, or only reads it, is given its title or subject too, which is on the card and is checked first. Beside it the id
+  itself isn't shown (`noId` in `public/ask-card.js`, by our own logos; test MP8): a new tool must require the name and check it before it does anything or
+  says anything of what is there. The four that read one thing (`read_mail`, `get_mail_attachment`, `read_event`, `read_page`; 2027-01-01) say nothing but
+  its real name when the one given is another's (tests MM4b, MC10c). What lists the ids says each name whole, as the check takes it, "(no subject)" or
+  "(no title)" when there is none (`titled`, `sameTitle` in `ms365-mail.mjs`), and a long text that is cut says what to give again for the rest. A mail goes
+  to exactly the people given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
   contact, a task and a rule can't, which is said, with what was in them.
 - What a card asks and lists is in `public/ask-words.js` (2027-01-01), by the tool's title: the question ("Delete 3 mails from Outlook?"), a gray line for what it
   means to others or where a deleted thing goes, and the fields under names a person would use, with days and times written out. **A new tool, or a new title, needs its
