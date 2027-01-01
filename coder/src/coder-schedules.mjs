@@ -169,9 +169,9 @@ async function settleRuns(bucket, uid, t, per = 5, only = "") {
   await Promise.all(look.map(async ([it, r]) => {
     const meta = await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null), now = Date.now();
     if (meta && (meta.status === "running" || meta.status === "starting" || meta.parked || meta.waiting) && Number(meta.turn) <= 1) return;
-    const ev = meta ? await getJson(bucket, ["coder", uid, r.chat, "events.json"].join("/"), []) : [], end = (Array.isArray(ev) ? ev : []).find((e) => e && Number(e.at) >= r.at && ["done", "error", "stopped"].includes(e.type));
+    const ev = meta ? await getJson(bucket, ["coder", uid, r.chat, "events.json"].join("/"), []) : [], end = (Array.isArray(ev) ? ev : []).find((e) => e && Number(e.at) >= r.at && ["done", "error", "stopped", "interrupted"].includes(e.type)); // (interrupted: the person's No on its card ended it. 2027-01-01.)
     if (meta && !meta.archived && !end) { if (now - r.at < OPEN_MAX_MS || meta.status === "running") return; }
-    const how = !meta || meta.archived ? { result: "cancelled" } : !end ? { result: "failed", why: "It never started." } : end.type === "error" ? { result: "failed", why: String(end.text || "It ended with an error.").replace(/\s+/g, " ").slice(0, 200) } : end.type === "stopped" ? { result: "cancelled" } : {};
+    const how = !meta || meta.archived ? { result: "cancelled" } : !end ? { result: "failed", why: "It never started." } : end.type === "error" ? { result: "failed", why: String(end.text || "It ended with an error.").replace(/\s+/g, " ").slice(0, 200) } : end.type === "stopped" || end.type === "interrupted" ? { result: "cancelled" } : {};
     const { open, ...rest } = r; over.set(it.id + " " + r.at + " " + r.chat, { ...rest, ...how });
   }));
   if (!over.size) return t;

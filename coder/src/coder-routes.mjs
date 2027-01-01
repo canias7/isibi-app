@@ -4575,7 +4575,7 @@ export async function handleCoder(request, env, ctx, deps) {
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
       }
       // (AN ALERT'S JOB IS OVER: its one notification. One that stands at a card or a question has told them of that.)
-      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = own.filter((e) => e && ["done", "error", "stopped"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && last.type === "stopped", text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
+      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = own.filter((e) => e && ["done", "error", "stopped", "interrupted"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && (last.type === "stopped" || last.type === "interrupted"), text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
       // AFTER "SAVED", NOTHING THE PAGE WAITS FOR (2026-11-16): the watch list, the live sendings and the pictures are tidied in
       // the background (in this order, after the save is written).
       const tidy = (async () => {
