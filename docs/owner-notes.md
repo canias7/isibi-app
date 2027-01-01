@@ -9,6 +9,40 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: Schedule and Alerts, what you see and press, checked again (you asked)
+
+Fixed:
+
+- **"Extra high" effort was lost**: a cloud task kept Low without saying so, and an alert refused it. It is kept now.
+- **When a save was refused, pressing Enter again closed the window** and lost what you had typed. It stays open.
+- **On a phone, searching Coder's tasks** said "Nothing on this day" when the task was on another day. It shows under "On other days".
+- **Plain words** when a task has no name ("Give the task a name.") or is too far away ("At most a year from now").
+- With no internet, no Mate is blamed by name. A switch that failed says so once. Dates stay in English like the rest of the page. The guide's line on More options is right.
+
+The same in Coder and with your Mates now:
+
+- **How a run went:** "Failed" in red, "Needs your answer", and "Cancelled" when you stopped it. The Mates said "Didn't finish" and "Waiting for you".
+- **When something runs, on the card that asks and in the list in a chat:** "every Monday and Thursday at 6:30 PM". Coder's card showed "Custom: 30 18 * * 1,4", a Mate's "at 18:30 (UTC)". Days read "Mon, Jan 4" in both.
+- Tested in the browser on a computer and a phone: every field of every form saved, opened again and compared. Not online yet.
+
+## 2027-01-01: connecting and signing in, checked again (you asked)
+
+**"I sign in, it throws me back, and it asks me to sign in again":** these causes were ours, and are fixed. Which one you met can't be told from here, so it still has to be tried with real accounts.
+
+- **Signing in for your Mates could end Coder's sign-in at the same app**, and the other way round. Some services keep one sign-in for a person and an app, and both of ours looked like the same app. Connectors you signed in to before today can still do it until each is signed in to once more.
+- **Signing in from www.gofarther.dev came back to gofarther.dev**, where you weren't signed in. GitHub's too.
+- **Some sign-ins were asked for in a way that could make them last only an hour or a day** (52 apps).
+- **A bad second counted as signed out**: at the service, at its sign-in page, or on your phone's line as it came back from the browser. It is tried again now.
+
+Also fixed:
+
+- An app that says no to your whole account said "Needs sign-in" for ever, though you had signed in. It now says "You're signed in, but it says no to this account. Its plan or its administrator may not allow this."
+- Five apps that show their tools before any sign-in read "Connected" after a sign-in you had left half way.
+- GitHub says when it didn't connect, and brings you back to Connectors if you began there.
+- Opening /plugins/connectors signed out takes you there after you sign in with Google, GitHub, Apple or your company.
+- **Not ours to fix:** Ahrefs, ClickUp, EAN-Search, JustCall, Recurly, Sevalla and Whimsical give no lasting sign-in, so they will ask again now and then.
+- All 201 addresses in Discover answer as our list says. Tested with pretend services only, with no real account. Not online yet.
+
 ## 2027-01-01: the small lines in a chat, the same in Coder and with your Mates (you asked)
 
 You asked for everything that shows after something happened and didn't match, not only the cards. These match now, on the website, computers and phones:
