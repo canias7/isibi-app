@@ -42,7 +42,7 @@ Your word: "go back to the Claude Code docs and look up the MCP tools ... see wh
 | # | What | Claude Code | Coder now | Status |
 |---|------|-------------|-----------|--------|
 | 11 | Idle limit, not a total limit | the 5 minutes is an idle window, reset by progress notifications; the total limit is about 28 hours | idle 5 minutes, reset by every piece of the answer (a tool call asks for progress); 30 minutes in all (a web request can't wait 28 hours) | done 2026-11-11 |
-| 12 | Tool search threshold | while the tools' definitions are under 10% of the context they load at once ("no fixed per-server tool cap") | loaded upfront while their definitions are under 100,000 characters (10% of Grok's context); no tool count | done 2026-11-11 |
+| 12 | Tool search threshold | while the tools' definitions are under 10% of the context they load at once ("no fixed per-server tool cap") | loaded upfront while their definitions are under 100,000 characters (10% of Grok's context); no tool count (Mates since 2027-01-01: 16,000 characters, then names only, opened in the chat: `coder/README.md`, "A Mate's app tools") | done 2026-11-11 |
 | 13 | Description length | 4,096 characters at the start; 16,384 when found by tool search | 4,096 characters upfront, 16,384 when found by search | done 2026-11-11 |
 | 14 | A tool's own size limit | `_meta["anthropic/maxResultSizeChars"]` raises the 50,000-character file threshold, up to 500,000 | read, up to 500,000 | done 2026-11-11 |
 | 15 | Long errors | an error over about 11,000 characters keeps its first and last 5,000 | first and last 5,000 kept | done 2026-11-11 |

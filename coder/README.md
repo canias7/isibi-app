@@ -817,8 +817,8 @@ runs on the person's computer, and on the cloud machines. The original three ste
      next message, a paused job, every summary). bash, read, edit, write, grep, glob,
      ask_user, the environment tools, request_secret and Coder's own tools are always
      sent. `ENABLE_TOOL_SEARCH` (true, false, auto, auto:N) in the chat's environment or
-     the repo's `.coder/settings.json` env; GitHub jobs use it too; Gloopy keeps its
-     connector_search. Round 3: no cap on connector tools (xAI's 350 a request when tool
+     the repo's `.coder/settings.json` env; GitHub jobs use it too; Gloopy has its
+     own, connector_search and connector_use ("A Mate's app tools"). Round 3: no cap on connector tools (xAI's 350 a request when tool
      search is off); a loaded tool whose connector left stays, with Claude Code's
      words for why it can't be used; connectors waiting for sign-in or failed are named
      as Claude Code names them, and a failed one's tools aren't offered; a hook's
@@ -834,7 +834,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      long chat switches at its next message. A held-back tool called before it was loaded runs when its input fits its
      definition (top level: required inputs, types, listed values), as Claude Code runs a deferred tool's call its schema
      accepts, and is refused otherwise with Claude Code's InputValidationError and its note to load it first
-     (`heldBackRefusal`). Its connectors keep connector_search. Tests: `test/gloopy-holdback.test.mjs`.
+     (`heldBackRefusal`). Its connectors have connector_search and connector_use instead. Tests: `test/gloopy-holdback.test.mjs`.
    - *Calls side by side* (`coder-parallel.mjs`, round 3): a reply's consecutive calls
      of Claude Code's concurrency-safe tools (read, grep, glob, lsp, web_fetch,
      web_search, read-only commands and connector tools, and the others it marks so)
@@ -1366,6 +1366,15 @@ stays Never, a helper is refused, and a scheduled run waits on the card.
   An answer that doesn't say how it went stays to be settled (`moneyWent`). Tests: `connector-limits-1229`.
 - **A connector's card** shows every field, long values shortened, whom it goes to always whole (`container/connector-input.mjs`), and the kind of step (`cat`), so buying or deleting is
   never answered by voice. A No covers that person or thing, not every call of the tool (`container/mate-no.mjs`). Tests: `connector-input-1229`, `mate-no-1229`, `mate-origin-1229`.
+- **A Mate's app tools: names first** (2027-01-01, `container/mate-apptools.mjs`). A Mate's request names its connected apps' tools; their full text is not in it. `connector_search` opens the ones
+  it needs (by exact names, by words in any language, or an app's name for a list of its tools): a tool's text is that search's answer, in the chat. `connector_use` ({ name, input }) uses any of
+  them. So the list of tools, at the front of every request, stays the same bytes in a job and from turn to turn, and the AI's saved copy of the chat (a quarter of the price) is kept. Until then up to
+  80 tools were sent in full at every step, and with more, each one found joined the list, which lost that copy. Tools that are 16,000 characters or less in all (`CONNECTOR_UPFRONT_CHARS`: the
+  sum from the prices is in the file) are sent in full as before, and so is one its app marks alwaysLoad. Where it costs more: a short job in a long chat that has to open a tool pays for one step more.
+  A call through `connector_use` becomes the tool's own call the moment the AI's answer is in (`ownCalls`), so cards, choices, limits, accounts, hooks, steps and the chat's record only know
+  the tool; `asSent` turns it back in the history the AI reads, as its calls must agree with its list. A tool is open while its text is in the chat (`isOpen`), so after a summary it is opened again.
+  An input is checked against the top of the tool's text before any card, as the AI's service only does that for tools on the list. A Mate's helpers and Local Mates use the same; Coder's chats
+  keep `tool_search`. Tests: `mate-apptools-0101`.
 - **What an app asks in the middle of a Mate's step** (2026-12-30, an MCP elicitation, a form or a page to open; `container/mate-asks.mjs`) has its card in the Mate's chat, in the cloud and on the
   computer, for its look-up helper too, and waits at most 29 minutes inside the turn. The call the person allowed on its card is therefore made first in the Mate's next turn, by its own computer: the
   Worker keeps what was allowed (`src/mate-card-call.mjs`, `card-call.json` beside the chat) and sends only that, once. A form for a password, a code, a key or card details is never shown. No yes: not

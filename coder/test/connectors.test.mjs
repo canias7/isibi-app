@@ -271,12 +271,12 @@ test("MC9 (2026-11-11, from Claude Code's MCP docs) 403 means sign in too; Check
 
 test("MC10 (2026-11-11, from Claude Code's MCP docs) tool search: many connector tools are sent as names and one connector_search (Mate's since 2026-11-14); in Coder's chats, Claude Code's tool search itself, tool_search: what it finds is loaded", async () => {
   const { deferConnectors, findConnectorTools, CONNECTOR_UPFRONT_CHARS } = await import("../container/coder-agent.mjs");
-  // (Like Claude Code's "auto": no tool count; tools load upfront while their definitions stay under 10% of the context.)
+  // (By how much text they are, not how many: mate-apptools.mjs, 2027-01-01.)
   const pad = "x".repeat(4000);
   // (On Always allow: Needs approval asks in Auto too since round 6's follow-up 2, and no one can answer here.)
   const mk = (n) => connectorTools(Array.from({ length: n }, (_, i) => ({ name: "mcp__linear__tool_" + i, label: "Linear: tool " + i, perm: "allow", description: (i === 7 ? "Create an issue in a team " : "Something else " + i + " ") + pad, parameters: { type: "object", properties: {} } })));
-  assert.equal(deferConnectors(mk(20)), false, "20 tools of 4,000 characters is under the limit");
-  const many = mk(Math.ceil(CONNECTOR_UPFRONT_CHARS / 4000) + 2);
+  assert.equal(deferConnectors(mk(3)), false, "3 tools of 4,000 characters are under the limit");
+  const many = mk(Math.ceil(CONNECTOR_UPFRONT_CHARS / 4000) + 20);
   assert.equal(deferConnectors(many), true);
   assert.deepEqual(findConnectorTools(many, "create issue").map((t) => t.name)[0], "mcp__linear__tool_7");
   assert.deepEqual(findConnectorTools(many, "select:mcp__linear__tool_3,mcp__linear__tool_4").map((t) => t.name), ["mcp__linear__tool_3", "mcp__linear__tool_4"]);

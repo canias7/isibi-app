@@ -171,14 +171,14 @@ test("TC11 a page with every field filled, live and id null, is published", asyn
 });
 
 test("TC12 every tool of every connected app can be used, also with many: found by its name or by words, none missing in silence", async () => {
-  const apps = connectorTools(["crm", "mail", "books"].flatMap((a) => Array.from({ length: 60 }, (_, i) => ({ name: "mcp__" + a + "__do_" + i, label: a + ": do_" + i, server: a, readOnly: true, perm: "allow", description: a === "books" && i === 59 ? "Compta facture émise" : "Does thing " + i })))), ran = [];
+  const apps = connectorTools(["crm", "mail", "books"].flatMap((a) => Array.from({ length: 60 }, (_, i) => ({ name: "mcp__" + a + "__do_" + i, label: a + ": do_" + i, server: a, readOnly: true, perm: "allow", description: a === "books" && i === 59 ? "Compta facture émise" : "Does thing " + i + " of this app, and says what came of it" })))), ran = [];
   const t = await job([use("connector_search", { query: "émise" }, "s1"), use("mcp__books__do_59", {}), say("ok")], { mcp: async (n) => { ran.push(n); return { text: "fine", isError: false }; } }, { connectors: apps });
   assert.deepEqual(ran, ["mcp__books__do_59"], t.reply()); assert.ok(t.asked[0].tools.length < 100, "their full definitions wait until they are found");
   const said = t.asked[0].tools.find((x) => x.function.name === "connector_search").function.description, names = (said.match(/mcp__\w+/g) || []).length; assert.equal(names, 180);
-  assert.match(searchTool(Array.from({ length: 900 }, (_, i) => ({ name: "mcp__a__tool_" + i, label: "A: tool_" + i }))).function.description, /\(and \d+ more: look for them by words\)/);
+  assert.match(searchTool(Array.from({ length: 900 }, (_, i) => ({ name: "mcp__a__tool_" + i, label: "A: tool_" + i }))).function.description, /\(and \d+ more: look for them by words or by app\)/);
   // (An app whose tools don't fit in the list is named all the same: a Mate took it for not connected. 2026-12-31.)
   const many = searchTool(["Notion", "Linear", "Acme (work)"].flatMap((n, k) => Array.from({ length: 400 }, (_, i) => ({ name: "mcp__app" + k + "__tool_" + i, label: n + ": Tool " + i })))).function.description;
-  assert.match(many, /more: look for them by words\)\nConnected too, with all their tools among those: Linear, Acme \(work\)\n/);
+  assert.match(many, /more: look for them by words or by app\)\nConnected too, with all their tools among those: Linear, Acme \(work\)$/);
   assert.doesNotMatch(searchTool([{ name: "mcp__a__x", label: "A: X" }]).function.description, /Connected too/);
 });
 
