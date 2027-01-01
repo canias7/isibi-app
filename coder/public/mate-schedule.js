@@ -225,11 +225,12 @@
       const wset = (r) => { if (r.status === 200 && r.data) { wBad = ''; if (r.data.watches) { ws = r.data.watches; apps = r.data.apps || {}; cs = r.data.connectors || []; devs = r.data.devices; } } else if (ws === null) wBad = U.say(r, 'Your alerts could not be read. Try again.'); paint(); return r; };
       const wpost = async (b) => { const r = await call(AT, { method: 'POST', body: JSON.stringify(b) }); if (r.status === 200) { wset(await call(AT)); call(base()).then((s) => { if (s.status === 200 && s.data) { d = s.data; } }); } return r; };
       const tasks = () => (d && d.schedules) || [], log = () => (d && d.log) || [], isOff = (x, a) => (a ? !!(x.paused || x.ended) : !!x.paused) || (!!(d && d.paused) && !x.here);
-      /** On or off, from a row or the opened window: one press at a time. */
+      const oops = (a, t) => { if (a) wBad = t; else bad = t; paint(); };
+      /** On or off, from a row or the opened window: one press at a time. '' or why not. */
       async function flip(x, a, to) {
         const k = x.id; if (busy.has(k)) return; busy.add(k);
         const r = a ? await wpost({ action: to ? 'resume' : 'pause', id: x.id }) : await post(to ? { resume: x.id } : { pause: x.id }); busy.delete(k);
-        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (r.status === 404) { if (a) wset(await call(AT)); else set(await call(base())); } if (a) wBad = t; else bad = t; paint(); return t; }
+        if (r.status !== 200) { const t = say(r, 'That did not work. Try again.'); if (r.status === 404) { if (a) wset(await call(AT)); else set(await call(base())); oops(a, t); } return t; } // (said where it was pressed: in the opened window, or on the page; on the page too when what is gone closes the window)
         tell.textContent = nameAt(x) + (to ? ' is on' : ' is off'); return '';
       }
       const nameAt = (x) => x.title || x.name || 'Mate';
@@ -274,7 +275,7 @@
         const move = (n) => { week = plus(week, n); day = plus(day, n); paint(); }; by('#mtsPrev', () => move(-7)); by('#mtsNext', () => move(7));
         body.querySelectorAll('.mts-days button').forEach((b) => { b.onclick = () => { day = plus(week, Number(b.dataset.n)); paint(); }; });
         body.querySelectorAll('.mts-it').forEach((b) => { b.onclick = () => opened(find(b.dataset.id), false); });
-        body.querySelectorAll('.mts-list li').forEach((li) => { const x = find(li.dataset.id), a = tab === 'alerts'; li.querySelector('[data-open]').onclick = () => opened(x, a); const s = li.querySelector('.mts-sw'); if (s) s.onclick = () => { if (busy.has(x.id)) return; s.setAttribute('aria-busy', 'true'); flip(x, a, s.getAttribute('aria-checked') !== 'true'); }; });
+        body.querySelectorAll('.mts-list li').forEach((li) => { const x = find(li.dataset.id), a = tab === 'alerts'; li.querySelector('[data-open]').onclick = () => opened(x, a); const s = li.querySelector('.mts-sw'); if (s) s.onclick = () => { if (busy.has(x.id)) return; s.setAttribute('aria-busy', 'true'); flip(x, a, s.getAttribute('aria-checked') !== 'true').then((t) => { if (t) oops(a, t); }); }; });
         fades(body, tops);
       }
       const find = (id) => (tab === 'alerts' ? (ws || []).find((x) => x.id === id) : tasks().find((x) => x.id === id) || (() => { const e = log().find((y) => y.id === id && y.once); return e && { id, name: e.name, chat: e.chat, once: true, next: e.at, gone: true }; })());

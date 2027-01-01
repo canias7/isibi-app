@@ -81,3 +81,12 @@ test("SP8 the guide says of an alert's More options what is in them: Stop after,
     const guide = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), said = /<b>More options<\/b> has ([^.]+)\./.exec(guide)[1]; assert.equal(said, "when it stops, and whether it goes on after the first time");
   } finally { await x.end(); }
 });
+
+test("SP9 a switch that failed in an opened task says so there, and once: the page behind it, seen again when the window is closed, says nothing; pressed in the list, the list says it", async () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; let fail = true;
+  const x = await open({ at: "/gloopy/schedule", wait: false, phone: true, answer: (k, b, u) => { if (/watches$/.test(u.pathname)) return { ok: true, watches: [], apps: {}, connectors: [] }; if (!/schedules$/.test(u.pathname)) return undefined; if (b && Object.keys(b).length && fail) return [500, { error: "It could not be kept." }]; return { ok: true, schedules: [{ id: "t", name: "Daily", task: "Look.", since: 1, tz: zone, every: "day", time: "23:59", next: new Date().setHours(23, 59, 0, 0), chat: "gloopy-main" }], log: [] }; } }), { p } = x, page = () => p.$$eval(".mts-body .gls-err", (l) => l.map((e) => e.textContent));
+  try {
+    await p.waitForSelector('li[data-id="t"]'); await p.click('li[data-id="t"] [data-open]'); await p.click(".mts-open .mts-sw"); await p.waitForFunction(() => (document.querySelector(".mts-open .gls-err") || {}).textContent === "It could not be kept."); assert.deepEqual(await page(), []); await p.click(".mts-open .gls-x"); assert.deepEqual(await page(), []);
+    await p.click('li[data-id="t"] .mts-sw'); await p.waitForSelector(".mts-body .gls-err"); assert.deepEqual(await page(), ["It could not be kept."]); assert.equal(await p.getAttribute('li[data-id="t"] .mts-sw', "aria-busy"), null);
+  } finally { await x.end(); }
+});
