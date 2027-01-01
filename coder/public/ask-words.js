@@ -76,8 +76,8 @@
       q: (a) => { const m = some(a.mails, 'mail'), i = typeof a.important === 'boolean'; return a.flag === 'on' ? 'Flag ' + m + ' in %?' : a.flag === 'done' ? 'Mark ' + m + ' as followed up in %?' : a.flag === 'off' ? 'Take the flag off ' + m + ' in %?' : i && !a.flag ? 'Mark ' + m + ' as ' + (a.important ? '' : 'not ') + 'important in %?' : 'Change the flag of ' + m + ' in %?'; },
       no: (a) => (['on', 'done', 'off'].includes(a.flag) ? ['flag'] : !a.flag && typeof a.important === 'boolean' ? ['important'] : []),
     },
-    'List colour categories': { q: 'List your color categories in %?' },
-    'Put colour categories on mail, or take them off': { q: (a) => { const m = some(a.mails, 'mail'), on = count(a.add), off = count(a.remove); return on && off ? 'Change the categories of ' + m + ' in %?' : off ? 'Take categories off ' + m + ' in %?' : 'Put categories on ' + m + ' in %?'; } },
+    'List color categories': { q: 'List your color categories in %?' },
+    'Put color categories on mail, or take them off': { q: (a) => { const m = some(a.mails, 'mail'), on = count(a.add), off = count(a.remove); return on && off ? 'Change the categories of ' + m + ' in %?' : off ? 'Take categories off ' + m + ' in %?' : 'Put categories on ' + m + ' in %?'; } },
     'Make a mail folder': { q: 'Make this mail folder in %?' }, 'Rename or move a mail folder': { q: (a) => { const to = has(a.inside) || a.top === true; return (has(a.new_name) ? (to ? 'Rename and move' : 'Rename') : to ? 'Move' : 'Change') + ' this mail folder in %?'; } },
     'Delete a mail folder': { q: 'Delete this mail folder from %?', l: () => ['It goes to Deleted Items, with the mails in it.'], bin: true },
     'Delete a contact': { q: 'Delete this contact from %?', lost: true },
@@ -103,7 +103,7 @@
     'Freeze rows or columns': x((a) => ({ both: 'Keep the first rows and columns in sight in %?', rows: 'Keep the first rows in sight in %?', columns: 'Keep the first columns in sight in %?' })[lines(a)] || 'Let all rows and columns scroll again in %?', { names: { rows: 'Rows that stay', columns: 'Columns that stay' } }),
     'Make a table': x('Make a table of these cells in %?'),
     'Add a chart': x('Add this chart in %?', { vals: { kind: { column: 'Columns', bar: 'Bars', line: 'Lines', pie: 'Pie', area: 'Areas', scatter: 'Dots' } } }), 'Change a chart': x('Change this chart in %?', { names: { title: 'New title' }, plain: true }), 'Delete a chart': x('Delete this chart in %?', { l: () => ['The cells it shows stay.'] }),
-    'Add a colour rule': x('Add this color rule in %?'), 'Limit what cells take': x('Limit what goes in these cells in %?', { names: { kind: 'They take' }, vals: { kind: { list: 'One from a list', whole: 'Whole numbers', number: 'Numbers', day: 'Days', length: 'Text of a length' } } }),
+    'Add a color rule': x('Add this color rule in %?'), 'Limit what cells take': x('Limit what goes in these cells in %?', { names: { kind: 'They take' }, vals: { kind: { list: 'One from a list', whole: 'Whole numbers', number: 'Numbers', day: 'Days', length: 'Text of a length' } } }),
     'Delete rules of cells': x((a) => (a.what === 'colours' ? 'Take the color rules off these cells in %?' : a.what === 'limits' ? 'Take the limits off these cells in %?' : 'Take the rules off these cells in %?'), { no: (a) => (['colours', 'limits'].includes(a.what) ? ['what'] : []) }),
     'Write a note on a cell': x('Write this note on a cell in %?', { last: 'text' }), 'Delete a note': x('Delete this note in %?'), 'Protect or unprotect a sheet': x((a) => (typeof a.on === 'boolean' ? (a.on ? 'Protect' : 'Unprotect') + ' this sheet in %?' : 'Change the protection of this sheet in %?'), { no: (a) => (typeof a.on === 'boolean' ? ['on'] : []) }),
     // OneDrive
@@ -174,7 +174,7 @@
       const cell = (c) => (c === null ? (write ? '(as it is)' : '(empty)') : c === '' ? '(empty)' : c === true ? 'TRUE' : c === false ? 'FALSE' : typeof c === 'object' ? JSON.stringify(c) : String(c));
       l.forEach((r, i) => (Array.isArray(r) ? put(from ? 'Row ' + (from + i) : l.length > 1 ? 'New row ' + (i + 1) : 'New row', r.map((c) => (more(c) ? c : cell(c))).join(' | ') || '(empty)') : out.push({ t: say(r) })));
     };
-    const rulesay = tool === 'Add a colour rule' ? colors(a, say) : null; if (rulesay) rulesay[1].forEach((k) => no.add(k));
+    const rulesay = tool === 'Add a color rule' ? colors(a, say) : null; if (rulesay) rulesay[1].forEach((k) => no.add(k));
     let end = null;
     for (const [k, v] of Object.entries(a)) {
       if (no.has(k)) { if (k === 'when') put('Colors cells', rulesay[0]); continue; }
