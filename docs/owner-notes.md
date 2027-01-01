@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: Schedule and alerts, what really runs, checked again (you asked)
+
+A helper ran every kind of task and alert with a moved clock: months of times, late starts, stops, a No, and the plan used up. 14 faults were found and fixed:
+
+- **One-time tasks on your computer.** One whose time came while you were running it by hand was lost. One you moved while it waited for the plan ran twice. Both are right now.
+- **Stopped is Cancelled.** A run of Coder's that you stop or say No to says Cancelled. Before, it could say "Done", "Failed", or "Running now" for three days.
+- **A Mate's alert on GitHub** no longer starts itself with the answer it wrote there. When GitHub is signed out or turned off, the alert says so; before, it looked fine and heard nothing.
+- **A task on your computer that can't start** tells you once, with the reason and its title.
+- **A chat's own timers** follow your time zone when you travel, and read the same on the computer and in the cloud ("every 2 hours").
+- **A group** no longer says a Mate needs your OK when that is over.
+- After a wait for the plan that you ended yourself, the next wait is said again. An alert says "Review asked for" when a review was only asked for.
+- Four of these (one-time tasks run by hand, Cancelled, can't start, and titles in notices on the computer) need the next desktop app. Not live yet.
+
 ## 2027-01-01: connectors while they are used, checked again (you asked)
 
 A helper used made-up apps the way Coder and the Mates do: every kind of card, odd answers, slow answers, groups, helpers, tasks. Eight faults were found and fixed:
