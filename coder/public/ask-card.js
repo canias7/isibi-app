@@ -58,11 +58,15 @@
   const CAPS = /^(?:id|url|sql|api|pdf|csv|html|css|json|xml|svg|sms|dns)$/, up = (t) => t.split(' ').map((x) => (CAPS.test(x) ? x.toUpperCase() : x)).join(' ');
   const INTO = /^(?:page|row|record|item|card|entry|contact|note|task|event|comment|file)s?$/, one = (w) => w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
   function ofTool(tool, app, args) {
-    const own = new Set(flat(app).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), raw = flat(String(tool || '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')), all = raw.toLowerCase().split(' ').filter(Boolean);
+    const own = new Set(flat(app).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)), me = flat(app), part = (t) => t.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+    // (An app whose own name has a capital inside, "OneDrive", is one word where its tool says it: it was asked "Share one drive file in OneDrive?". And a tool
+    // named "Save a file in OneDrive" is the question as it stands. 2027-01-01.)
+    const raw = flat(/[a-z\d][A-Z]/.test(me) ? String(tool || '').split(me).map(part).join(' ' + me + ' ') : part(String(tool || ''))), all = raw.toLowerCase().split(' ').filter(Boolean);
+    if (/ (?:in|from)$/.test(raw.slice(0, -me.length - 1)) && raw.slice(-me.length - 1) === ' ' + me && DO.includes(all[0])) return cap(raw) + '?';
     let w = all.filter((x) => !own.has(x)); const v = Object.hasOwn(SAME, w[0] || '') ? SAME[w[0]] : w[0] || '', of = w.slice(1).filter((x, i) => !(i === 0 && /^(?:an?|the|this|new)$/.test(x))), name = 'Use “' + cut(cap(raw), 60) + '” in ' + app + '?';
     if (!raw || !/^[a-z][a-z ]*$/.test(w.join(' '))) return name;
     const many = (x) => /[^s]s$/.test(x) && !/(?:us|is)$/.test(x), what = up(of.join(' ')), last = of[of.length - 1] || '';
-    if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) ? ' this ' : ' ') + what + ' in ' + app + '?';
+    if (Object.hasOwn(READ, v)) return !READ[v] ? name : !of.length ? (READ[v] === 'Search' ? 'Search ' + app + '?' : name) : READ[v] + (READ[v] === 'Read' && !many(last) && !of.some((x) => /^(?:of|in|on|from|for)$/.test(x)) ? ' this ' : ' ') + what + ' in ' + app + '?';
     if (!DO.includes(v) || !of.length) return name;
     if (/^(?:to|from|in|on|of|for|by|with|as|and|or)$/.test(last)) return name; // ("Deploy to vercel": the app's own name was taken out behind it)
     if (of.length > 2 || of.some((x) => /^(?:to|from|in|on|of|for|by|with|as|and|or|all|every|each|my|your)$/.test(x))) return cap(v) + ' ' + what + ' in ' + app + '?';
