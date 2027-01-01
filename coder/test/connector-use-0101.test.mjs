@@ -69,3 +69,12 @@ test("U5 an app's answer is read once: a list given an item at a time, and the s
   // (What the text doesn't say still comes after it: one of them missing, another value, another order of a list.)
   for (const t of [['{"id":1}'], ['{"id":1}', '{"id":3}'], ['{"id":2}', '{"id":1}'], ["Found 2."]]) assert.match(resultText({ content: text(...t), structuredContent: { result: [{ id: 1 }, { id: 2 }] } }).text, again, t.join());
 });
+test("U6 a step's answer: a long list kept in part is not counted as if it were all of it, and things given one after another are all there", async () => {
+  const { capStep } = await import("../container/coder-checks.mjs"); vm.runInContext(readFileSync(new URL("../public/tool-line.js", import.meta.url), "utf8"), page); const { answer } = page.ToolWords;
+  const people = (n) => Array.from({ length: n }, (_, i) => ({ id: "p" + i, name: "Ana " + i, email: "ana" + i + "@example.com", team: "Sales", city: "Lisbon" }));
+  assert.equal(answer(capStep(JSON.stringify(people(20))), "contacts", true).head, "Found 20 contacts");
+  const long = answer(capStep(JSON.stringify({ contacts: people(100) })), "contacts", true), shown = long.text.split("\n").length; assert.ok(shown < 100); assert.equal(long.head, "Found " + shown + " contacts and more");
+  const row = people(3).map((x) => JSON.stringify(x, null, 2)).join("\n"); assert.deepEqual([answer(row, "contacts", true).head, answer(row, "contacts", true).text], ["Found 3 contacts", "Ana 0\nAna 1\nAna 2"]);
+  const cut = answer(capStep(people(100).map((x) => JSON.stringify(x)).join("\n")), "contacts", true); assert.match(cut.head, /^Found \d\d contacts and more$/); assert.ok(cut.text.startsWith("Ana 0\nAna 1\n"));
+  assert.equal(answer('{"name":"Ana"}\nAnd some words.', "contacts", true).rows[0][1], "Ana");
+});

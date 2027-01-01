@@ -145,16 +145,30 @@
   }
   const MAIN = ['title', 'name', 'subject', 'summary', 'display_name', 'displayName', 'full_name', 'label', 'text', 'content', 'snippet', 'description', 'message', 'email', 'url'];
   function mainOf(o) { for (const k of MAIN) { const v = o[k], t = plainly(v) || (Array.isArray(v) && v.length ? v.map((x) => (isObj(x) ? x.plain_text || (isObj(x.text) ? x.text.content : x.text) || '' : plainly(x))).join('') : isObj(v) ? plainly(v.content) || plainly(v.text) || plainly(v.name) : ''); if (t && typeof t === 'string' && !CODE.test(t)) return t.replace(/\s+/g, ' ').slice(0, 200); } const p = isObj(o.properties) ? mainOf(o.properties) || Object.values(o.properties).map((x) => (isObj(x) && Array.isArray(x.title) ? mainOf(x) : '')).find(Boolean) : ''; return p || ''; }
+  const whole = (s) => { try { return { o: JSON.parse(s) }; } catch (e) { return null; } };
+  /** What a long answer's kept part ends with (container/coder-checks.mjs capStep). */
+  const CUT = /(?:^|\n)… \[\d+ characters not shown\]\s*$/;
+  /** Several things one after another, as many apps give a list: { o: them all }, or null. (Only the first was read. 2027-01-01) */
+  function inRow(s) {
+    const l = []; let from = -1, deep = 0, str = false, i = 0;
+    for (; i < s.length; i++) {
+      const c = s[i];
+      if (str) { if (c === '\\') i++; else if (c === '"') str = false; continue; }
+      if (c === '{' || c === '[') { if (!deep++) from = i; } else if (!deep) { if (/\S/.test(c)) break; } else if (c === '"') str = true;
+      else if ((c === '}' || c === ']') && !--deep) { const x = whole(s.slice(from, i + 1)); if (!x) return null; l.push(x.o); }
+    }
+    return l.length > 1 && (deep || i >= s.length || CUT.test(s.slice(i))) ? { o: l } : null;
+  }
   /** An app's answer to read: { head, text } or { rows }, with `hid` when there is more behind "Show all". `noun`: what was asked for ("pages"). */
   function answer(t, noun, looked) {
-    const s = String(t || ''), o = json(s); if (o === undefined) return { text: s, hid: false };
+    const s = String(t || ''), all = whole(s), some = all || inRow(s), o = some ? some.o : json(s), cut = CUT.test(s); if (o === undefined) return { text: s, hid: false };
     let list = Array.isArray(o) ? o : null, name = '';
     if (!list && isObj(o)) { const look = (x, d) => { for (const [k, v] of Object.entries(x)) if (Array.isArray(v) && (!v.length || v.some(isObj))) { list = v; name = snake(k).replace(/_/g, ' '); return; } if (d < 2) for (const v of Object.values(x)) if (!list && isObj(v)) look(v, d + 1); }; if (!mainOf(o)) look(o, 0); }
     if (list && list.every((x) => typeof x === 'string' || typeof x === 'number')) return { text: list.join('\n') || 'Nothing found', hid: false };
     if (list) {
       if (!list.length) return { text: 'Nothing found', hid: true };
       const l = list.map((x) => (isObj(x) ? mainOf(x) : plainly(x))).filter(Boolean);
-      if (l.length) { const many = !/^(?:results?|items?|data|values?|entries|records?|list|content|objects?|nodes|edges|hits|matches)$/.test(name) && /s$/.test(name) ? name : /[^s]s$/.test(noun || '') ? noun : 'results', n = list.length; return { head: (looked ? 'Found ' : '') + n + ' ' + (n === 1 ? many.replace(/ies$/, 'y').replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1') : many), text: l.join('\n'), hid: true }; }
+      if (l.length) { const many = !/^(?:results?|items?|data|values?|entries|records?|list|content|objects?|nodes|edges|hits|matches)$/.test(name) && /s$/.test(name) ? name : /[^s]s$/.test(noun || '') ? noun : 'results', n = cut ? l.length : list.length; return { head: (looked ? 'Found ' : '') + n + ' ' + (n === 1 ? many.replace(/ies$/, 'y').replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1') : many) + (cut ? ' and more' : ''), text: l.join('\n'), hid: true }; } // (A long answer is kept in part: 100 contacts were “Found 47 contacts”. 2027-01-01)
       return { text: s, hid: false };
     }
     if (!isObj(o)) return { text: s, hid: false };
@@ -255,7 +269,7 @@
         const pics = it.help ? '' : X.pics(r);
         if (d.change) { const rows = d.change.big ? [] : X.diff(d.change); o = rows.length ? { diff: rows, made: d.change.kind === 'create' } : { text: d.change.big ? 'Too big to show here' : '' }; }
         else if (d.appRaw && SIGNED_OUT.test(d.out) && d.bad) o = { text: d.app + ' isn’t signed in.', raw: d.out };
-        else if (d.appRaw) { const x = answer(d.out, d.noun, d.looked && !d.bad), j = x.hid ? json(d.out) : undefined; o = { head: x.head, text: x.text, rows: x.rows, code: x.code, raw: x.hid ? (j === undefined ? d.out : pretty(j, d.out)) : '' }; }
+        else if (d.appRaw) { const x = answer(d.out, d.noun, d.looked && !d.bad), j = x.hid ? (inRow(d.out) || { o: json(d.out) }).o : undefined, end = CUT.exec(d.out); o = { head: x.head, text: x.text, rows: x.rows, code: x.code, raw: x.hid ? (j === undefined ? d.out : pretty(j, d.out) + (end ? '\n' + end[0].trim() : '')) : '' }; }
         else o = { text: /^\((?:no output|Bash completed with no output)\)$/i.test(d.out.trim()) ? '' : d.out, code: d.outCode === true };
         if (pics) o.pics = pics;
       }
