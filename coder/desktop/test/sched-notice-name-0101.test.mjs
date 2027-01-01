@@ -17,7 +17,7 @@ test("a caught-up run and one that could not start are told with the task's titl
     assert.notEqual(task.name, task.title);
     now += 6 * HOUR; s.tick({ wake: true });
     assert.equal(told.length, 1); assert.match(told[0][1], /^“Morning mail, for Zoë” missed its run at /);
-    s.failed(runs[0].id, "x"); trusted = false; now += 24 * HOUR; s.tick();
+    s.started(runs[0].id, "local-1"); s.failed("local-1", "x"); trusted = false; now += 24 * HOUR; s.tick();
     assert.equal(told.length, 2); assert.equal(told[1][0], "A scheduled task could not run"); assert.match(told[1][1], /^“Morning mail, for Zoë”: /);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
