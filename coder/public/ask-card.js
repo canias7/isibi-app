@@ -102,12 +102,13 @@
     }
     return names.size === 1 ? cut([...names][0], 60) : '';
   }
+  const say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : moment(String(v)));
   /** What is sent, in plain words: every value, each with its field's name. Not to be read as fields (cut short, or no fields at all): as it is. */
   function fields(X, input, name0) {
     const t = String(input || ''); let a; try { a = JSON.parse(t); } catch (e) { a = null; }
     if (!t.trim() || t.trim() === '{}') return null;
     if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
-    const rows = [], say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : moment(String(v)));
+    const rows = [];
     // (Files that go along, each with nothing but its name and maybe its size, are one line: "March.pdf (1.2 MB), Prices.xlsx (12 KB)". 2027-01-01.)
     const oneFile = (x) => { const k = x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x) : [], n = k.filter((y) => y !== 'size'); return n.length === 1 && /^(?:file|path|file_?name)$/i.test(n[0]) && k.every((y) => typeof x[y] === 'string' && x[y].trim()) ? x[n[0]] + (k.length > 1 ? ' (' + x.size + ')' : '') : ''; };
     const walk = (v, path, deep) => {
@@ -138,9 +139,13 @@
     const has = (v) => typeof v === 'string' && !!v.trim(), bare = (v) => (Array.isArray(v) ? v.map(bare) : !v || typeof v !== 'object' ? v : Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'id' || !(has(v.subject) || has(v.title) || has(v.name))).map(([k, x]) => [k, bare(x)])));
     return JSON.stringify(bare(a));
   };
+  /** A Microsoft app's words (ask-words.js, 2027-01-01): its question, grey lines and what is sent, or null for any other. */
+  const ms = (e, app, tool, input) => (window.gfAskWords ? window.gfAskWords(e.logo, app, tool, parsed(noId(e, input)), say) : null);
+  const lost = (c) => (c.w && c.w.lost ? 'You can’t get it back.' : '');
+  const msBox = (X, l) => { const s = X.see; return { cls: '', html: l.map((r) => (r.h ? '<b>' + s(r.h) + '</b>' : '<div>' + (r.k ? '<span class="gf-askc-k">' + s(r.k) + ':</span> ' + s(r.v) : s(r.t) + (r.g ? ' <span class="gf-askc-k">' + s(r.g) + '</span>' : '')) + '</div>')).join(''), hid: l.some((r) => X.hidden([r.h, r.k, r.v, r.t, r.g].join(''))) }; };
   function connector(X, e, what, input) {
-    const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what);
-    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, noId(e, input), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
+    const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what), w = ms(e, app, tool, input);
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: (w && w.q) || ofTool(tool, app, parsed(input)), w, l: [acct ? 'With ' + acct : '', ...(w ? w.l : [])], box: w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, input), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
   /**
@@ -152,6 +157,8 @@
     const said = new RegExp('(?:^|[^\\w])' + app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(t), l = strs(e.sure.lines).filter((x) => !(step && flat(x).startsWith(step))), back = l.filter((x) => BACK.test(flat(x)));
     // (One that may have a trash is said so; for the rest the card's own warning, when it has one, says it.)
     const maybe = back.find((x) => /may not/.test(x)), one = maybe || warn || back[0] || '';
+    // (Of a Microsoft app it is known: what goes to a trash says so on a grey line of its own, and isn't said to be gone for good. ask-words.js)
+    const w = c.w, GONE = /undone|\bback\b/, q = w && /^(?:Delete|Empty|Take) /.test(w.q) ? w.q : ''; if (q) return { ic: c.ic, q, l: [...c.l, ...l.filter((x) => !BACK.test(flat(x)))], warn: w.bin ? (GONE.test(warn || '') ? '' : warn) : w.lost ? 'You can’t get this back.' : one, box: c.box };
     return { ic: c.ic, q: app && !said ? t.replace(/(?: forever)?\?$/, (x) => ' in ' + app + x) : t, l: [...c.l, ...l.filter((x) => !BACK.test(flat(x)) || /\d/.test(x))], warn: one, box: c.box };
   }
 
@@ -206,9 +213,10 @@
    * file with a password in it have buttons of their own, and no note. (2026-12-31)
    */
   const RAN = /^Run a command: ([^]+)$/, BACK = /^Money sent this way often can[’']t be taken back\.$/;
+  const sentBox = (X, e, d) => { const m = parts(e.step || e.what), w = m && ms(e, m.app, m.tool, d); return w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, d)); };
   function sure(e, X, said, hosts = []) {
     const s = e.sure, rows = strs(e.lines), d = e.detail ? String(e.detail) : '', at = said.findIndex((t) => RAN.test(t)), cmd = at < 0 ? '' : RAN.exec(said[at])[1], same = !!cmd && (!d || flat(d).startsWith(flat(cmd).replace(/…$/, '')));
-    let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? fields(X, noId(e, d)) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
+    let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? sentBox(X, e, d) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
     if (s.kind === 'money') { warn = l.find((t) => BACK.test(t)) || ''; l = l.filter((t) => t !== warn); }
     // (Where in the file it stands, never what it says. In the box, as what Coder finds before a commit.)
     if (s.kind === 'secrets') { l = l.map((t) => t.replace(/^It goes to: /, 'To ')); const to = (t) => /^(?:To |“Send without it” )/.test(t), found = l.filter((t) => !to(t)); if (!box && found.length) { box = list(X, found); l = l.filter(to); } }
@@ -282,7 +290,7 @@
     if (e.tool === 'connector_file') { const f = strs(e.files), app = flat(e.app) || 'the connector'; return w('Send ' + (f.length > 1 ? 'these files' : 'this file') + ' to ' + app + '?', ['From your computer'], f.length ? files(X, f, (Number((/ and (\d+) more to /.exec(flat(e.what)) || [])[1]) || -3) + 3) : list(X, [flat(e.what)]), X.badge(app, typeof e.logo === 'string' ? e.logo : '')); }
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && ![80, 443].includes(Number(e.port)) ? ':' + Number(e.port) : ''; return w('Let this command reach ' + (e.host || 'this site') + port + '?', [e.asker ? 'Asked by the helper: ' + cut(flat(e.asker), 120) : '', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why], e.what ? ends(code(X, String(e.what)), e.what, 300) : null, CMD); }
     if (/^(?:read|grep|glob|lsp)$/.test(e.tool || '')) return w(/^Send you /.test(e.what || '') ? 'Send you this file?' : { read: 'Read this file?', grep: 'Search in here?', glob: 'Look for files here?', lsp: 'Look up code in this file?' }[e.tool], [why], code(X, String(e.path || '')));
-    if (e.tool === 'connector') { const c = connector(X, e, e.what, e.input); return w(c.q, [...c.l, why], c.box, c.ic); }
+    if (e.tool === 'connector') { const c = connector(X, e, e.what, e.input); return w(c.q, [...c.l, lost(c), why], c.box, c.ic); }
     // (THE WHOLE TEXT OF WHAT A YES SENDS OR KEEPS, 2026-12-30: a task's instructions, a message, a reply to a comment. `what` has only its start.)
     const full = typeof e.full === 'string' ? e.full.trim() : '', whole = (html0, h0) => ({ cls: '', html: (html0 || '') + '<div class="gf-askc-full">' + X.see(full) + '</div>', hid: X.hidden((h0 || '') + full), after: e.fullCut === true ? '<p class="gf-askc-left">The rest is too long to show here.</p>' : '' });
     if (e.tool === 'create_scheduled_task') {
@@ -330,7 +338,7 @@
     }
     // (A button or a link is said by its name alone, as in Coder's; a box to tick or a choice stays called that.)
     const step = flat(X.plain(e.step || e.what)).replace(/^Click the (?:button|link) (?=“)/, 'Click '), detail = e.detail ? String(e.detail) : '';
-    if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, why], c.box, c.ic); }
+    if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, lost(c), why], c.box, c.ic); }
     const k = colon(step), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
     if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD);
     const long = head.length > 100, box = detail ? ends((e.request || e.form ? code : words)(X, detail), detail, 1500) : ends(tail ? words(X, tail) : long ? words(X, step) : null, step, 300);

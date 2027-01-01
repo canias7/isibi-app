@@ -104,7 +104,7 @@ T("MP8 the long number Microsoft gives a mail, an event or a task stands on no c
     for (const [who, phone, app, logo, title, args, want, gone] of [
       ["mate", true, "Outlook", "outlook.svg", "Reply to mail", { ...m("Lunch on Friday"), to: ["bo@shop.test"], body: "See you there." }, ["Lunch on Friday", "To: bo@shop.test", "See you there."], true],
       ["coder", false, "Outlook", "outlook.svg", "Delete mail", { mails: [m("Lunch on Friday"), m("Old offer")] }, ["Lunch on Friday", "Old offer"], true],
-      ["mate", false, "Outlook Calendar", "outlook.svg", "Reply to an invite", { id, title: "Team lunch", answer: "yes" }, ["Team lunch", "Answer: yes"], true],
+      ["mate", false, "Outlook Calendar", "outlook.svg", "Reply to an invite", { id, title: "Team lunch", answer: "yes" }, ["Say yes to this invite in Outlook Calendar?", "Team lunch"], true],
       ["coder", true, "Microsoft To Do", "microsoft-to-do.svg", "Finish To Do tasks", { tasks: [{ list: "Home", id, title: "Call the bank" }, { list: "Work", id, title: "Send the offer" }] }, ["Call the bank", "Send the offer", "Home", "Work"], true],
       ["mate", false, "Outlook", "outlook.svg", "Read mail", { id }, [id], false],
       ["mate", false, "Outlook", "", "Reply to mail", { ...m("Lunch on Friday"), body: "See you there." }, ["Lunch on Friday", "Id: " + id], false],
@@ -112,6 +112,21 @@ T("MP8 the long number Microsoft gives a mail, an event or a task stands on no c
       const use = "Use " + app + ": " + title, e = { ...(who === "mate" ? { type: "approval", id: "ap1", kind: "connector", site: app, step: use, request: true, detail: connInput(args, { whole: true }) } : { type: "permission", pid: "p1", tool: "connector", hookTool: "mcp__x__y", what: use, input: connInput(args) }), ...(logo ? { logo } : {}), why: "", at: Date.now() };
       const c = chatOf(who, "Here it is.", e), x = await openChat(b, who, c.events, { ...c.o, site: phone ? {} : { width: 1180, height: 800, touch: false, ua: undefined } }), sel = x.A + ".gf-askc.is-live"; await x.p.waitForSelector(sel); const t = (await x.p.innerText(sel)).replace(/\s+/g, " ");
       for (const w of want) assert.ok(t.includes(w), w + " in " + t); if (gone) assert.doesNotMatch(t, /\bid:|AAMk/i, title); await x.end();
+    }
+  } finally { await b.close(); }
+});
+
+T("MP9 the cards in plain words on the real page: three mails deleted, an event changed, a tool's odd name and a shared file, for a Mate and in Coder, on a computer and a phone; nothing is cut off at the side", async () => {
+  const y = new Date().getFullYear(), id = "AAMkAGQ5ZTdhMmY4LTNjMWItNGY2ZC05YTcwLWIyYzRkNjE4ZTUz", b = await chromium.launch(); try {
+    for (const [who, phone, app, logo, title, args, want] of [
+      ["mate", true, "Outlook", "outlook.svg", "Delete mail", { mails: ["Lunch on Friday", "Old offer", "Newsletter, week 52"].map((subject) => ({ id, subject })) }, ["Delete 3 mails from Outlook?", "They go to Deleted Items.", "Lunch on Friday", "Old offer", "Newsletter, week 52"]],
+      ["coder", false, "Outlook Calendar", "outlook.svg", "Change an event and send updates", { id, title: "Team lunch", start: y + "-01-08T13:00", time_zone: "Europe/Lisbon" }, ["Change this event in Outlook Calendar?", "Everyone invited gets an update.", "Team lunch", "Starts:", "1:00 PM", "Time zone: Lisbon"]],
+      ["mate", false, "Excel", "excel.svg", "Filter rows", { path: "/Sales/2026.xlsx", sheet: "March", where: [{ column: "C", is: ["Paid", "Open"] }] }, ["Filter these rows in Excel?", "Workbook: /Sales/2026.xlsx", "Column C: is “Paid” or “Open”"]],
+      ["coder", true, "OneDrive", "onedrive.svg", "Share a OneDrive file", { path: "/Plans/May.pdf", can: "edit", who: "anyone" }, ["Share this file from OneDrive?", "Anyone with the link can change it.", "Path: /Plans/May.pdf"]],
+    ]) {
+      const use = "Use " + app + ": " + title, e = who === "mate" ? { type: "approval", id: "ap1", kind: "connector", site: app, step: use, logo, request: true, detail: connInput(args, { whole: true }), why: "", at: Date.now() } : { type: "permission", pid: "p1", tool: "connector", hookTool: "mcp__x__y", what: use, logo, input: connInput(args), why: "", at: Date.now() };
+      const c = chatOf(who, "Here it is.", e), x = await openChat(b, who, c.events, { ...c.o, site: phone ? {} : { width: 1180, height: 800, touch: false, ua: undefined } }), sel = x.A + ".gf-askc.is-live"; await x.p.waitForSelector(sel); const t = (await x.p.innerText(sel)).replace(/\s+/g, " "); for (const w of want) assert.ok(t.includes(w), w + " in " + t); assert.doesNotMatch(t, /Use “|AAMk|T13:00/);
+      assert.ok(await x.p.$eval(sel, (c) => c.scrollWidth <= c.clientWidth + 1 && c.getBoundingClientRect().right <= innerWidth), title); await x.end();
     }
   } finally { await b.close(); }
 });

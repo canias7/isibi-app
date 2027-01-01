@@ -7,6 +7,8 @@ const n = (x) => x.toLocaleString("en-US"), FIELDS = 200, NAMED = 10, SCAN = 1_0
 export const CUTS = Object.freeze([[4000, 200], [2000, 100], [1000, 50], [400, 20], [150, 10], [60, 5]]);
 const addresses = (t) => (t.includes("@") ? [...new Set(t.slice(0, SCAN).match(EMAIL) || [])] : []);
 const hasWho = (v, deep = 0) => (deep > 8 ? true : typeof v === "string" ? v.length < 1000 && addresses(v).length > 0 : !!v && typeof v === "object" && Object.entries(v).some(([k, x]) => (!Array.isArray(v) && isWho(keyOf(k))) || (!isLetter(keyOf(k)) && hasWho(x, deep + 1))));
+// (A list of mails is things, not people, though its name sounds like addresses; one of them with an address in it still stays. 2027-01-01)
+const mailList = (k, x) => keyOf(k) === "mails" && Array.isArray(x) && x.every((y) => y && typeof y === "object" && typeof y.subject === "string");
 /** `args` with every value at most `size` characters and every list at most `count` things. `hide`: takes the secrets out of a value. */
 export function cutInput(args, [size, count], hide = (t) => t) {
   const cut = (v, who, deep) => {
@@ -20,8 +22,8 @@ export function cutInput(args, [size, count], hide = (t) => t) {
       const keep = v.filter((x, i) => who || i < count || hasWho(x)), less = v.length - keep.length;
       return [...keep.map((x) => cut(x, who, deep + 1)), ...(less ? ["… (" + n(less) + " more " + (less === 1 ? "is" : "are") + " sent and not shown here)"] : [])];
     }
-    const all = Object.entries(v), kept = all.filter(([k, x], i) => who || i < FIELDS || isWho(keyOf(k)) || hasWho(x)), less = all.length - kept.length;
-    return Object.fromEntries([...kept.map(([k, x]) => [k, cut(x, !isLetter(keyOf(k)) && (who || isWho(keyOf(k))), deep + 1)]), ...(less ? [["…", n(less) + " more fields are sent and not shown here"]] : [])]);
+    const all = Object.entries(v), kept = all.filter(([k, x], i) => who || i < FIELDS || (isWho(keyOf(k)) && !mailList(k, x)) || hasWho(x)), less = all.length - kept.length;
+    return Object.fromEntries([...kept.map(([k, x]) => [k, cut(x, !isLetter(keyOf(k)) && (who || (isWho(keyOf(k)) && !mailList(k, x))), deep + 1)]), ...(less ? [["…", n(less) + " more fields are sent and not shown here"]] : [])]);
   };
   return cut(args, false, 0);
 }
@@ -30,6 +32,15 @@ export function fitInput(args, max, write, hide) {
   const had = new Map(), once = hide && ((v) => { if (!had.has(v)) had.set(v, hide(v)); return had.get(v); });
   let t = write(args); for (const c of CUTS) { if (t.length <= max) break; t = write(cutInput(args, c, once)); }
   return t;
+}
+/**
+ * For a Microsoft app's card: without Microsoft's own long number for a thing whose subject, title or name stands beside it (2027-01-01). The card never shows
+ * it (`noId` in public/ask-card.js, the same rule and why it is safe), and fifty of them left no room for the subjects. `logo`: the tool's own, from our list.
+ */
+export function named(logo, args) {
+  if (!["outlook.svg", "onenote.svg", "microsoft-to-do.svg"].includes(logo)) return args;
+  const has = (v) => typeof v === "string" && !!v.trim(), bare = (v) => (Array.isArray(v) ? v.map(bare) : !v || typeof v !== "object" ? v : Object.fromEntries(Object.entries(v).filter(([k]) => k !== "id" || !(has(v.subject) || has(v.title) || has(v.name))).map(([k, x]) => [k, bare(x)])));
+  return bare(args);
 }
 /** For a Mate's card, which shows its first lines: whom it goes to first, and a long letter last, so nobody is only found by scrolling past it. */
 export function whoFirst(args) {

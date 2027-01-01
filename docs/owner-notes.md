@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: plain words on all the Microsoft cards (your pick)
+
+- All 91 tools of the six Microsoft apps now ask a question a person would ask. "Use “Forward and send mail” in Outlook?" is "Forward this mail in Outlook?"; three mails at once is "Delete 3 mails from Outlook?", with each subject on its own line.
+- Days and times are written out: "Fri, Jan 8, 1:00 PM" and "Time zone: Lisbon", not "2027-01-08T13:00" and "Europe/Lisbon".
+- A gray line says what happens to others: "Everyone invited gets an update.", "Anyone with the link can change it.", "They go to Deleted Items." Deleting a contact, a task or an Inbox rule says that you can't get it back.
+- Excel too: "Filter these rows in Excel?" with "Column C: is “Paid” or “Open”", and cells written row by row.
+- Same words for Coder and the Mates, on computers and phones. Only words changed: when it asks and the buttons are the same, and everything that will be sent is still on the card.
+- Fixed on the way: with very many mails at once, Coder's card ran out of room because of Microsoft's long codes and showed raw code. All the subjects fit now.
+
 ## 2027-01-01: no more long codes on the Microsoft cards (your pick)
 
 - The cards for Outlook, Outlook Calendar, OneNote and Microsoft To Do showed Microsoft's own code for the mail, event, contact, page or task: four to six lines of letters that told you nothing. It is gone wherever the card says the name or the subject. That is 18 cards, not the 12 first counted: the ones for several mails or tasks at once had it too.

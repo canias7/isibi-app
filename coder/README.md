@@ -3991,6 +3991,12 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
   shown (`noId` in `public/ask-card.js`, by our own logos; test MP8): a new tool must require the name and check it before it does anything. A mail goes to exactly the people
   given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
   contact, a task and a rule can't, which is said, with what was in them.
+- What a card asks and lists is in `public/ask-words.js` (2027-01-01), by the tool's title: the question ("Delete 3 mails from Outlook?"), a gray line for what it
+  means to others or where a deleted thing goes, and the fields under names a person would use, with days and times written out. **A new tool, or a new title, needs its
+  line there**, unless the question `ask-card.js` makes from the title reads well; a new field whose name isn't plain English needs one in `NAMES`. Everything that is
+  sent stays on the card: a value is left out of the box only where the question or a gray line says that very thing, and one not known there is shown as it came.
+  Microsoft's ids are taken out before the text is made short (`named` in `container/connector-input.mjs`, the same rule as `noId`), so fifty mails fit.
+  Tests: `ask-words-0101` (a value of its own in every field of all 91 tools is on the card), `ms365-page-1231` MP9.
 - A mail rule made here can't forward or redirect mail, nor delete it for good. One that does is listed as such, and can only be switched off or deleted.
 - A file is saved through an upload session, with the mark of the version that was seen, so nobody's change is written over. A Word or PowerPoint file
   goes to the computer as it is, is changed there and comes back through `start_upload`, an address of Microsoft's for that one file.
