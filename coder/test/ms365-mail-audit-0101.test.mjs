@@ -34,7 +34,7 @@ test("MA3 attachments: the rest of a long attached mail, files that another mail
   const t = await ok(call("read_mail", { id: "m2" })); assert.match(t, /- contract\.pdf \(2 KB\), attachment: b1/); assert.doesNotMatch(t, /logo/);
   // A draft that holds such a file: the card has to name it.
   me.mails.push(mail("d1", "Deal", { folder: "drafts", isDraft: true, lastModifiedDateTime: "2026-12-30T09:00:00Z", attachments: me.mails[1].attachments })); assert.match(await ok(call("read_mail", { id: "d1" })), /A draft, last changed: Wed 2026-12-30 09:00/);
-  await bad(call("send_draft", { id: "d1", subject: "Deal", to: ["ana@contoso.test"] }), /“contract\.pdf \(2 KB\)”/); assert.equal(me.sent.length, 0); await ok(call("send_draft", { id: "d1", subject: "Deal", to: ["ana@contoso.test"], attachments: ["contract.pdf (2 KB)"] })); assert.equal(me.sent.length, 1);
+  await bad(call("send_draft", { id: "d1", subject: "Deal", to: ["ana@contoso.test"], body: "Hi Ana" }), /“contract\.pdf \(2 KB\)”/); assert.equal(me.sent.length, 0); await ok(call("send_draft", { id: "d1", subject: "Deal", to: ["ana@contoso.test"], body: "Hi Ana", attachments: ["contract.pdf (2 KB)"] })); assert.equal(me.sent.length, 1);
 });
 
 test("MA4 an answer that was lost before anything was sent is told as not sent; one that Microsoft turned away leaves no silent draft", async () => {

@@ -3977,6 +3977,9 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
   `Files.ReadWrite` at least for those): what others shared goes as a link in the words.
 - Files that go with a mail, 25 MB at most in all, are looked at and read before a draft is begun, so nothing is sent without one of them. Each stands on
   the card by its path, and by its size when the AI was given it; a size is checked. Sending a draft takes the names of its files, and checks them too.
+- **Sending a draft** shows on its card what the draft says: its words, whom it goes to, Cc and Bcc each by themselves, and its files. All of it is
+  given with the call and held against the real draft before it goes (`sendIt` in `ms365-mail.mjs`); of a long one its beginning with … is enough. The
+  draft's own id isn't shown (`noId` in `public/ask-card.js`). (2027-01-01)
 - `suite` in an entry is the name several stand under: in Discover they stand together there, after a small heading (`public/mate-connectors.js`), and
   `find` has more words they are found by. Once connected each stands in Yours by its own name.
 - A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).

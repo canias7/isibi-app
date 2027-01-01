@@ -125,9 +125,11 @@
     const m = /^(?:Use )?([^:]+?): ([\s\S]+)$/.exec(flat(what)), a = m && /^(.+?)(?: · (.+)| \(([^()]*@[^()]*)\))$/.exec(m[1]);
     return m ? { app: a ? a[1] : m[1], acct: a ? a[2] || a[3] : '', tool: m[2] } : null;
   }
+  // (A draft's own number tells nobody anything, and everything else about the draft stands there and is checked before it goes: src/ms365-mail.mjs. 2027-01-01)
+  const noId = (input, app, tool) => { const a = app === 'Outlook' && tool === 'Send a draft' ? parsed(input) : null; if (!a || typeof a !== 'object' || !a.id || !('subject' in a)) return input; const { id: _, ...rest } = a; return JSON.stringify(rest); };
   function connector(X, e, what, input) {
     const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what);
-    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, input, (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, noId(input, app, tool), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
   /**

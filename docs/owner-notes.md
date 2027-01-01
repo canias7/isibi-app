@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the card before a draft is sent shows the whole mail (your pick)
+
+- Before a Mate or Coder sends a draft from Outlook, the card now shows the mail's words, with Cc and Bcc each on their own line. The "Id" line is gone.
+- Everything on the card is checked against the real draft before it goes. If the draft was changed in between, it isn't sent.
+- Of a long mail (over 1,500 characters) the card may show only the beginning, with "…" at the end.
+- On the test branch only, not live.
+
 ## 2027-01-01: the new Microsoft apps checked from top to bottom
 
 - **Outlook, Outlook Calendar and Microsoft To Do** were checked against Microsoft's own pages. About thirty faults were found and fixed, each with a test. The ones that mattered most:
