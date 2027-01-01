@@ -1147,8 +1147,8 @@ const named = (m) => (m && m.id === GLOOPY_ID && (m.name === "Gloopy" || m.title
 /** What it waits for you with; a step you allowed that is being done right now is none (2026-12-29). */
 const waitsOn = (m) => (stepRuns(m.pending) ? { waiting: null, pending: null } : { waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
 const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow(m, m.title), look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), sound: cleanSound(m.sound), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, ...waitsOn(m), ...(appAsks(m) ? { asking: true } : {}) });
-/** The account's Mates, for a group or a hand-over: [{ id, name, job, look }]. */
-export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map(gloopyEntry).map(({ id, name, job, look, asking }) => ({ id, name, job, look, ...(asking ? { asking } : {}) }));
+/** The account's Mates, for a group or a hand-over: [{ id, name, job, look }]. (`waitsIn`: the group whose turn of its waits for the person now.) */
+export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map((m) => { const { id, name, job, look, asking, waiting, pending } = gloopyEntry(m), at = (waiting || pending) && m.status !== "running" && m.group ? m.group.id : ""; return { id, name, job, look, ...(asking ? { asking } : {}), ...(at ? { waitsIn: at } : {}) }; });
 /** Whether the account's email or calendar is connected: has("email"). */
 async function hasOf(bucket, uid) {
   const conns = await readConnectors(bucket, uid, "mates").catch(() => []);
@@ -2874,7 +2874,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const r = await answerRoutine(bucket, user, await request.json().then((x) => x || {}).catch(() => ({}))); return json(r.body, r.status);
     }
     if (parts[1] === "share") return shareRoutes({ request, parts, bucket, user, chats: (await gloopyChats(bucket, uid)).map((c) => ({ ...c, name: gloopyEntry(c).name })), origin: new URL(request.url).origin, shut: (u) => placeShut(env, u, { shared: true }), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
-    return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
+    return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), matesNow: () => matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
   }
 
   // (THE MATES' OWN SKILLS and their Marketplace: mate-skills.mjs, 2026-12-26. Coder's are the next line's.)
