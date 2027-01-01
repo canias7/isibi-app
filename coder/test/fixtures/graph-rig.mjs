@@ -76,13 +76,14 @@ function others(x) {
 /** Out of office and the colour categories. */
 function settings({ w, me, m, q, body, seg, path }) {
   if (seg[1] === "outlook") return seg[2] === "masterCategories" ? paged({ q, w }, me.colours, path) : no(400, "BadRequest"); if (m === "GET") return J({ automaticRepliesSetting: me.away }); const a = body.automaticRepliesSetting; if (m !== "PATCH" || !a) return no(400, "BadRequest");
-  if (!["disabled", "alwaysEnabled", "scheduled"].includes(a.status) || (a.externalAudience && !["none", "contactsOnly", "all"].includes(a.externalAudience)) || (a.status === "scheduled" && !(a.scheduledStartDateTime && a.scheduledEndDateTime))) return no(400, "ErrorInvalidArgument"); Object.assign(me.away, a); return J({ automaticRepliesSetting: me.away });
+  if (!["disabled", "alwaysEnabled", "scheduled"].includes(a.status) || (a.externalAudience && !["none", "contactsOnly", "all"].includes(a.externalAudience)) || (a.status === "scheduled" && !(a.scheduledStartDateTime && a.scheduledEndDateTime && ms(a.scheduledStartDateTime) > Date.now() - 60_000))) return no(400, "ErrorInvalidArgument"); // (Only for a time still to come.)
+  Object.assign(me.away, a); return J({ automaticRepliesSetting: me.away });
 }
 const RULE_DOES = "assignCategories copyToFolder delete forwardAsAttachmentTo forwardTo markAsRead markImportance moveToFolder permanentDelete redirectTo stopProcessingRules".split(" ");
 function rules({ w, me, m, q, body, seg, path }) {
   const wrong = (b) => (b.actions && Object.entries(b.actions).some(([k, v]) => !RULE_DOES.includes(k) || (/ToFolder$/.test(k) && v && !me.folders.some((f) => f.id === v)))) || (b.conditions && Object.keys(b.conditions).some((k) => !/^[a-z]\w+$/.test(k))); if (seg[2] !== "inbox") return no(400, "ErrorInvalidRequest");
   if (seg.length === 4) { if (m === "GET") return paged({ q, w }, me.rules, path); if (!body.displayName || !body.sequence || !body.actions || wrong(body)) return no(400, "ErrorInvalidArgument"); const r = { id: "rule-" + ++me.n, isEnabled: true, hasError: false, isReadOnly: false, ...body }; me.rules.push(r); return J(r, 201); }
-  const r = me.rules.find((y) => y.id === seg[4]); if (!r) return no(404, "ErrorItemNotFound"); if (m === "DELETE") { me.rules.splice(me.rules.indexOf(r), 1); return new Response(null, { status: 204 }); } if (m !== "PATCH") return J(r); if (r.isReadOnly || wrong(body)) return no(400, "ErrorInvalidArgument");
+  const r = me.rules.find((y) => y.id === seg[4]); if (!r) return no(404, "ErrorItemNotFound"); if (m === "DELETE" && r.isReadOnly) return no(400, "ErrorInvalidArgument"); if (m === "DELETE") { me.rules.splice(me.rules.indexOf(r), 1); return new Response(null, { status: 204 }); } if (m !== "PATCH") return J(r); if (r.isReadOnly || wrong(body)) return no(400, "ErrorInvalidArgument");
   // (A part that isn't named stays as it was.)
   for (const [k, v] of Object.entries(body)) r[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...r[k], ...v } : v; return J(r);
 }
@@ -96,7 +97,7 @@ export const plainOf = (html) => String(html).replace(/<br>/g, "\n").replace(/<[
 
 function mail({ w, me, m, q, body, seg, text, stays, h, path }) {
   if (!stays && seg[1] !== "sendMail" && m === "GET" && !/childFolders|mailFolders$/.test(path)) return no(400, "BadRequest", "ids would change");
-  const shape = (x) => pick({ ...x, body: x.body && text && x.body.contentType === "HTML" ? { contentType: "text", content: plainOf(x.body.content) } : x.body, bodyPreview: plainOf((x.body || {}).content || "").slice(0, 255), hasAttachments: (x.attachments || []).some((a) => !a.isInline), attachments: undefined, folder: undefined }, q);
+  const shape = (x) => pick({ ...x, ...(x.flag && x.flag.dueDateTime ? { flag: { ...x.flag, startDateTime: utc(x.flag.startDateTime || x.flag.dueDateTime), dueDateTime: utc(x.flag.dueDateTime) } } : {}), body: x.body && text && x.body.contentType === "HTML" ? { contentType: "text", content: plainOf(x.body.content) } : x.body, bodyPreview: plainOf((x.body || {}).content || "").slice(0, 255), hasAttachments: (x.attachments || []).some((a) => !a.isInline), attachments: undefined, folder: undefined }, q);
   if (seg[1] === "sendMail") { const s = body.message; if (!s.toRecipients.length && !s.ccRecipients.length && !s.bccRecipients.length) return no(400, "ErrorInvalidRecipients"); me.sent.push(s); return new Response(null, { status: 202 }); }
   if (seg[3] === "messageRules") return rules({ w, me, m, q, body, seg, path });
   if (seg[1] === "mailFolders" && (m !== "GET" || seg.length === 3)) {
@@ -192,7 +193,7 @@ function drive({ w, me, m, q, body, seg, h, path }) {
 }
 async function upAt(w, u, m, init) {
   if (new Headers(init.headers).get("authorization")) return no(401, "unauthenticated"); const s = w.ups.get(u.pathname); if (!s) return no(404, "itemNotFound"); if (m === "DELETE") { w.ups.delete(u.pathname); return new Response(null, { status: 204 }); } const have = s.parts.reduce((n, p) => n + p.length, 0); if (m === "GET") return J({ nextExpectedRanges: [have + "-"] });
-  const r = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(new Headers(init.headers).get("content-range") || ""), b = bytesOf(init.body); if (!r || Number(r[2]) - Number(r[1]) + 1 !== b.length || (s.size && Number(r[3]) !== s.size)) return no(400, "invalidRequest"); if (Number(r[1]) !== have) return no(416, "invalidRange"); if (s.unit && Number(r[2]) + 1 < Number(r[3]) && b.length % s.unit) return no(400, "invalidRequest", "not a multiple of 320 KiB"); if (b.length >= 60 * 1024 * 1024) return no(413, "tooLarge");
+  const r = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(new Headers(init.headers).get("content-range") || ""), b = bytesOf(init.body); if (!r || Number(r[2]) - Number(r[1]) + 1 !== b.length || (s.size && Number(r[3]) !== s.size)) return no(400, "invalidRequest"); if (/^\/mail-/.test(u.pathname) && new Headers(init.headers).get("content-type") !== "application/octet-stream") return no(415, "UnsupportedMediaType"); if (Number(r[1]) !== have) return no(416, "invalidRange"); if (s.unit && Number(r[2]) + 1 < Number(r[3]) && b.length % s.unit) return no(400, "invalidRequest", "not a multiple of 320 KiB"); if (b.length >= 60 * 1024 * 1024) return no(413, "tooLarge");
   s.parts.push(b); if (have + b.length < Number(r[3])) return J({ nextExpectedRanges: [have + b.length + "-"] }, 202); w.ups.delete(u.pathname); const done = s.done(new Uint8Array(Buffer.concat(s.parts))); return done instanceof Response ? done : J(done, 201);
 }
 // ── EXCEL, FOR WORK ── (a file's `book`: { sheet: { cells: { A1: value }, tables: [{ id, name, ref }], charts: [{ name }] } }; `asked`: every change, as it was asked)

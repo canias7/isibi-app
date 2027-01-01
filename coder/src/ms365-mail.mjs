@@ -6,7 +6,7 @@
 // Ids are asked for as ones that stay when a mail moves to another folder (Prefer: IdType="ImmutableId").
 import { Say, cutText } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
-import { zoneOf, when, dayOf, said, saidDay, msOf, iso } from "./ms365-time.mjs";
+import { zoneOf, when, dayOf, said, saidDay, dueDay, msOf, iso } from "./ms365-time.mjs";
 import { showFile, ownFile, isShared, fileBytes, b64of, mb } from "./ms365-files.mjs";
 
 export const KEEP = "IdType=\"ImmutableId\"", TEXT = { headers: { prefer: KEEP + ", outlook.body-content-type=\"text\"" } }, ID = { headers: { prefer: KEEP } };
@@ -28,29 +28,37 @@ export function recipients(list, what) {
 
 // ── FOLDERS ──
 export const KNOWN = { inbox: "inbox", drafts: "drafts", sent: "sentitems", "sent items": "sentitems", "sent mail": "sentitems", deleted: "deleteditems", "deleted items": "deleteditems", trash: "deleteditems", junk: "junkemail", "junk email": "junkemail", spam: "junkemail", archive: "archive", outbox: "outbox" };
-/** Every mail folder: [{ id, path, unread, all }], a folder inside another as "Clients/Acme". */
+/** Every mail folder: [{ id, name, path, up, unread, all }], a folder inside another as "Clients/Acme", `up` the id of that other. `cut`: there are more. */
 export async function folders(g) {
   const out = [], q = { $top: 100, $select: "id,displayName,childFolderCount,unreadItemCount,totalItemCount" }; let asked = 0;
-  const look = async (path, before, deep) => {
-    asked++; const { items } = await g.list(path, q, 500, ID), inner = [];
-    for (const f of items) { const p = before + String(f.displayName || ""); out.push({ id: f.id, path: p, unread: f.unreadItemCount || 0, all: f.totalItemCount || 0 }); if (f.childFolderCount > 0 && deep < 6) inner.push([f.id, p]); }
-    for (const [id, p] of inner) if (asked < 60) await look("/me/mailFolders/" + part(id) + "/childFolders", p + "/", deep + 1);
+  const look = async (at, up, deep) => {
+    asked++; const { items, more } = await g.list(at, q, 500, ID), inner = []; if (more) out.cut = true;
+    for (const f of items) { const name = String(f.displayName || ""), x = { id: f.id, name, path: (up ? up.path + "/" : "") + name, up: up ? up.id : "", unread: f.unreadItemCount || 0, all: f.totalItemCount || 0 }; out.push(x); if (f.childFolderCount > 0) { if (deep < 6) inner.push(x); else out.cut = true; } }
+    for (const x of inner) if (asked < 60) await look("/me/mailFolders/" + part(x.id) + "/childFolders", x, deep + 1); else out.cut = true;
   };
-  await look("/me/mailFolders", "", 0);
+  await look("/me/mailFolders", null, 0);
   return out;
 }
+export const NOT_ALL = "There are more folders than could be looked at here.";
+/** The id of one of Outlook's own folders ("deleteditems"), or "" when this mailbox has none. */
+export const idAt = async (g, k) => (await g.get("/me/mailFolders/" + k, { $select: "id" }, { ...ID, soft: [404] })).id || "";
 /** A folder by the name a person calls it: what Graph is asked with, and its name. */
 export async function folderOf(g, name) {
-  const n = String(name).trim().replace(/^\/+|\/+$/g, ""), k = KNOWN[n.toLowerCase()];
-  if (k) return { at: k, name: { inbox: "Inbox", drafts: "Drafts", sentitems: "Sent Items", deleteditems: "Deleted Items", junkemail: "Junk Email", archive: "Archive", outbox: "Outbox" }[k] };
-  const all = await folders(g), low = n.toLowerCase(), hit = all.filter((f) => f.path.toLowerCase() === low), some = hit.length ? hit : all.filter((f) => f.path.toLowerCase().split("/").pop() === low);
+  const n = String(name).trim().replace(/^\/+|\/+$/g, ""), low = n.toLowerCase(), k = KNOWN[low];
+  if (k) {
+    // (Mail programs make a "Trash" or a "Sent" of their own, and a mailbox in another language may have its person's "Archive": one called exactly so is the one meant.)
+    const own = k === "inbox" ? null : (await g.list("/me/mailFolders", { $top: 100, $select: "id,displayName" }, 500, ID)).items.find((f) => String(f.displayName || "").toLowerCase() === low);
+    if (own && own.id !== await idAt(g, k)) return { at: own.id, name: own.displayName };
+    return { at: k, name: { inbox: "Inbox", drafts: "Drafts", sentitems: "Sent Items", deleteditems: "Deleted Items", junkemail: "Junk Email", archive: "Archive", outbox: "Outbox" }[k] };
+  }
+  const all = await folders(g), hit = all.filter((f) => f.path.toLowerCase() === low), some = hit.length ? hit : all.filter((f) => f.name.toLowerCase() === low);
   if (some.length === 1) return { at: some[0].id, name: some[0].path };
-  throw new Say(some.length ? "Not done: there are several folders called “" + n + "”: " + some.map((f) => "“" + f.path + "”").join(", ") + ". Say which, with its whole path." : "Not done: there is no mail folder called “" + n + "”. There are: " + all.slice(0, 60).map((f) => "“" + f.path + "”").join(", ") + ".");
+  throw new Say(some.length ? "Not done: there are several folders called “" + n + "”: " + some.map((f) => "“" + f.path + "”").join(", ") + ". Say which, with its whole path." : "Not done: there is no mail folder called “" + n + "”. There are: " + all.slice(0, 60).map((f) => "“" + f.path + "”").join(", ") + (all.length > 60 ? " and " + (all.length - 60) + " more" : "") + "." + (all.cut ? " " + NOT_ALL : ""));
 }
 
 // ── LOOKING ──
 /** Its flag and its colour categories. */
-const marksOf = (m) => ({ flagged: ", flagged" + (m.flag && m.flag.dueDateTime ? " for " + saidDay(String(m.flag.dueDateTime.dateTime).slice(0, 10)) : ""), complete: ", flag done" }[(m.flag || {}).flagStatus] || "") + ((m.categories || []).length ? ", category " + m.categories.join(", ") : "");
+const marksOf = (m, tz) => ({ flagged: ", flagged" + (m.flag && m.flag.dueDateTime ? " for " + saidDay(dueDay(m.flag.dueDateTime, tz)) : ""), complete: ", flag done" }[(m.flag || {}).flagStatus] || "") + ((m.categories || []).length ? ", category " + m.categories.join(", ") : "");
 const word = (s) => String(s).replace(/["\\]/g, " ").replace(/\s+/g, " ").trim();
 /** One field of Outlook's own search words: from:"ana lopez". */
 const field = (k, v) => k + ":\"" + word(v) + "\"";
@@ -69,31 +77,36 @@ async function search(g, a) {
   } else {
     // (What it is sorted by comes first in the filter: Graph refuses it otherwise.)
     const f = ["receivedDateTime ge " + iso(after), ...(b ? ["receivedDateTime lt " + iso(before)] : []), ...(a.unread === undefined || a.unread === null ? [] : ["isRead eq " + !a.unread]), ...(a.has_attachments ? ["hasAttachments eq true"] : [])];
-    r = await g.list(path, { $filter: f.join(" and "), $orderby: "receivedDateTime desc", $select: LIST, $top: Math.min(100, count) }, count, ID);
+    r = await g.list(path, { $filter: f.join(" and "), $orderby: "receivedDateTime desc", $select: LIST, $top: count + 1 }, count, ID);
   }
   const where = folder ? " in " + folder.name : " in all folders";
   if (!r.items.length) return "No mail found" + where + (r.more ? " among the newest " + SEEN + " that match. Say it more closely, or give days." : ".");
-  const last = r.items[r.items.length - 1];
-  return r.items.length + (r.items.length === 1 ? " mail" : " mails") + where + ", newest first. Times are in " + tz + ".\n\n" + r.items.map((m, i) => (i + 1) + ". “" + (m.subject || NO_SUBJECT) + "”, " + (m.isDraft ? "a draft to " + (people(m.toRecipients) || "nobody yet") : "from " + person(m.from)) + ", " + said(msOf(m.receivedDateTime), tz) + (m.isRead === false ? ", unread" : "") + (m.hasAttachments ? ", with attachments" : "") + (m.importance === "high" ? ", important" : "") + marksOf(m) + "\n   id: " + m.id + "\n   " + String(m.bodyPreview || "").replace(/\s+/g, " ").trim().slice(0, 200)).join("\n") +
-    (r.more ? "\n\nThere are more. For the next ones ask again with \"before\": \"" + iso(msOf(last.receivedDateTime)) + "\", or say more closely what to look for." : "");
+  // (Mails of one second may lie on both sides of where this list ends: then that second is asked for again, unless it is all there was.)
+  const end = msOf(r.items[r.items.length - 1].receivedDateTime), same = (m) => !!m && Math.floor(msOf(m.receivedDateTime) / 1000) === Math.floor(end / 1000), split = r.more && same(r.next), crowd = split && same(r.items[0]);
+  return r.items.length + (r.items.length === 1 ? " mail" : " mails") + where + ", newest first. Times are in " + tz + ".\n\n" + r.items.map((m, i) => (i + 1) + ". “" + (m.subject || NO_SUBJECT) + "”, " + (m.isDraft ? "a draft to " + (people(m.toRecipients) || "nobody yet") : "from " + person(m.from)) + ", " + said(msOf(m.receivedDateTime), tz) + (m.isRead === false ? ", unread" : "") + (m.hasAttachments ? ", with attachments" : "") + (m.importance === "high" ? ", important" : "") + marksOf(m, tz) + "\n   id: " + m.id + "\n   " + String(m.bodyPreview || "").replace(/\s+/g, " ").trim().slice(0, 200)).join("\n") +
+    (r.more ? "\n\nThere are more. For the next ones ask again with \"before\": \"" + iso(end + (split && !crowd ? 1000 : 0)) + "\", or say more closely what to look for." + (crowd ? " More came in that same second than fit here: a larger \"count\" shows them too." : "") : "");
 }
-async function folderList(g) { const all = await folders(g); return all.length + " mail folders (unread / all):\n" + all.map((f) => "- " + f.path + " (" + f.unread + " / " + f.all + ")").join("\n"); }
+async function folderList(g) { const all = await folders(g); return all.length + " mail folders (unread / all):\n" + all.map((f) => "- " + f.path + " (" + f.unread + " / " + f.all + ")").join("\n") + (all.cut ? "\n" + NOT_ALL : ""); }
 
 const attachmentsOf = async (g, id) => (await g.list("/me/messages/" + part(id) + "/attachments", { $select: "id,name,contentType,size,isInline" }, 200, ID)).items;
+/** Those that are files. (A picture inside the words is none; some mail programs mark every file as inside, and Outlook then says the mail has no attachments.) */
+const filesOf = async (g, id) => (await attachmentsOf(g, id)).filter((f) => !(f.isInline && (/^image\//i.test(String(f.contentType || "")) || /\.(?:png|jpe?g|gif|bmp|webp|svg|tiff?|heic)$/i.test(String(f.name || "")))));
 async function read(g, a) {
-  const tz = zoneOf(a.time_zone, "UTC"), m = await g.get("/me/messages/" + part(a.id), { $select: "id,subject,from,sender,replyTo,toRecipients,ccRecipients,bccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,importance,body" }, TEXT);
-  const files = m.hasAttachments ? (await attachmentsOf(g, a.id)).filter((f) => !f.isInline) : [], own = m.replyTo && m.replyTo.length && people(m.replyTo) !== person(m.from) ? "Replies go to: " + people(m.replyTo) + "\n" : "";
-  return "Subject: " + (m.subject || NO_SUBJECT) + "\nFrom: " + person(m.from) + "\n" + own + "To: " + (people(m.toRecipients) || "(nobody)") + (m.ccRecipients && m.ccRecipients.length ? "\nCc: " + people(m.ccRecipients) : "") + (m.bccRecipients && m.bccRecipients.length ? "\nBcc: " + people(m.bccRecipients) : "") + "\n" + (m.isDraft ? "A draft, last changed" : "Received") + ": " + said(msOf(m.receivedDateTime), tz) + " (" + tz + ")" + (m.isRead === false ? ", unread" : "") + "\nId: " + m.id +
+  const tz = zoneOf(a.time_zone, "UTC"), m = await g.get("/me/messages/" + part(a.id), { $select: "id,subject,from,sender,replyTo,toRecipients,ccRecipients,bccRecipients,receivedDateTime,lastModifiedDateTime,isRead,isDraft,importance,body" }, TEXT);
+  const files = await filesOf(g, a.id), own = m.replyTo && m.replyTo.length && people(m.replyTo) !== person(m.from) ? "Replies go to: " + people(m.replyTo) + "\n" : "";
+  return "Subject: " + (m.subject || NO_SUBJECT) + "\nFrom: " + person(m.from) + "\n" + own + "To: " + (people(m.toRecipients) || "(nobody)") + (m.ccRecipients && m.ccRecipients.length ? "\nCc: " + people(m.ccRecipients) : "") + (m.bccRecipients && m.bccRecipients.length ? "\nBcc: " + people(m.bccRecipients) : "") + "\n" + (m.isDraft ? "A draft, last changed" : "Received") + ": " + said(msOf((m.isDraft && m.lastModifiedDateTime) || m.receivedDateTime), tz) + " (" + tz + ")" + (m.isRead === false ? ", unread" : "") + "\nId: " + m.id +
     (files.length ? "\nAttachments:\n" + files.map((f) => "- " + f.name + " (" + mb(f.size) + "), attachment: " + f.id).join("\n") : "") + "\n\n" + cutText((m.body && m.body.content) || "", a.from_character || 0);
 }
-/** One attachment: { name, type, bytes } , or { text } for a mail or an invite inside a mail, or a link. */
-export async function attachment(g, id, which, max) {
+/** What an attached contact says. */
+const cardOf = (x) => [x.displayName, x.jobTitle, x.companyName, ...(x.emailAddresses || []).map((e) => e.address), x.mobilePhone, ...(x.businessPhones || []), ...(x.homePhones || []), x.personalNotes].filter(Boolean).join("\n");
+/** One attachment: { name, type, bytes } , or { text } for a mail, an invite or a contact inside a mail (`from`: on from there), or a link. */
+export async function attachment(g, id, which, max, from = 0) {
   const all = await attachmentsOf(g, id), low = String(which).trim().toLowerCase(), hit = all.filter((f) => f.id === which), some = hit.length ? hit : all.filter((f) => String(f.name || "").toLowerCase() === low);
   if (some.length !== 1) throw new Say(some.length ? "Not done: that mail has several attachments called “" + which + "”. Give the attachment’s id, as read_mail says it." : "That mail has no attachment “" + String(which).slice(0, 100) + "”." + (all.length ? " It has: " + all.map((f) => "“" + f.name + "”").join(", ") + "." : ""));
   const f = some[0], at = "/me/messages/" + part(id) + "/attachments/" + part(f.id), kind = String(f["@odata.type"] || "");
   if (/itemAttachment/i.test(kind)) {
     const x = (await g.get(at, { $expand: "microsoft.graph.itemattachment/item" }, TEXT)).item || {};
-    return { name: f.name, text: "“" + (x.subject || f.name || NO_SUBJECT) + "”" + (x.from ? ", from " + person(x.from) : "") + (x.receivedDateTime ? ", " + x.receivedDateTime : "") + (x.start ? ", from " + x.start.dateTime + " to " + ((x.end || {}).dateTime || "") + " (" + x.start.timeZone + ")" : "") + "\n\n" + cutText((x.body && x.body.content) || "") };
+    return { name: f.name, text: "“" + (x.subject || f.name || NO_SUBJECT) + "”" + (x.from ? ", from " + person(x.from) : "") + (x.receivedDateTime ? ", " + x.receivedDateTime : "") + (x.start ? ", from " + x.start.dateTime + " to " + ((x.end || {}).dateTime || "") + " (" + x.start.timeZone + ")" : "") + "\n\n" + cutText((x.body && x.body.content) || cardOf(x), from) };
   }
   if (/referenceAttachment/i.test(kind)) return { name: f.name, text: "“" + f.name + "” is a link to a file kept online, not a copy in the mail. Open the mail in Outlook to get to it." };
   if (f.size > max * 1.4) throw new Say("“" + f.name + "” is " + mb(f.size) + ", too big to take out of a mail here (at most " + mb(max) + ").");
@@ -101,7 +114,7 @@ export async function attachment(g, id, which, max) {
   if (!bytes) throw new Say("“" + f.name + "” is too big to take out of a mail here (at most " + mb(max) + ").");
   return { name: String(f.name || "attachment"), type: String(f.contentType || ""), bytes };
 }
-async function getAttachment(g, a) { const f = await attachment(g, a.id, a.attachment, 20_000_000); return f.text !== undefined ? f.text : showFile(f.name, f.bytes, { type: f.type, from: a.from_character || 0, as: a.as_file ? "file" : "" }); }
+async function getAttachment(g, a) { const f = await attachment(g, a.id, a.attachment, 20_000_000, a.from_character || 0); return f.text !== undefined ? f.text : showFile(f.name, f.bytes, { type: f.type, from: a.from_character || 0, as: a.as_file ? "file" : "" }); }
 
 // ── WRITING ──
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -159,7 +172,7 @@ async function attach(g, list, before = 0) {
 }
 /** A draft, with its words, people and files: { id, subject, …, files: [{ name, size }] }. What was begun and failed is put in Deleted Items, so no half a mail is left to be sent by mistake. */
 async function draftOf(g, a) {
-  const to = recipients(a.to, "to"), cc = recipients(a.cc, "cc"), bcc = recipients(a.bcc, "bcc"), who = { ...(a.to || !(a.reply_to || a.forward_of) ? { toRecipients: to } : {}), ...(a.cc || a.reply_to || a.forward_of ? { ccRecipients: cc } : {}), ...(a.bcc ? { bccRecipients: bcc } : {}) };
+  const to = recipients(a.to, "to"), cc = recipients(a.cc, "cc"), bcc = recipients(a.bcc, "bcc"), who = { ...(a.to || !(a.reply_to || a.forward_of) ? { toRecipients: to } : {}), ...(a.cc || a.reply_to || a.forward_of ? { ccRecipients: cc } : {}), ...(a.bcc || a.reply_to || a.forward_of ? { bccRecipients: bcc } : {}) };
   const from = a.reply_to || a.forward_of, some = a.attachments && a.attachments.length ? a.attachments : null; let d;
   // (A mail that is passed on brings its own files: they count too.)
   const files = some ? await attach(g, some, a.forward_of ? (await attachmentsOf(g, a.forward_of)).reduce((n, f) => n + (f.size || 0), 0) : 0) : null;
@@ -172,23 +185,31 @@ async function draftOf(g, a) {
   return { ...d, files: files ? files.said : [] };
 }
 const SENT_LOST = "Microsoft’s answer was lost, so the mail may have been sent. Look in Sent Items (search_mail with folder “Sent Items”) before sending it again.";
-const sending = async (run) => { try { return await run(); } catch (e) { if (e instanceof Say && /may have been done/.test(e.message)) throw new Say(SENT_LOST); throw e; } };
-const sendDraft = (g, id) => sending(() => g.post("/me/messages/" + part(id) + "/send", undefined, ID));
+const DRAFT_LOST = "Microsoft’s answer was lost, so the draft may be in Drafts already. Look there (search_mail with folder “Drafts”) before writing it again. Nothing was sent.", NOT_SENT = "Not sent: Microsoft’s answer was lost while the mail was being written, before it was sent. Send it again. (What was begun may be in Drafts; it isn’t needed.)";
+/** The same, with what a lost answer means here. */
+const ifLost = async (words, run) => { try { return await run(); } catch (e) { if (e instanceof Say && /may have been done/.test(e.message)) throw new Say(words); throw e; } };
+const sendDraft = (g, id) => ifLost(SENT_LOST, () => g.post("/me/messages/" + part(id) + "/send", undefined, ID));
+/** A mail written and sent in two steps. One that is whole and wasn't taken stays in Drafts, and that is said. */
+async function sendNew(g, a) {
+  const d = await ifLost(NOT_SENT, () => draftOf(g, a));
+  try { await sendDraft(g, d.id); } catch (e) { if (e instanceof Say && e.message !== SENT_LOST) throw new Say("Not sent. " + e.message + " It waits in Drafts: when that is put right, send it with send_draft instead of writing it again. Id: " + d.id); throw e; }
+  return d;
+}
 const toWhom = (a) => [...(a.to || []), ...(a.cc || []), ...(a.bcc || [])].join(", ");
 const someone = (a) => { if (![a.to, a.cc, a.bcc].some((l) => l && l.length)) throw new Say("Not done: say whom it goes to, in \"to\"."); };
 async function draft(g, a) {
   if (a.reply_to && a.forward_of) throw new Say("Not done: a draft is either a reply or a forward, not both.");
-  const d = await draftOf(g, a); return "The draft is in Drafts, not sent. Subject: “" + (d.subject || NO_SUBJECT) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
+  const d = await ifLost(DRAFT_LOST, () => draftOf(g, a)); return "The draft is in Drafts, not sent. Subject: “" + (d.subject || NO_SUBJECT) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
 }
 async function send(g, a) {
   someone(a); let files = [];
-  if (a.attachments && a.attachments.length) { const d = await draftOf(g, a); files = d.files; await sendDraft(g, d.id); }
-  else await sending(() => g.post("/me/sendMail", { message: { subject: a.subject, body: { contentType: "Text", content: a.body }, toRecipients: recipients(a.to, "to"), ccRecipients: recipients(a.cc, "cc"), bccRecipients: recipients(a.bcc, "bcc") }, saveToSentItems: true }));
+  if (a.attachments && a.attachments.length) files = (await sendNew(g, a)).files;
+  else await ifLost(SENT_LOST, () => g.post("/me/sendMail", { message: { subject: a.subject, body: { contentType: "Text", content: a.body }, toRecipients: recipients(a.to, "to"), ccRecipients: recipients(a.cc, "cc"), bccRecipients: recipients(a.bcc, "bcc") }, saveToSentItems: true }));
   return "Sent to " + toWhom(a) + ": “" + a.subject + "”" + withThem(files) + ". It is in Sent Items.";
 }
 // (The mail that is answered or passed on goes along whole, so which one it is stands on the card too, and is checked.)
-async function reply(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", reply_to: a.id }); await sendDraft(g, d.id); return "The reply was sent to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
-async function forward(g, a) { someone(a); await one(g, a); const d = await draftOf(g, { ...a, subject: "", forward_of: a.id }); await sendDraft(g, d.id); return "Forwarded to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
+async function reply(g, a) { someone(a); await one(g, a); const d = await sendNew(g, { ...a, subject: "", reply_to: a.id }); return "The reply was sent to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
+async function forward(g, a) { someone(a); await one(g, a); const d = await sendNew(g, { ...a, subject: "", forward_of: a.id }); return "Forwarded to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
 
 // ── BY ITS ID, AND CHECKED ──
 const flat = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -203,7 +224,7 @@ async function sendIt(g, a) {
   if (!real.length) throw new Say("Not done: the draft goes to nobody yet. Write a new one with \"to\".");
   if (set(real) !== set(recipients(a.to, "to"))) throw new Say("Not done: the draft goes to " + people(real) + ", which isn’t what \"to\" says. Give everybody it goes to, Cc and Bcc too.");
   // (Its files stand on the card too: a draft may have been written without one.)
-  const files = (await attachmentsOf(g, a.id)).filter((f) => !f.isInline), given = (a.attachments || []).map((t) => /^(.*?)\s*(?:\(([^()]*)\))?$/.exec(String(t).trim())), left = [...files], fits = given.every((y) => { const i = left.findIndex((f) => flat(f.name) === flat(y[0]) || (flat(f.name) === flat(y[1]) && sameSize(y[2] || "", f.size))); return i >= 0 && left.splice(i, 1); });
+  const files = await filesOf(g, a.id), given = (a.attachments || []).map((t) => /^(.*?)\s*(?:\(([^()]*)\))?$/.exec(String(t).trim())), left = [...files], fits = given.every((y) => { const i = left.findIndex((f) => flat(f.name) === flat(y[0]) || (flat(f.name) === flat(y[1]) && sameSize(y[2] || "", f.size))); return i >= 0 && left.splice(i, 1); });
   if (!fits || left.length) throw new Say("Not done: " + (files.length ? "these files go with the draft, so give exactly them in \"attachments\": " + files.map((f) => "“" + f.name + " (" + mb(f.size) + ")”").join(", ") + "." : "the draft has no files with it."));
   await sendDraft(g, a.id); return "Sent to " + people(real) + ": “" + (m.subject || NO_SUBJECT) + "”" + withThem(files) + ".";
 }

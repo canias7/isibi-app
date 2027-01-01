@@ -5,33 +5,37 @@
 // switched on.
 import { Say, cutText } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
-import { ID, TZ, THESE, str, person, recipients, folders, folderOf, checked, acted, mails, sameTitle } from "./ms365-mail.mjs";
-import { zoneOf, when, nextDay, wall, said, msOf, iso, dayOf, graphZone } from "./ms365-time.mjs";
+import { ID, TZ, THESE, str, person, recipients, folders, folderOf, idAt, checked, acted, mails, sameTitle } from "./ms365-mail.mjs";
+import { zoneOf, when, nextDay, said, msOf, iso, dayOf, graphZone } from "./ms365-time.mjs";
 import { isPersonal } from "./ms365-who.mjs";
 
 // ── OUT OF OFFICE ──
-const plainOf = (h) => String(h || "").replace(/<(?:style|head)\b[\s\S]*?<\/(?:style|head)>/gi, "").replace(/<(?:br|\/p|\/div|\/li)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-const asHtml = (t) => String(t).replace(/\r\n?/g, "\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
-const WHO = { none: "nobody outside the company", contactsOnly: "only people in the contacts", all: "everybody outside the company" };
-function awaySaid(s, tz) {
-  if (!s || s.status === "disabled" || !s.status) return "The out of office reply is off.";
-  const t = (d) => (d && d.dateTime ? (d.timeZone && d.timeZone !== "UTC" ? String(d.dateTime).slice(0, 16).replace("T", " ") + " " + d.timeZone : said(msOf(d.dateTime), tz)) : "an unknown time"), a = plainOf(s.internalReplyMessage), b = plainOf(s.externalReplyMessage);
-  return "The out of office reply is on" + (s.status === "scheduled" ? " from " + t(s.scheduledStartDateTime) + " to " + t(s.scheduledEndDateTime) + " (" + tz + ")" : " until it is turned off") + ".\n\nPeople in the company get:\n" + (cutText(a) || "(nothing)") + "\n\nOutside it: " + (WHO[s.externalAudience] || s.externalAudience) + (s.externalAudience !== "none" ? (b === a ? ", the same words." : ":\n" + (cutText(b) || "(nothing)")) : ".");
+export const plainOf = (h) => String(h || "").replace(/<(?:style|head)\b[\s\S]*?<\/(?:style|head)>/gi, "").replace(/<(?:br|\/p|\/div|\/li)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+export const asHtml = (t) => String(t).replace(/\r\n?/g, "\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+const WHO = { none: "nobody outside the company", contactsonly: "only people in the contacts", all: "everybody outside the company" }, ALONE = { none: "Nobody gets it, so it answers nobody", contactsonly: "Only people in the contacts get", all: "Everybody who writes gets" };
+/** What is set, in words. (Graph writes its own words both as "scheduled" and as "Scheduled".) `alone`: a private account, where nobody is in a company. */
+function awaySaid(s, tz, alone) {
+  const low = (v) => String(v || "").toLowerCase(), status = low(s && s.status), who = low(s && s.externalAudience); if (!status || status === "disabled") return "The out of office reply is off.";
+  const t = (d) => (d && d.dateTime ? (d.timeZone && d.timeZone !== "UTC" ? String(d.dateTime).slice(0, 16).replace("T", " ") + " " + d.timeZone : said(msOf(d.dateTime), tz)) : "an unknown time"), a = plainOf(s.internalReplyMessage), b = plainOf(s.externalReplyMessage), on = "The out of office reply is on" + (status === "scheduled" ? " from " + t(s.scheduledStartDateTime) + " to " + t(s.scheduledEndDateTime) + " (" + tz + ")" : " until it is turned off") + ".\n\n";
+  if (alone) return on + (ALONE[who] || who) + (who === "none" ? "." : ":\n" + (cutText(b || a) || "(nothing)"));
+  return on + "People in the company get:\n" + (cutText(a) || "(nothing)") + "\n\nOutside it: " + (WHO[who] || who) + (who !== "none" ? (b === a ? ", the same words." : ":\n" + (cutText(b) || "(nothing)")) : ".");
 }
 const AWAY = "/me/mailboxSettings";
-async function away(g, a) { const s = await g.get(AWAY, { $select: "automaticRepliesSetting" }); return awaySaid(s.automaticRepliesSetting, zoneOf(a.time_zone, "UTC")); }
+async function away(g, a) { const tz = zoneOf(a.time_zone, "UTC"), s = (await g.get(AWAY, { $select: "automaticRepliesSetting" })).automaticRepliesSetting || {}; return awaySaid(s, tz, !/^(?:disabled)?$/i.test(s.status || "") && await isPersonal(g)); }
 async function setAway(g, a) {
-  const tz = zoneOf(a.time_zone, a.from || a.until ? "" : "UTC"); let s;
+  const tz = zoneOf(a.time_zone, a.from || a.until ? "" : "UTC"); let s, alone = false;
   if (!a.on) { if (a.text || a.text_outside || a.from || a.until) throw new Say("Not done: to turn it off give only \"on\": false."); s = { status: "disabled" }; }
   else {
     // (A private account has no company: everybody is outside, so its one text is for both.)
-    const alone = await isPersonal(g), text = a.text || (alone ? a.text_outside : ""), out = a.outside || "everybody", other = a.text_outside || (alone ? a.text : ""); if (!text) throw new Say("Not done: say what it answers, in \"text\".");
+    alone = await isPersonal(g); const text = a.text || (alone ? a.text_outside : ""), out = a.outside || "everybody", other = a.text_outside || (alone ? a.text : ""); if (!text) throw new Say("Not done: say what it answers, in \"text\".");
+    if (alone && out === "nobody") throw new Say("Not done: this is a personal account, so everybody who writes is outside a company, and with \"outside\": \"nobody\" nobody would be answered. Say \"everybody\" or \"contacts\".");
     if (out !== "nobody" && !other) throw new Say("Not done: say what people outside the company get, in \"text_outside\" (the same words if they may read them), or \"outside\": \"nobody\".");
     if (!!a.from !== !!a.until) throw new Say("Not done: give both \"from\" and \"until\", or neither for until it is turned off."); let times = { status: "alwaysEnabled" };
-    if (a.from) { const f = when(a.from, tz, "from"), u = when(a.until, tz, "until"), end = u.day ? nextDay(u.ms, tz) : u.ms; if (end <= f.ms) throw new Say("Not done: \"until\" is before \"from\"."); if (end <= Date.now()) throw new Say("Not done: that time is over."); times = { status: "scheduled", scheduledStartDateTime: { dateTime: iso(f.ms).slice(0, 19), timeZone: "UTC" }, scheduledEndDateTime: { dateTime: iso(end).slice(0, 19), timeZone: "UTC" } }; }
+    if (a.from) { const f = when(a.from, tz, "from"), u = when(a.until, tz, "until"), end = u.day ? nextDay(u.ms, tz) : u.ms; if (end <= f.ms) throw new Say("Not done: \"until\" is before \"from\"."); if (end <= Date.now()) throw new Say("Not done: that time is over."); const begin = Math.max(f.ms, Math.ceil(Date.now() / 60_000) * 60_000); if (end <= begin) throw new Say("Not done: that time is over."); // (Microsoft takes only a time that is still to come: one that has begun begins now.)
+      times = { status: "scheduled", scheduledStartDateTime: { dateTime: iso(begin).slice(0, 19), timeZone: "UTC" }, scheduledEndDateTime: { dateTime: iso(end).slice(0, 19), timeZone: "UTC" } }; }
     s = { ...times, externalAudience: { everybody: "all", contacts: "contactsOnly", nobody: "none" }[out], internalReplyMessage: asHtml(text), ...(other ? { externalReplyMessage: asHtml(other) } : {}) };
   }
-  const r = await g.patch(AWAY, { automaticRepliesSetting: s }); return awaySaid({ ...s, ...((r && r.automaticRepliesSetting) || {}) }, tz);
+  const r = await g.patch(AWAY, { automaticRepliesSetting: s }); return awaySaid({ ...s, ...((r && r.automaticRepliesSetting) || {}) }, tz, alone);
 }
 
 // ── RULES ──
@@ -52,6 +56,7 @@ async function listRules(g) { const l = await rulesOf(g), dirs = l.length ? awai
 /** Conditions as Graph has them. */
 function wanted(c, what) {
   const list = (v) => (v || []).map((x) => String(x).trim()).filter(Boolean), x = c || {};
+  for (const k of ["with_attachments", "important", "only_to_me", "not_to_me"]) if (x[k] === false) throw new Say("Not done: a rule can only ask for \"" + k + "\", not for the opposite. " + (what === "mails" ? "Leave it out, or for mails that aren’t so give it as true in \"not\"." : "Leave it out."));
   return some({ fromAddresses: recipients(x.from, what + ".from"), senderContains: list(x.sender_has), subjectContains: list(x.subject_has), bodyOrSubjectContains: list(x.words), sentToAddresses: recipients(x.to, what + ".to"), hasAttachments: x.with_attachments, importance: x.important ? "high" : "", sentOnlyToMe: x.only_to_me, notSentToMe: x.not_to_me });
 }
 async function doing(g, d) {
@@ -61,29 +66,33 @@ async function doing(g, d) {
 /** A folder's own id (a rule takes no name like "archive"). */
 async function idOf(g, name) { const f = await folderOf(g, name); return (await g.get("/me/mailFolders/" + part(f.at), { $select: "id,displayName" }, ID)).id; }
 const nothing = (a) => !Object.keys(a).filter((k) => k !== "stopProcessingRules").length, NOTHING = "Not done: say what it does with the mails, in \"then\".";
-function careful(c, d, all) { if (!Object.keys(c).length && !all) throw new Say("Not done: say which mails it is for, in \"mails\". For every mail that comes in say \"every\": true."); if (!Object.keys(c).length && d.delete) throw new Say("Not done: that would delete every mail that comes in."); }
+async function careful(g, c, d, all) {
+  if (!Object.keys(c).length && !all) throw new Say("Not done: say which mails it is for, in \"mails\". For every mail that comes in say \"every\": true.");
+  if (!Object.keys(c).length && (d.delete || (d.moveToFolder && d.moveToFolder === await idAt(g, "deleteditems")))) throw new Say("Not done: that would delete every mail that comes in.");
+}
+const both = (m) => { if (m && m.every && Object.keys(m).some((k) => k !== "every" && full(m[k]))) throw new Say("Not done: say either \"every\" or which mails, not both."); };
 async function makeRule(g, a) {
-  const c = wanted(a.mails, "mails"), not = wanted(a.not, "not"), d = await doing(g, a.then); if (nothing(d)) throw new Say(NOTHING); careful(c, d, a.mails.every); const all = await rulesOf(g);
+  both(a.mails); const c = wanted(a.mails, "mails"), not = wanted(a.not, "not"), d = await doing(g, a.then); if (nothing(d)) throw new Say(NOTHING); await careful(g, c, d, a.mails.every); const all = await rulesOf(g), dirs = d.moveToFolder || d.copyToFolder ? await folders(g) : []; // (Before it is made: what fails after that would be told as not made.)
   if (all.some((r) => sameTitle(a.name, r.displayName))) throw new Say("Not done: there is already a rule called “" + a.name + "”. Change that one, or give another name.");
-  const r = await g.post(RULES, { displayName: a.name, sequence: all.reduce((n, x) => Math.max(n, x.sequence || 0), 0) + 1, isEnabled: true, ...(Object.keys(c).length ? { conditions: c } : {}), ...(Object.keys(not).length ? { exceptions: not } : {}), actions: d }, ID); return "Made, and switched on. It is for mail that comes in from now on.\n" + ruleSaid(r, await folders(g));
+  const r = await g.post(RULES, { displayName: a.name, sequence: all.reduce((n, x) => Math.max(n, x.sequence || 0), 0) + 1, isEnabled: true, ...(Object.keys(c).length ? { conditions: c } : {}), ...(Object.keys(not).length ? { exceptions: not } : {}), actions: d }, ID); return "Made, and switched on. It is for mail that comes in from now on.\n" + ruleSaid(r, dirs);
 }
 async function ruleAt(g, a) { const r = await g.get(RULES + "/" + part(a.id), null, ID); if (!sameTitle(a.name, r.displayName, "(no name)")) throw new Say("Not done: the rule with that id is “" + r.displayName + "”, not “" + String(a.name).slice(0, 100) + "”."); return r; }
 async function changeRule(g, a) {
   const r = await ruleAt(g, a), bad = sendsAway(r), body = {}; if (r.isReadOnly) throw new Say("Not done: that rule can’t be changed from here. It can be in Outlook.");
   if (bad.length && (a.on !== false || a.new_name || a.mails || a.not || a.then)) throw new Say("Not done: that rule " + bad.join(" and ").replace(/them/g, "mails") + ". Here it can only be switched off or deleted; the person can change it in Outlook.");
-  if (a.new_name) body.displayName = a.new_name; if (a.on !== undefined && a.on !== null) body.isEnabled = a.on; if (a.then) { body.actions = await doing(g, a.then); if (nothing(body.actions)) throw new Say(NOTHING); } if (a.mails) body.conditions = wanted(a.mails, "mails"); if (a.not) body.exceptions = wanted(a.not, "not"); if (!Object.keys(body).length) throw new Say("Not done: say what is to change.");
-  if (body.conditions || body.actions) careful(body.conditions || some(r.conditions), body.actions || some(r.actions), (a.mails || {}).every || (!a.mails && !Object.keys(some(r.conditions)).length));
+  both(a.mails); if (a.new_name) body.displayName = a.new_name; if (a.on !== undefined && a.on !== null) body.isEnabled = a.on; if (a.then) { body.actions = await doing(g, a.then); if (nothing(body.actions)) throw new Say(NOTHING); } if (a.mails) body.conditions = wanted(a.mails, "mails"); if (a.not) body.exceptions = wanted(a.not, "not"); if (!Object.keys(body).length) throw new Say("Not done: say what is to change.");
+  if (body.conditions || body.actions) await careful(g, body.conditions || some(r.conditions), body.actions || some(r.actions), (a.mails || {}).every || (!a.mails && !Object.keys(some(r.conditions)).length));
   // (What is no longer wanted is said as empty: left out, it would stay.)
   for (const k of ["conditions", "exceptions", "actions"]) if (body[k]) for (const [was, v] of Object.entries(some(r[k]))) if (!(was in body[k])) body[k][was] = Array.isArray(v) ? [] : typeof v === "boolean" ? false : null;
-  const now = await g.patch(RULES + "/" + part(r.id), body, ID); return "Changed. It is now:\n" + ruleSaid({ ...r, ...(now || {}) }, await folders(g));
+  const dirs = await folders(g), now = await g.patch(RULES + "/" + part(r.id), body, ID); return "Changed. It is now:\n" + ruleSaid({ ...r, ...(now || {}) }, dirs);
 }
-async function deleteRule(g, a) { const r = await ruleAt(g, a), dirs = await folders(g); await g.del(RULES + "/" + part(r.id)); return "The rule is deleted. The mails it moved stay where they are. To have it again, make a new one like this:\n" + ruleSaid(r, dirs).replace(/\n {3}id: .*$/, ""); }
+async function deleteRule(g, a) { const r = await ruleAt(g, a); if (r.isReadOnly) throw new Say("Not done: that rule can’t be deleted from here. It can be in Outlook."); const dirs = await folders(g); await g.del(RULES + "/" + part(r.id)); return "The rule is deleted. The mails it moved stay where they are. To have it again, make a new one like this:\n" + ruleSaid(r, dirs).replace(/\n {3}id: .*$/, ""); }
 
 // ── FLAGS AND CATEGORIES ──
 async function flag(g, a) {
   if (!a.flag && (a.important === undefined || a.important === null)) throw new Say("Not done: say \"flag\" or \"important\"."); if (a.due && a.flag !== "on") throw new Say("Not done: a day goes with \"flag\": \"on\".");
   const body = {}, done = []; if (a.flag) { body.flag = { flagStatus: { on: "flagged", done: "complete", off: "notFlagged" }[a.flag] }; done.push({ on: "flagged", done: "flagged as done", off: "no longer flagged" }[a.flag]); }
-  if (a.due) { const tz = zoneOf(a.time_zone), d = when(a.due, tz, "due"); if (!d.day) throw new Say("Not done: \"due\" is only a day, like 2026-12-28."); const z = graphZone(tz) || "UTC", t = { dateTime: wall(d.ms, z) + ":00", timeZone: z }; Object.assign(body.flag, { startDateTime: t, dueDateTime: t }); done[0] += " for " + dayOf(d.ms, tz); }
+  if (a.due) { const tz = zoneOf(a.time_zone), d = when(a.due, tz, "due"); if (!d.day) throw new Say("Not done: \"due\" is only a day, like 2026-12-28."); const t = { dateTime: dayOf(d.ms, tz) + "T00:00:00", timeZone: graphZone(tz) || "UTC" }; Object.assign(body.flag, { startDateTime: t, dueDateTime: t }); done[0] += " for " + dayOf(d.ms, tz); }
   if (a.important !== undefined && a.important !== null) { body.importance = a.important ? "high" : "normal"; done.push(a.important ? "marked as important" : "no longer marked as important"); }
   return acted(a.mails, (n) => mails(n) + " " + done.join(" and ") + ".", async (x) => { await checked(g, x); await g.patch("/me/messages/" + part(x.id), body, ID); });
 }
@@ -103,18 +112,18 @@ const nameOk = (n) => { const t = String(n).trim(); if (!t || t.includes("/")) t
 async function makeFolder(g, a) { const name = nameOk(a.name), up = a.inside ? await folderOf(g, a.inside) : null; await g.post(up ? "/me/mailFolders/" + part(up.at) + "/childFolders" : "/me/mailFolders", { displayName: name }, ID).catch((e) => there(e, name)); return "Made the mail folder “" + (up ? up.name + "/" : "") + name + "”."; }
 /** One of their own folders, by its name: Outlook's own (Inbox, Sent Items …) stay as they are. */
 async function ownFolder(g, name) {
-  const all = await folders(g), f = await folderOf(g, name), fixed = (await each(OWN, async (k) => (await g.get("/me/mailFolders/" + k, { $select: "id" }, { ...ID, soft: [404] })).id || "", 3)).map((x) => { if (x.no) throw new Say(x.no); return x.ok; });
-  if (OWN.includes(f.at) || fixed.includes(f.at)) throw new Say("Not done: “" + f.name + "” is one of Outlook’s own folders. It stays as it is."); const me = all.find((x) => x.id === f.at), bin = all.find((x) => x.id === fixed[3]);
-  return { id: f.at, path: me ? me.path : f.name, all: me ? me.all : 0, inner: me ? all.filter((x) => x.path.startsWith(me.path + "/")) : [], inBin: !!(bin && me && me.path.startsWith(bin.path + "/")) };
+  const f = await folderOf(g, name), all = await folders(g), fixed = (await each(OWN, async (k) => (await g.get("/me/mailFolders/" + k, { $select: "id" }, { ...ID, soft: [404] })).id || "", 3)).map((x) => { if (x.no) throw new Say(x.no); return x.ok; });
+  if (OWN.includes(f.at) || fixed.includes(f.at)) throw new Say("Not done: “" + f.name + "” is one of Outlook’s own folders. It stays as it is."); const me = all.find((x) => x.id === f.at), ups = (x) => { const l = []; for (let y = x && all.find((z) => z.id === x.up); y && l.length < 20; y = all.find((z) => z.id === y.up)) l.push(y.id); return l; };
+  return { id: f.at, path: me ? me.path : f.name, name: me ? me.name : f.name, above: me ? me.path.slice(0, me.path.length - me.name.length) : "", all: me ? me.all : 0, inner: me ? all.filter((x) => ups(x).includes(me.id)) : [], bin: fixed[3], inBin: !!fixed[3] && ups(me).includes(fixed[3]) };
 }
 async function changeFolder(g, a) {
-  if (!a.new_name && !a.inside && !a.top) throw new Say("Not done: say its new name, or where it goes."); if (a.inside && a.top) throw new Say("Not done: it goes either inside another folder or to the top."); const f = await ownFolder(g, a.folder), name = a.new_name ? nameOk(a.new_name) : f.path.split("/").pop(), to = a.inside ? await folderOf(g, a.inside) : null;
-  if (to && (to.at === f.id || f.inner.some((x) => x.id === to.at))) throw new Say("Not done: a folder can’t go inside itself."); if (to && to.at === "deleteditems") throw new Say("Not done: to delete it use delete_mail_folder.");
+  if (!a.new_name && !a.inside && !a.top) throw new Say("Not done: say its new name, or where it goes."); if (a.inside && a.top) throw new Say("Not done: it goes either inside another folder or to the top."); const f = await ownFolder(g, a.folder), name = a.new_name ? nameOk(a.new_name) : f.name, to = a.inside ? await folderOf(g, a.inside) : null;
+  if (to && (to.at === f.id || f.inner.some((x) => x.id === to.at))) throw new Say("Not done: a folder can’t go inside itself."); if (to && (to.at === "deleteditems" || to.at === f.bin)) throw new Say("Not done: to delete it use delete_mail_folder.");
   if (to || a.top) await g.post("/me/mailFolders/" + part(f.id) + "/move", { destinationId: to ? to.at : "msgfolderroot" }, ID).catch((e) => there(e, name)); if (a.new_name) await g.patch("/me/mailFolders/" + part(f.id), { displayName: name }, ID).catch((e) => (to || a.top ? Promise.reject(new Say("It was moved, but its name stayed: " + e.message)) : there(e, name)));
-  const up = to ? to.name + "/" : a.top ? "" : f.path.split("/").slice(0, -1).map((x) => x + "/").join(""); return "“" + f.path + "” is now “" + up + name + "”.";
+  const up = to ? to.name + "/" : a.top ? "" : f.above; return "“" + f.path + "” is now “" + up + name + "”.";
 }
 async function deleteFolder(g, a) {
-  const f = await ownFolder(g, a.folder), name = f.path.split("/").pop(); if (f.inBin) throw new Say("“" + name + "” is in Deleted Items already."); await g.post("/me/mailFolders/" + part(f.id) + "/move", { destinationId: "deleteditems" }, ID).catch((e) => { if (e.code === "ErrorFolderExists" || e.status === 409) throw new Say("Not done: in Deleted Items there is a folder called “" + name + "” already. Rename this one first."); throw e; });
+  const f = await ownFolder(g, a.folder), name = f.name; if (f.inBin) throw new Say("“" + name + "” is in Deleted Items already."); await g.post("/me/mailFolders/" + part(f.id) + "/move", { destinationId: "deleteditems" }, ID).catch((e) => { if (e.code === "ErrorFolderExists" || e.status === 409) throw new Say("Not done: in Deleted Items there is a folder called “" + name + "” already. Rename this one first."); throw e; });
   const n = f.all + f.inner.reduce((t, x) => t + x.all, 0); return "“" + f.path + "” is in Deleted Items now, with " + mails(n) + (f.inner.length ? " and " + f.inner.length + (f.inner.length === 1 ? " folder" : " folders") + " in it" : "") + ". It can be taken back from there.";
 }
 
