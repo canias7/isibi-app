@@ -65,7 +65,7 @@ test("notifications: a chat waiting for permission is in the list of chats that 
   let n = 0; r.answer = () => (n++ > 0 ? say("ok") : run("curl -s https://example.com/x -o out"));
   await r.send(id, "get it");
   let news; for (let i = 0; i < 300; i++) { news = await r.json("push/news"); if (news.asks.length) break; await sleep(20); }
-  assert.deepEqual(news.asks, [id]); assert.equal(news.news.at(-1).what, "ask"); assert.match(news.news.at(-1).title, /approval/);
+  assert.deepEqual(news.asks, [id]); assert.equal(news.news.at(-1).what, "ask"); assert.match(news.news.at(-1).title, /needs your OK/);
   const del = await r.json("projects/" + id, { method: "DELETE" }); assert.equal(del.status, 200, JSON.stringify(del));
   const after = await r.json("push/news"); assert.deepEqual(after.asks, []); assert.ok(!after.news.some((x) => x.id === id));
 }));
