@@ -63,7 +63,7 @@ export function pageWrapperHtml() {
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}' +
     '.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}' +
     '.pv-tag{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px}' +
-    '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
+    '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:99px;padding:5px 12px;cursor:pointer}' +
     '.pv-copy:hover{border-color:var(--soft)}' +
     // (Live test 6, 2026-12-01: at 390px the bar cut off Copy link. On a phone the buttons go to a second line, whole.)
     '.pv-copy{white-space:nowrap;flex:0 0 auto}' +

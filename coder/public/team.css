@@ -30,7 +30,7 @@ html[data-theme="dark"] { --tm-bg: #262626; --tm-ln: #3a3a3a; --tm-tx: #efefef; 
 .tm-av.is-big { width: 64px; height: 64px; font-size: 22px; }
 .tm-av.is-team { border-radius: 9px; background: var(--tm-dk); color: var(--tm-dkt); }
 .tm-av.is-wait { background: none; border: 1px dashed var(--tm-dm); }
-.tm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 8px 17px; border: 1px solid var(--tm-ln); border-radius: 8px; background: var(--tm-bg); color: var(--tm-tx); font: 500 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+.tm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 5px 18px; border: 1px solid var(--mks-l); border-radius: 22px; background: var(--tm-bg); color: var(--tm-tx); font: 600 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
 .tm-btn:hover { border-color: var(--tm-dm); }
 .tm-btn.is-main { background: var(--tm-dk); border-color: var(--tm-dk); color: var(--tm-dkt); }
 .tm-btn.is-bad { background: var(--tm-bad); border-color: var(--tm-bad); color: var(--tm-dkt); }

@@ -86,8 +86,8 @@ html:not(.ph) #gfGloopyApp .cd-errbar { width: calc(100% - 48px); max-width: 720
 .cd-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; overflow-y: auto; }
 .cd-title { font-size: 21px; }
 .cd-sub { color: #727272; max-width: 440px; margin: 0; }
-.cd-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; background: #151515; color: #fff; border-radius: 8px; padding: 10px 20px; font: 600 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; margin-top: 6px; }
-.cd-btn-2 { border: 1px solid #d4d4d4; background: #fff; color: #151515; border-radius: 8px; padding: 7px 16px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.cd-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; background: #151515; color: #fff; border-radius: 99px; padding: 10px 20px; font: 600 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; margin-top: 6px; } /* (Pages' buttons are round, everywhere the same. 2026-12-31.) */
+.cd-btn-2 { border: 1px solid #d4d4d4; background: #fff; color: #151515; border-radius: 99px; padding: 7px 16px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .cd-errline { color: #b42318; margin: 0; font-size: 13px; }
 
 @media (max-width: 760px) { .cd-head { margin-top: 0; } }
@@ -616,7 +616,7 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cx-seg button.on { background: var(--seg-on); color: var(--seg-ontx); font-weight: 500; }
 .cx-search { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; padding: 0 12px; color: #6c6c6c; min-width: 0; }
 .cx-search input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 14px; padding: 8px 0; background: none; color: #1e1e1e; min-width: 0; }
-.cx-btn { font: inherit; font-size: 13px; border-radius: 8px; padding: 6px 12px; cursor: pointer; border: 1px solid #e8e8e8; background: #fff; color: #1e1e1e; white-space: nowrap; }
+.cx-btn { font: inherit; font-size: 13px; border-radius: 99px; padding: 6px 12px; cursor: pointer; border: 1px solid #e8e8e8; background: #fff; color: #1e1e1e; white-space: nowrap; }
 .cx-btn:hover { background: #f4f4f4; }
 .cx-btn[disabled] { opacity: .6; cursor: default; }
 .cx-btn-dark, .cx-add { background: #1e1e1e; border-color: #1e1e1e; color: #fff; }
@@ -922,7 +922,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-rules-add { display: flex; gap: 6px; margin-top: 16px; }
 .cd-rules-add select, .cd-rules-add input { font: inherit; font-size: 13.5px; border: 1px solid #d6d6d6; border-radius: 8px; padding: 7px 9px; background: #fff; color: #1e1e1e; }
 .cd-rules-add input { flex: 1; min-width: 0; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-.cd-rules-add button { font: inherit; font-size: 13.5px; font-weight: 600; border: 1px solid #1e1e1e; background: #1e1e1e; color: #fff; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.cd-rules-add button { font: inherit; font-size: 13.5px; font-weight: 600; border: 1px solid #1e1e1e; background: #1e1e1e; color: #fff; border-radius: 99px; padding: 7px 14px; cursor: pointer; }
 .cd-rules .cd-sure-row .cd-sure-yes { background: #1e1e1e; border-color: #1e1e1e; }
 .cd-sure-text code { background: #f0f0f0; border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
 
@@ -998,7 +998,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-mem-new:hover { text-decoration: underline; }
 .cd-mem-acts { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .cd-mem-acts .cd-mem-bar-why { min-width: 0; }
-.cd-mem-btn { border: 1px solid #e3e3e3; border-radius: 8px; background: #fff; color: #1e1e1e; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.cd-mem-btn { border: 1px solid #e3e3e3; border-radius: 99px; background: #fff; color: #1e1e1e; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
 .cd-mem-btn:hover { background: #f3f3f3; }
 .cd-mem-btn:disabled { color: #a0a0a0; cursor: default; background: #fff; }
 .cd-mem-del { color: #b42318; }
@@ -1806,7 +1806,7 @@ label.cd-gset-row{cursor:pointer}
 :is(#gfApp, .mm-vers) .cd-list-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; color: #545454; }
 :is(#gfApp, .mm-vers) .cd-list-ver b { color: #282828; font-weight: 600; }
 #gfApp .cd-list-chat { color: #151515; text-decoration: underline; text-underline-offset: 2px; }
-:is(#gfApp, .mm-vers) .cd-list-btn { flex: none; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+:is(#gfApp, .mm-vers) .cd-list-btn { flex: none; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 99px; padding: 6px 12px; cursor: pointer; }
 :is(#gfApp, .mm-vers) .cd-list-btn:hover { background: #f5f5f5; }
 :is(#gfApp, .mm-vers) .cd-list-btn.is-del { color: #b42318; }
 /* PAGE TYPES (2026-11-30): the Pages list's type filter and "New from template". */
@@ -1853,7 +1853,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-pgc-ic { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #f5f5f5; color: #545454; align-self: center; }
 #gfApp .cd-pgc-ic svg { width: 16px; height: 16px; }
 #gfApp .cd-pgc-desc { font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #2a2a2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-pgc-more { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 16px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #545454; background: #fff; border: 1px solid #e8e8e8; border-radius: 8px; cursor: pointer; padding: 0; }
+#gfApp .cd-pgc-more { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 16px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #545454; background: #fff; border: 1px solid #e8e8e8; border-radius: 50%; cursor: pointer; padding: 0; }
 #gfApp .cd-pgc-more:hover { background: #f5f5f5; }
 #gfApp .cd-pgc-menu { position: absolute; right: 12px; top: calc(100% - 6px); z-index: 20; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
 #gfApp .cd-pgc-menu[hidden] { display: none; }
@@ -3404,8 +3404,8 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-rules .cd-rules-add, #gfApp .cd-rules .cd-rules-dirform { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; flex: 1; }
 #gfApp .cd-rules .cd-rules-add select, #gfApp .cd-rules .cd-rules-add input, #gfApp .cd-rules .cd-rules-dirform input { font: inherit; font-size: 13px; border: 1px solid #e6e6e6; border-radius: 8px; padding: 7px 10px; background: #fff; color: #282828; }
 #gfApp .cd-rules .cd-rules-add input, #gfApp .cd-rules .cd-rules-dirform input { flex: 1; min-width: 160px; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-#gfApp .cd-rules .cd-rules-add button { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 16px; background: #1e1e1e; color: #fff; cursor: pointer; }
-#gfApp .cd-rules .cd-rules-dirform button { font: inherit; font-size: 13px; border: 1px solid #e6e6e6; border-radius: 8px; padding: 6px 12px; background: #fff; color: #282828; cursor: pointer; }
+#gfApp .cd-rules .cd-rules-add button { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: 99px; padding: 8px 16px; background: #1e1e1e; color: #fff; cursor: pointer; }
+#gfApp .cd-rules .cd-rules-dirform button { font: inherit; font-size: 13px; border: 1px solid #e6e6e6; border-radius: 99px; padding: 6px 12px; background: #fff; color: #282828; cursor: pointer; }
 #gfApp .cd-rules .cd-rules-hint { font-size: 12px; color: #6c6c6c; line-height: 1.6; margin-top: 10px; }
 #gfApp .cd-rules .cd-rules-hint code { font-size: 11.5px; background: #f1f1f1; border-radius: 4px; padding: 1px 5px; color: #373737; }
 #gfApp .cd-rules .cd-rules-addcard .cd-secret-err, #gfApp .cd-rules .cd-rules-addcard .cd-rules-warn { margin: 10px 0 0; }
