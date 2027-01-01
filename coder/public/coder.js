@@ -11198,7 +11198,7 @@
   // (A helper's card names its type, Explore, general-purpose or your own; a fork's says Fork; the Background window, 2026-12-15.
   // A connector's task reads "Connector task": owner, 2026-12-15.)
   const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
-  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Workflow' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Team of helpers' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Watching' : 'Command'); // (everyday words, 2026-12-31)
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // (A HELPER STILL IN CODER'S TURN IS STOPPED BY THE ID IT RUNS UNDER, 2026-12-30: its row's own, `ev:…`, is the page's, and no machine took it.)
   const HELPER_KEY = /^(?:h\d{1,6}|a[0-9a-f]{16}|(?:agent|earlier)-[0-9a-z-]{1,40})$/;
@@ -11382,10 +11382,10 @@
         (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
     return '<div id="' + bgCardId(b.id) + '" class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + bgIcon(bgKindOf(b)) + '</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
+      '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(bgKindOf(b) === 'workflows' && b.desc ? b.desc.replace(/^Workflow · /, '') : b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
-      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
+      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' helper' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large team: it uses a lot</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
       (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(bgStopId(b))) + '"' + (bgStoppingNow(bgStopId(b)) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + (b.wfRun || bgIsHelper(b) ? '' : bgOutHTML(b.id)) + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
@@ -11414,14 +11414,14 @@
   // top right picks Running, Finished or All, kept in this browser. Only this chat. On a phone it is the same window with only
   // the kinds' icons on the left, a small count on each that has something, and the picked kind's name over the cards (2026-12-30). bgwin-1215.
   const BG_KINDS = [
-    { id: 'helpers', name: 'Helpers', noun: 'helpers or forks', hint: 'Helpers are sub-agents this chat starts: Explore, Plan, general-purpose or your own. A fork of this chat (/fork, /subtask or from a /btw answer) is here too.' },
-    { id: 'workflows', name: 'Workflows', noun: 'workflows', hint: 'A workflow runs several agents together; each one shows under it.' },
+    { id: 'helpers', name: 'Helpers', noun: 'helpers or forks', hint: 'Helpers do a part of the work for this chat: Explore, Plan, general-purpose or your own. A fork of this chat (/fork, /subtask or from a /btw answer) is here too.' },
+    { id: 'workflows', name: 'Helper teams', noun: 'helper teams', hint: 'A team of helpers does a big job together (a workflow); each one shows under it.' },
     { id: 'commands', name: 'Commands', noun: 'commands', hint: 'Commands this chat runs in the background, like a dev server or a long test run.' },
-    { id: 'monitors', name: 'Monitors', noun: 'monitors', hint: 'A monitor watches a command’s output and tells the chat when something happens.' },
+    { id: 'monitors', name: 'Watching', none: { running: 'Nothing is being watched in this chat', finished: 'Nothing was watched earlier in this chat' }, hint: 'Something is watched here, like a log, and the chat is told when something happens.' },
     { id: 'connectors', name: 'Connectors', noun: 'connector tasks', hint: 'Long tasks a connector is doing for this chat.' },
   ];
   // (A Mate's window is the same one; what it says of Helpers and Workflows there is how those are with a Mate. 2026-12-30.)
-  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A workflow runs several agents together. Coder has them; a Mate doesn’t.'; }
+  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A team of helpers does a big job together (a workflow). Coder has them; a Mate doesn’t.'; }
   // (Five kinds, only what really runs: owner, 2026-12-15, "Only one to six", then forks inside Helpers, as the reference
   // lists forks among its sub-agents. Scheduled and watched pages are parked: schedRows.)
   const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
@@ -11447,8 +11447,8 @@
     const all = ['helpers', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1"' + (S.project && S.bgStoppingAll === S.project.id ? ' disabled>Stopping…' : '>Stop all') + '</button>' : '';
     const word = (BG_SHOWS.find((x) => x[0] === show) || BG_SHOWS[0])[1];
     const menu = S.bgMenu ? '<div class="cd-bgw-menu" role="menu" aria-label="Show">' + BG_SHOWS.map(([id, w]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === show ? 'true' : 'false') + '" class="cd-bgw-mi' + (id === show ? ' on' : '') + '" data-bg-show="' + id + '">' + w + '</button>').join('') + '</div>' : '';
-    const empty = show === 'running' ? k.run || 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat';
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
+    const empty = (k.none && k.none[show]) || (show === 'running' ? 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat');
+    return '<div class="cd-bgp-top"><h2 class="cd-bgp-title">Background</h2><button type="button" class="mks-r" data-bg-close="1" aria-label="Close">' + UI_X + '</button></div>' +
       '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
       '<div class="cd-bgw-bar"><div class="cd-bgw-h" aria-hidden="true">' + k.name + '</div>' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
       (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') + (S.bgStale && list.some((b) => !b.ended) ? '<p class="cd-bgw-old" role="status">' + BG_OLD + '</p>' : '') +
@@ -11490,20 +11490,20 @@
   function bgTrHTML() {
     const o = S.bgTr;
     const row = bgList().find((b) => b.id === S.bgPanel.tr);
-    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') || String(S.bgPanel.tr || '').startsWith('wv:') ? 'Workflow' : 'Helper';
+    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') || String(S.bgPanel.tr || '').startsWith('wv:') ? 'Helper team' : 'Helper';
     let body;
     if (!o || !o.loaded) body = '<div class="cd-bgp-note">Loading…</div>';
     else if (o.error) body = '<div class="cd-bgp-note">' + esc(o.error) + '</div>';
     else {
       const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
-      body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
+      body = '<div class="cd-bgp-h">What it was asked</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">Not known.</span>') + '</div>' +
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
         // (A WORKFLOW'S AGENTS, FILTERED BY STATUS, AND ITS SCRIPT SAVED AS A COMMAND: the reference /workflows keys f, "Filter
         // the agent list ... by status. Press again to cycle", and s, "Save the run's script as a command". 2026-12-01.)
         (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> ' + wfSaveButtons(o.run) + '</div>' : '') +
-        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+        '<div class="cd-bgp-h">Steps (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No steps yet.</div>') + '</div>';
     }
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to Background">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
+    return '<div class="cd-bgp-top"><button type="button" class="mks-r" data-bg-back="1" aria-label="Back to Background"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button><h2 class="cd-bgp-title">' + title + '</h2></div><div class="cd-bgp-body">' + (title === 'Helper team' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
   }
   // A CHAT THAT WATCHES 25 PAGES (pages A, 2026-12-07; the reference drops the oldest on its own, "made room for a newer
   // watch"; the owner chose to be asked): the question the server left on the chat's record, with Yes and No.

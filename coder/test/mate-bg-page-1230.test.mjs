@@ -28,7 +28,7 @@ test("MP2 its window is Coder's: the same place, sizes and colours, light and da
   const m = () => machine({ background: [job("job1", "npm run dev"), job("job2", "Watch the log", { monitor: true, command: "tail -f log" })], outs: { job1: { lines: ["ready"], file: "/t/1" } } });
   const look = (x) => x.p.evaluate((A) => {
     const q = (s) => document.querySelector(A + s), of = (s) => { const e = q(s); if (!e) return s + ": none"; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [s, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), c.backgroundColor, c.color, c.fontSize, c.fontWeight, c.borderRadius, c.borderTopColor, c.position].join(" "); };
-    return [".cd-bgp-back", ".cd-bgp", ".cd-bgp-top", ".cd-bgp-title", ".cd-bgp-x", ".cd-bgw-nav", '[data-bg-kind="commands"]', '[data-bg-kind="monitors"]', '[data-bg-kind="commands"] .cd-bgw-kname', '[data-bg-kind="commands"] .cd-bgw-n', ".cd-bgw-list", ".cd-bgw-bar", ".cd-bgw-showb", ".cd-bgp-card", ".cd-bgp-name", ".cd-bgp-type", ".cd-bgp-link", ".cd-bgp-stop", ".cd-bg-outlines", ".cd-bg-copy"].map(of);
+    return [".cd-bgp-back", ".cd-bgp", ".cd-bgp-top", ".cd-bgp-title", ".cd-bgp-top .mks-r", ".cd-bgw-nav", '[data-bg-kind="commands"]', '[data-bg-kind="monitors"]', '[data-bg-kind="commands"] .cd-bgw-kname', '[data-bg-kind="commands"] .cd-bgw-n', ".cd-bgw-list", ".cd-bgw-bar", ".cd-bgw-showb", ".cd-bgp-card", ".cd-bgp-name", ".cd-bgp-type", ".cd-bgp-link", ".cd-bgp-stop", ".cd-bg-outlines", ".cd-bg-copy"].map(of);
   }, x.A);
   for (const o of [{}, { dark: true }, PHONE, { ...PHONE, dark: true }]) {
     const got = [];

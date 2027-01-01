@@ -106,7 +106,7 @@ for (const dark of [false, true]) test("WC2 the page" + (dark ? " (dark)" : "") 
     await shotOf(page, dark ? "wfcard-live-dark-1209.png" : "wfcard-live-1209.png");
     await run.locator(".cd-wfc-chev").click();
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
-    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Workflow");
+    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Helper team");
     assert.ok((await page.textContent(".cd-bgp-body")).includes("Compare 31"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

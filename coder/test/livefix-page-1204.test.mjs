@@ -543,7 +543,7 @@ test("LP6b a local chat's scheduled tasks and its loop wake-up are parked, not i
   await p.waitForSelector(".cd-bgw-win");
   const txt = (await p.textContent(".cd-bgp")).replace(/\s+/g, " ");
   assert.ok(!/nightly build|Push the release branch|waiting on CI/.test(txt), txt);
-  await p.click(".cd-bgp-x");
+  await p.click(".cd-bgp [data-bg-close]");
   // Esc on an empty box: the pending wake-up is cancelled.
   await p.focus("#cdIn");
   await p.press("#cdIn", "Escape");
