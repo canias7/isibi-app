@@ -110,3 +110,8 @@ test("MC10 free time with people whose calendar can’t be seen is not called fr
   const { me, call } = rig(), ask = (...people) => ok(call("find_free_time", { from: "2031-03-03", to: "2031-03-03", time_zone: TZ, with: people })); me.busy = { "bo@contoso.test": [] };
   assert.match(await ask("bo@contoso.test"), /30 minutes, for everybody, between/); assert.match(await ask("bo@contoso.test", "cy@shop.test"), /for everybody whose calendar can be seen, between[\s\S]*not counted: cy@shop\.test/); assert.match(await ask("cy@shop.test"), /in this account’s own calendar, between[\s\S]*not counted: cy@shop\.test/);
 });
+
+test("MC11 the tools that refuse somebody else’s file don’t ask for its link", async () => {
+  const path = (n) => MICROSOFT.onedrive.tools.find((t) => t.name === n).input.properties.path.description;
+  for (const n of ["move_file", "delete_file", "share_file"]) { assert.match(path(n), /own OneDrive/, n); assert.doesNotMatch(path(n), /shared with/, n); } for (const n of ["read_file", "save_file"]) assert.match(path(n), /shared with/, n);
+});
