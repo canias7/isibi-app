@@ -51,6 +51,10 @@ export function coderModel(env) {
   return m !== "default" && /^[a-z0-9][a-z0-9._-]{1,60}$/i.test(m) ? m : CODER_DEFAULT_MODEL;
 }
 
+/** A request's JSON with no half letter in it. HALF AN EMOJI IS NO TEXT: an app that shortens its texts can leave one, and so can a cut of our own
+ *  through a long answer or a long description. JSON writes it as a bare \udXXX, which a strict reader refuses, the whole request with it, and it stays in the
+ *  chat, so every later message there can be refused too. It becomes the mark for a letter that can't be read. (2027-01-01.) */
+export const wholeLetters = (json) => (json.includes("\\ud") ? json.replace(/(?<!\\)((?:\\\\)*)\\ud[89a-f][\da-f]{2}/g, "$1\ufffd") : json);
 /** Coder's chat-shaped messages as Responses input: `{ instructions, input }`. */
 export function toResponsesInput(messages) {
   const sys = [], input = [];
@@ -289,7 +293,7 @@ export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn 
     const { instructions, input } = toResponsesInput(req.messages);
     // (A web search's own request, coder-websearch.mjs: xAI's search with its filters, its turns limited, max_turns, one
     // tool call a turn, parallel_tool_calls, and its sources asked for, include. 2026-11-14.)
-    const make = () => JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}), ...(streamed ? { stream: true } : {}) });
+    const make = () => wholeLetters(JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}), ...(streamed ? { stream: true } : {}) }));
     let body = make();
     let attempt = 0, waits = 0, effortAsked = false, unanswered = 0, silent = 0, firstWait = 0;
     const quietMs = idleMs || (streamed ? chatIdleMs || chatIdleMsOf(env) : 0);
