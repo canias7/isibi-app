@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the new Microsoft apps checked from top to bottom
+
+- **Outlook, Outlook Calendar and Microsoft To Do** were checked against Microsoft's own pages. About thirty faults were found and fixed, each with a test. The ones that mattered most:
+  - A draft could be sent with a file the card did not name.
+  - A rule could still empty the inbox by moving every mail to Deleted Items.
+  - Mail for your own "Trash" or "Archive" folder went to Outlook's.
+  - Changing one phone number of a contact threw the others of that kind away.
+  - It said a mail "may have been sent" when it was not.
+- **Excel**: all 32 tools were checked, for personal and work accounts, on over a thousand workbooks made by different programs. About 35 faults were fixed. The worst left a file that Excel would want to repair. Now:
+  - A day is a day, and 00123 stays 00123.
+  - A formula with a mistake is explained and not written.
+  - Sorting does not tear a table apart.
+  - Sheets of 100,000 rows fit.
+- All six kinds of charts were opened in LibreOffice and looked at: they come out right.
+- OneDrive, OneNote and the sign-in are still being checked.
+- Not tried yet: a real account for these, and the real Excel opening the files.
+
 ## 2027-01-01: a connector's sign-in says why it did not finish
 
 - Signing in to Excel on the test site came back to "Needs sign-in" without a reason. Our key at Microsoft is right: Microsoft takes it.
