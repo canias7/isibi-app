@@ -8,7 +8,7 @@ import { part, quoted } from "./ms365-graph.mjs";
 import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared } from "./ms365-files.mjs";
 import { zoneOf } from "./ms365-time.mjs";
 import { sheetOf, rangeOf, rangeName, colName, colNumber, cellsOf, openBook, dayLook, COLS_MAX, ROWS_MAX } from "./ms365-office.mjs";
-import { bookAt, at, sheetsOf, bare, usedOf, onSheet, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
+import { bookAt, at, onlyWords, sheetsOf, bare, usedOf, onSheet, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
 import { newBook, sheetName, addSheet, changeSheet, deleteSheet, copySheet } from "./ms365-book-sheets.mjs";
 import { shift } from "./ms365-book-shift.mjs";
 import { colour, numberCode, area, formatCells, setSizes, mergeCells, lose, freeze, addRule, deleteRules, limitCells, protect } from "./ms365-book-looks.mjs";
@@ -70,7 +70,7 @@ async function replaceAt(g, api, sheet, look, done = []) {
   const used = await usedOf(g, api, sheet); let formulas = 0; if (!used) return { done, formulas }; const w = used.c2 - used.c1 + 1, step = Math.max(1, Math.floor(5000 / w)); if (w * (used.r2 - used.r1 + 1) > REPLACE) throw new Say("Not done: the sheet " + q(sheet) + " has more than " + REPLACE.toLocaleString("en-US") + " cells. Change it on the computer.");
   for (let r1 = used.r1; r1 <= used.r2; r1 += step) {
     const r = { ...used, r1, r2: Math.min(used.r2, r1 + step - 1) }, x = await g.get(cells(api, sheet, rangeName(r)), { $select: "values,formulas,numberFormat" }), hits = [];
-    const now = x.values.map((l, i) => l.map((v, k) => { const fx = x.formulas[i][k]; if (typeof fx === "string" && /^=./.test(fx)) { if (look.hit(fx)) formulas++; return null; } const num = typeof v === "number"; if (num ? !look.same(v) || dayLook(String(x.numberFormat[i][k])) : typeof v !== "string" || !look.hit(v)) return null; hits.push(colName(r.c1 + k) + (r.r1 + i)); const t = num ? look.to : look.swap(v); return t === "" ? "" : (num || look.all) && PLAIN.test(t) ? Number(t) : "'" + t; }));
+    const now = x.values.map((l, i) => l.map((v, k) => { const fx = x.formulas[i][k]; if (typeof fx === "string" && /^=./.test(fx)) { if (look.hit(fx)) formulas++; return null; } const num = typeof v === "number"; if (num ? !look.same(v) || dayLook(String(x.numberFormat[i][k])) : typeof v !== "string" || !look.hit(v)) return null; hits.push(colName(r.c1 + k) + (r.r1 + i)); const t = num ? look.to : look.swap(v); return t === "" ? "" : (num || look.all) && PLAIN.test(t) ? Number(t) : onlyWords(t) ? t : "'" + t; }));
     if (hits.length) { await g.patch(cells(api, sheet, rangeName(r)), { values: now }); done.push(...hits); }
   } return { done, formulas };
 }
@@ -165,9 +165,9 @@ async function table(g, a) {
 const TYPE = { column: "ColumnClustered", bar: "BarClustered", line: "Line", pie: "Pie", area: "Area", scatter: "XYScatter" }, by = (a) => ({ seriesBy: { columns: "Columns", rows: "Rows" }[a.series_in] || "Auto" });
 const spot = (p) => { const x = rangeOf(p), one = x && x.c1 === x.c2 && x.r1 === x.r2; placeOf(p); return one ? { startCell: rangeName(x) } : { startCell: colName(x.c1) + x.r1, endCell: colName(x.c2) + x.r2 }; };
 async function chart(g, a) {
-  const { f, api } = await bookAt(g, a.path), r = area(a.range); if (!api) { const x = await changed(g, f, makeChart, { sheet: a.sheet, range: r, kind: a.kind, title: a.title || "", place: a.place || "", along: a.series_in || "" }); return "Made a " + a.kind + " chart from " + x.range + on(x.sheet, f) + ". It is called " + q(x.name) + " and is at " + x.place + "."; }
+  const { f, api } = await bookAt(g, a.path), r = area(a.range); if (!api) { const x = await changed(g, f, makeChart, { sheet: a.sheet, range: r, kind: a.kind, title: a.title || "", place: a.place || "", along: a.series_in || "" }); return "Made " + (a.kind === "area" ? "an " : "a ") + a.kind + " chart from " + x.range + on(x.sheet, f) + ". It is called " + q(x.name) + " and is at " + x.place + "."; }
   const sheet = await named(g, api, a.sheet), used = a.place ? null : await usedOf(g, api, sheet), to = placeOf(a.place || colName(Math.max(used ? used.c2 : 0, r.c2) + 2) + r.r1), c = await g.post(at(api, sheet) + "/charts/add", { type: TYPE[a.kind], sourceData: onSheet(sheet, r), ...by(a) }), me = at(api, sheet) + "/charts/" + part(c.name);
-  const go = steps(() => "The chart was made, and is called " + q(c.name) + ".", true); await go(g.post(me + "/setPosition", spot(rangeName(to)), NONE)); await go(g.patch(me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); return "Made a " + a.kind + " chart from " + rangeName(r) + on(sheet, f) + ". It is called " + q(c.name) + " and is at " + rangeName(to) + ".";
+  const go = steps(() => "The chart was made, and is called " + q(c.name) + ".", true); await go(g.post(me + "/setPosition", spot(rangeName(to)), NONE)); await go(g.patch(me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); return "Made " + (a.kind === "area" ? "an " : "a ") + a.kind + " chart from " + rangeName(r) + on(sheet, f) + ". It is called " + q(c.name) + " and is at " + rangeName(to) + ".";
 }
 /** A chart at Microsoft, by its name. */
 async function chartAt(g, api, sheet, name) { const l = (await g.list(at(api, sheet) + "/charts", { $select: "id,name" }, 200)).items, c = l.find((x) => x.name.toLowerCase() === name.trim().toLowerCase()); if (!c) throw new Say("There is no chart called " + q(name) + " on " + q(sheet) + "." + (l.length ? " There are: " + l.map((x) => q(x.name)).join(", ") + "." : " It has none.")); return { name: c.name, me: at(api, sheet) + "/charts/" + part(c.name) }; }

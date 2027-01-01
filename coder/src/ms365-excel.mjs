@@ -26,7 +26,8 @@ export const onSheet = (sheet, r) => sheetText(sheet) + "!" + rangeName(r);
  * Excel at Microsoft reads a text as if somebody typed it: 00123 would be 123, 3/4 a day and +351 … a sum. What has to stay words gets a ' in front, which Excel
  * doesn't show. Days like 2026-12-28, times and formulas are left to it.
  */
-const typed = (v) => (typeof v !== "string" || !v || /^[=']/.test(v) || TIMES.test(v) || (/^\p{L}/u.test(v) && !/\d/.test(v) && !/^(?:true|false)$/i.test(v)) ? v : DAY.test(v) ? v.replace("T", " ") : "'" + v), TIMES = /^\d{1,4}:[0-5]\d(?::[0-5]\d)?$/, DAY = /^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?)?$/, asTyped = (rows) => rows.map((r) => r.map(typed));
+export const onlyWords = (v) => /^\p{L}/u.test(v) && !/\d/.test(v) && !/^(?:true|false)$/i.test(v);
+const typed = (v) => (typeof v !== "string" || !v || /^[=']/.test(v) || TIMES.test(v) || onlyWords(v) ? v : DAY.test(v) ? v.replace("T", " ") : "'" + v), TIMES = /^\d{1,4}:[0-5]\d(?::[0-5]\d)?$/, DAY = /^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?)?$/, asTyped = (rows) => rows.map((r) => r.map(typed));
 export const bare = (address) => String(address || "").slice(String(address || "").lastIndexOf("!") + 1);
 /** What is used of a sheet, as a range, or null when it is empty. */
 export async function usedOf(g, api, sheet) {
