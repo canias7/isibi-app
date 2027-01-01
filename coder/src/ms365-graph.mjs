@@ -11,8 +11,8 @@ import { retryAfterMs, steadyFetch } from "./coder-mcp-net.mjs";
 export const BASE = "https://graph.microsoft.com/v1.0";
 export const WAIT_ONE = 30_000, WAIT_ALL = 90_000, ASK_MS = 60_000, TRIES = 5;
 const PAGES = 40;
-/** Text in the address of a request: one part of a path, or a value. */
-export const part = (s) => encodeURIComponent(String(s));
+/** Text in the address of a request: one part of a path, or a value. (".." as an id would lead to another place than the tool says.) */
+export const part = (s) => { const t = String(s); if (/^\.{1,2}$/.test(t)) throw new Say("That id isn’t right. Use the id exactly as it was given."); return encodeURIComponent(t); };
 /** A text inside a filter or a function: a quote in it is written twice. */
 export const quoted = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const clean = (s, n = 300) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);

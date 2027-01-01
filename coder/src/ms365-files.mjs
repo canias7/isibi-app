@@ -58,8 +58,9 @@ export async function showFile(name, b, { type = "", from = 0, as = "", how = ""
   return whole();
 }
 // (A file that is no text has characters in it that no text has.)
-const plain = (b) => { const t = decodeText(b); // eslint-disable-next-line no-control-regex
-  return t === null || (t.slice(0, 4000).match(/[\u0000-\u0008\u000e-\u001a\u001c-\u001f]/g) || []).length > 2 ? null : t; };
+// eslint-disable-next-line no-control-regex
+const ODD = /[\u0000-\u0008\u000e-\u001a\u001c-\u001f]/g;
+const plain = (b) => { const t = decodeText(b); return t === null || (t.slice(0, 4000).match(ODD) || []).length > 2 ? null : t; };
 
 // ── SAVED ──
 /** Where a file can be saved: { p, old }: its path, and what is there now. Its folder has to be there. */

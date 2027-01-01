@@ -108,6 +108,8 @@ async function invite(g, a) { if (!(a.people || []).length && !(a.optional_peopl
 async function event(g, a) {
   const q = { $select: "id,subject,start,end,isAllDay,organizer,isOrganizer,attendees,seriesMasterId,type,isCancelled,isOnlineMeeting,body,recurrence" }; let e = await g.get("/me/events/" + part(a.id), q, ID);
   if (!sameTitle(a.title, e.subject, NO_TITLE)) throw new Say("Not done: the event with that id is “" + (e.subject || NO_TITLE) + "”, not “" + String(a.title).slice(0, 100) + "”.");
+  // (The id of a whole series, as create_event gives it: only when that is said, so the card says it too.)
+  if (!a.whole_series && (e.type === "seriesMaster" || e.recurrence)) throw new Say("Not done: that id is the whole series. For all of it give \"whole_series\": true; for one of them take its id from list_events.");
   if (a.whole_series && e.seriesMasterId) e = await g.get("/me/events/" + part(e.seriesMasterId), q, ID); return e;
 }
 async function change(g, a) {
