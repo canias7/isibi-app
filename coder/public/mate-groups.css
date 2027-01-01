@@ -65,7 +65,7 @@ html:not(.ph) #gfGloopyApp .mg .mg-thread > .mg-q.is-you { margin-right: 46px; }
 html.ph .mg-face { display: none; }
 .mg-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .mg-name { margin: 0 0 4px 14px; font-size: 13px; font-weight: 600; color: var(--gl-dm); }
-.mg-bad p { margin: 0; color: var(--gl-bad); }
+.mg-col > .cd-err { margin-left: 14px; line-height: 1.55; } /* (an error's letters start where the words in the bubbles do) */
 #gfGloopyApp.gls .mg-line { margin: 10px 0; }
 #gfGloopyApp .mg .cd-user.is-going > .cd-bubble { opacity: .65; }
 .mg-dotsb { display: flex; gap: 5px; align-items: center; min-height: 22px; }
