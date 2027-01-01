@@ -253,6 +253,11 @@
     box.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('.gf-prov') : null; if (b) provider(b.dataset.provider); });
     try { fetch('/api/auth/providers').then((r) => r.json()).then((d) => { providersOn = (d && d.providers) || null; if (providersOn && providersOn.apple && window.gfPhone && window.gfPhone.platform === 'ios' && !PROVIDERS.includes('apple')) { PROVIDERS.unshift('apple'); box.insertAdjacentHTML('afterbegin', provHTML('apple')); } }).catch(() => {}); } catch (e) { /* asked again by the Worker at the start */ }
   }
+  // THE PAGE THEY WERE GOING TO (2027-01-01): a provider's or a company's sign-in comes back to the front address, so /plugins/connectors was lost by
+  // Google and kept by the emailed code. It is kept in this tab meanwhile: `keepAt` on leaving, `backAt` once, on coming back.
+  const AT_KEY = 'gf_signin_at';
+  const keepAt = () => { try { const at = location.pathname + location.search; if (at === '/') sessionStorage.removeItem(AT_KEY); else sessionStorage.setItem(AT_KEY, at); } catch (e) { /* the front address, then */ } };
+  const backAt = (now) => { let at = ''; try { at = sessionStorage.getItem(AT_KEY) || ''; sessionStorage.removeItem(AT_KEY); } catch (e) { /* none */ } return now === '/' && /^\/(?![/\\])/.test(at) ? at : now; };
   async function provider(p) {
     if (busy) return;
     say('');
@@ -263,7 +268,7 @@
       if (window.gfPhone) { if (to) window.gfPhone.signIn(to); return; }
       // In the desktop app the provider's page opens in the computer's browser, which hands back through gofarther://.
       if (inDesktop) { if (to) window.open(location.origin + to, '_blank'); say('Finish signing in in your browser.', true); }
-      else location.href = to;
+      else { keepAt(); location.href = to; }
     } catch (err) { say((err && err.message) || 'Something went wrong.'); }
   }
   // THROUGH THEIR COMPANY: this page goes there; the apps open it beside them and are brought back by their own link.
@@ -272,7 +277,7 @@
     if (inPhone && !window.gfPhone) throw new Error('Update the Go Farther app to sign in through your company, or open gofarther.dev in your browser.');
     const mail = $('gfMail').value.trim(), url = await window.Auth.ssoStart(mail ? { email: mail } : { domain: company }, inDesktop ? 'desktop' : inPhone ? 'phone' : 'web');
     if (inPhone) window.gfPhone.signIn(url); // (the sheet on top of the app; phone-app.js brings the end back)
-    else if (!inDesktop) { location.href = url; return; }
+    else if (!inDesktop) { keepAt(); location.href = url; return; }
     say('Finish signing in in your browser.', true);
   }
   /** `/?company=<domain>` (the link a company puts on its own page of apps), and what the sign-in service says when an answer was no good. */
@@ -281,7 +286,7 @@
     const q = new URLSearchParams(location.search), h = new URLSearchParams(String(location.hash || '').slice(1)), W = window.gfSecurity;
     const name = String(q.get('company') || '').toLowerCase(), bad = [q.get('error'), q.get('error_code')].join(' ').trim(), w = h.get('gf_sso');
     if (!name && !bad && !w) return false;
-    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    try { history.replaceState(null, '', name ? location.pathname : backAt(location.pathname)); } catch (e) {}
     if (!name && !w && !/saml|sso|server_error|invalid_request|validation|access_denied/.test(bad)) return false;
     step = 1; openSignin();
     if (/^[a-z0-9.-]{4,253}$/.test(name)) { $('gfMail').value = ''; company = name; step = 4; draw(); }
@@ -294,7 +299,7 @@
     if (hash.indexOf('gf_oauth') < 0) return false;
     const h = new URLSearchParams(hash.slice(1));
     if (!h.has('gf_oauth') && !h.has('gf_oauth_off') && !h.has('gf_oauth_error')) return false;
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    try { history.replaceState(null, '', backAt(location.pathname + location.search)); } catch (e) {}
     step = 1; openSignin();
     if (h.has('gf_oauth_off')) { say(offText(h.get('gf_oauth_off'))); return true; }
     if (h.has('gf_oauth_error')) { say(h.get('gf_oauth_error') === 'blocked' ? 'This account is blocked. If you think that is a mistake, write to us.' : 'Sign-in didn\u2019t finish. Try again, or use email.'); return true; }

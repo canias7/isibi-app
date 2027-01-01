@@ -150,6 +150,21 @@ test("LP5 never in the desktop app, the phone app, an installed page or a pane, 
   const f = await open(); await f.p.evaluate(() => { const i = document.createElement("iframe"); i.src = "/pane"; i.id = "pane"; document.body.append(i); }); const inner = await (await f.p.waitForSelector("#pane")).contentFrame(); await inner.waitForSelector("#gfGate:not([hidden])", { state: "attached" }); assert.equal(await inner.evaluate(() => document.documentElement.classList.contains("gf-front")), false); await f.ctx.close();
 });
 
+test("LP5b a link into the app, signed in to with Google or through a company, which come back to the front address: the page they were going to, also after one that didn't finish; nothing kept from an earlier one", skip, async () => {
+  const claim = { status: 200, json: { session: SESSION, proof: "p" } }, path = (p) => p.evaluate(() => location.pathname + location.search);
+  for (const at of ["/plugins/connectors", "/gloopy/plugins/connectors", "/gloopy/schedule?x=1"]) {
+    const { ctx, p, done } = await open({ at }); let end = "#gf_oauth_error=1";
+    await ctx.route("**/api/auth/oauth/**", (r) => (/claim/.test(r.request().url()) ? r.fulfill(claim) : r.fulfill({ contentType: "text/html", body: "<script>location.replace('/" + end + "')</script>" })));
+    await p.click("#lpSignin"); await p.click('[data-provider="google"]'); await p.waitForFunction(() => /didn.t finish/.test((document.querySelector("#gfMsg") || {}).textContent || "")); assert.equal(await path(p), at, "no: the card, and the address is there for the next try");
+    end = "#gf_oauth=" + "a".repeat(43); await p.click('[data-provider="google"]'); await p.waitForSelector("#gfShell:not([hidden])"); if (at === "/plugins/connectors") await p.waitForFunction(() => /\bDiscover\b/.test(document.body.innerText)); assert.equal((await path(p)).split("?")[0], at.split("?")[0]);
+    assert.equal(await p.evaluate(() => sessionStorage.getItem("gf_signin_at")), null); await done();
+  }
+  // From the front page, after one that was left half way: the front page's own.
+  const { ctx, p, done } = await open({ init: () => { if (!sessionStorage.getItem("once")) { sessionStorage.setItem("once", "1"); sessionStorage.setItem("gf_signin_at", "/settings"); } } });
+  await ctx.route("**/api/auth/oauth/**", (r) => (/claim/.test(r.request().url()) ? r.fulfill(claim) : r.fulfill({ contentType: "text/html", body: "<script>location.replace('/#gf_oauth=" + "a".repeat(43) + "')</script>" })));
+  await p.click("#lpSignin"); await p.click('[data-provider="google"]'); await p.waitForSelector("#gfShell:not([hidden])"); assert.match(await path(p), /^\/(gloopy)?$/); await done();
+});
+
 test("LP6 the Teams and Plans parts: nothing of them while off; each alone, and both, with their menu links", skip, async () => {
   for (const parts of [[], ["teams"], ["plans"], ["teams", "plans"]]) {
     const { p, done } = await open({ parts });
