@@ -1599,17 +1599,17 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   let r;
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
-  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw Object.assign(new Error("the sign-in server could not be reached"), { code: "unreached" }); }
+  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw Object.assign(new Error("the sign-in server could not be reached"), { code: "unreached", passing: true }); }
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw Object.assign(new Error("the sign-in server answered with a redirect, which Go Farther does not follow"), { code: "redirect" });
   const j = await jsonUpTo(r);
   // (Our own app there, `own`: only what is about this person's sign-in ends it. Anything about the app itself, like a secret that ran out, would sign
   // everybody out at once: said as a trouble that passes. What the service wrote is kept beside the error, never in its words: approvalIn.)
   if (client.own && (!r.ok || !j || !j.access_token)) {
     const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said) && !PASSING.test(said);
-    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
+    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, passing: !theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
   }
   // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
-  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))), code: signInCode((j && j.error) || "http" + r.status) });
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))), passing: r.status === 429 || r.status >= 500, code: signInCode((j && j.error) || "http" + r.status) });
   return j;
 }
 /**
@@ -1876,7 +1876,7 @@ async function claimRenewal(bucket, uid, c, done) {
     catch (e) { if (!(e instanceof StoreError) || (e.code !== "busy" && ++bad > 3)) throw e; }
     // (Taken away only while it is surely still this copy's own: past its end it may be another's.)
     if (got && got.wrote) return { free: async () => { if (until - Date.now() > 5000 && typeof bucket.delete === "function") await bucket.delete(key).catch(() => {}); } };
-    if (Date.now() > end) throw new Error("the sign-in is still being renewed; try again in a minute");
+    if (Date.now() > end) throw Object.assign(new Error("the sign-in is still being renewed; try again in a minute"), { passing: true });
     await pause(Math.min(1000, 100 + 50 * n));
     if (await done()) return null;
   }
@@ -2160,15 +2160,15 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   const asNow = async () => (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || c;
   let endOld = k && id ? await openSessions(env, bucket, uid, { fetchFn, id: c.id, aid: c.aid }) : null; // (a new key: the chats' sessions of the old one end once it is saved)
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
-  let token = "";
-  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; token = ""; }
+  let token = "", trouble = null;
+  try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch (e) { if (e && e.noKey) throw e; trouble = e instanceof NeedsSignIn ? null : e; token = ""; }
   try {
     try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
       // (Claude Code: on a 401 with a refresh token it refreshes and tries once more.)
       if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
       let fresh = "";
-      try { fresh = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); } catch { fresh = ""; }
+      try { fresh = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true }); trouble = null; } catch (x) { trouble = x instanceof NeedsSignIn ? null : x; }
       if (!fresh) throw e;
       const again = await readConnectors(bucket, uid, side);
       const mine = again.find((x) => x.id === c.id);
@@ -2186,7 +2186,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   } catch (e) {
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
     if (e instanceof NeedsSignIn && !k && c.auth !== "key") {
-      c.status = "auth"; c.error = "";
+      // (Its sign-in couldn't be renewed, and nobody refused it: a bad moment of the sign-in server's. Only opening its page then signed it out for good: marked
+      // "Needs sign-in", it is never tried again by itself. Pressed, no sign-in is opened that the same server couldn't finish. 2027-01-01.)
+      if (trouble && (trouble.noKey || trouble instanceof StoreError)) throw trouble;
+      c.status = trouble ? "error" : "auth"; c.error = trouble ? errText(trouble.message || trouble) : "";
+      if (trouble && (later || trouble.passing)) { await save(); return { connector: since ? await asNow() : c }; }
       // (A new one of the Mates' whose sign-in can't be started is not kept: they have no page that asks for an app's own codes.)
       if (side === "mates" && !id && !later) { const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, side, said, fetchFn, now }).catch(noSignIn); await save(); return { connector: c, signIn }; }
       await save();

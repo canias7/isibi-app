@@ -38,7 +38,7 @@ const own = (s) => { const t = String(s).replace(/\b(the|this|that) MCP server(?
 export function whyNotWorking(error, mates = false) {
   const s = String(error || ""); if (!s) return "";
   if (/answered 429/.test(s)) return "It is being asked too often right now. Press Reconnect in a few minutes.";
-  if (/answered 5\d\d/.test(s) || SILENT.test(s)) return "It isn’t answering right now. Press Reconnect in a few minutes.";
+  if (/answered 5\d\d|sign-in server refused \((?:429|5\d\d)\b/.test(s) || SILENT.test(s)) return "It isn’t answering right now. Press Reconnect in a few minutes.";
   if (/too large to keep/.test(s)) return "It has more tools than can be kept here.";
   return mates && /MCP server/.test(s) ? "Something is wrong on its side. Press Reconnect. If that doesn’t help, disconnect it and connect it again." : own(s);
 }
