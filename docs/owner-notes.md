@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: what pops up, the same in Coder and with your Mates (you asked)
+
+- **Small menus** (what ⋯ opens, right click, and the lists to pick a model, a mode, a repository or Cloud and Local): one look, the Mates' round one. Coder's were small and square. A chat's ⋯ in Coder has a small sign before each line, and Delete is last and red.
+- **The list over the box for / and @** in Coder looks like the one in a group of Mates, and is as wide as the box.
+- **The short black note** ("Deleted", "Saved to Downloads"): one look, round and in the middle, just over the box, with a tick when something is done. There were five looks, some lay over the box or the tabs, and two could show at once.
+- **The same words:** Coder's notification says "needs your OK". Leaving something unsaved asks "Leave without saving?". Deleting a page says "The page and its link go away for good."
+
+Fixed on the way:
+
+- ⋯ of the last chats in a long list opened under the edge, with its lines cut off. It opens whole.
+- On a phone, the gray behind an @name stood above the word. It lies behind it again.
+
+What a background command printed keeps the see-through box with a thin line, as you chose. Tested in the browser on a computer and a phone. Not online yet.
+
 ## 2027-01-01: Schedule and Alerts, what you see and press, checked again (you asked)
 
 Fixed:
