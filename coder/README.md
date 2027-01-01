@@ -3903,7 +3903,7 @@ that takes only an app registered with it by hand. Go Farther has its own app th
 - While either setting is missing the connector is nowhere: not in Discover, suggestions or a team's list, and not by its address. Whoever needs the
   directory asks `catalogFor(env)`, never `CATALOG`. The deploy sends the settings when GitHub has them, and works without them.
 - An entry of `OWN` says the two settings, the service's sign-in (addresses, what is asked for, how it names itself, where it says who signed in), and
-  how a company approves it. The next ones are an entry here, their two settings (in `deploy-coder.yml`, the table of secrets below and
+  how a company approves it. Several apps of one company can stand under one name (`suite`). The next ones are an entry here, their two settings (in `deploy-coder.yml`, the table of secrets below and
   `test/plan-paths.test.mjs`) and, where needed, a server.
 - Our secret is read from the settings at each token call. A kept sign-in has only the app's id and whose it is (`client.own`). Trouble with the app
   itself, like a secret that ran out, ends nobody's sign-in: they are told to try later.
@@ -3912,25 +3912,46 @@ that takes only an app registered with it by hand. Go Farther has its own app th
 - A company that has to approve first: the page says so in one sentence, with a link for its administrator (`/api/coder/connectors/approve/<name>`),
   which goes on to the service's own page for that. What the service wrote is never shown.
 
-*Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts: 45 tools for Outlook mail, calendar
-and contacts, OneDrive, Excel, Word and PowerPoint files, OneNote and To Do. Its app needs `offline_access`, `User.Read`, `Mail.ReadWrite`, `Mail.Send`,
-`Calendars.ReadWrite`, `Contacts.ReadWrite`, `Files.ReadWrite`, `Notes.ReadWrite` and `Tasks.ReadWrite` (delegated; none needs an admin by itself),
-and the return address `/api/coder/connectors/callback` of each copy of the site that uses it.
+*Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts. It is the name over six connectors
+(2027-01-01), each with its own Connect, page, sign and tools, 91 in all, and only its own permissions (beside `offline_access` and `User.Read`):
+
+| Connector | Tools | It asks for |
+|---|---|---|
+| Outlook | 28: mail, rules, out of office, flags, categories, mail folders, contacts | `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite`, `Contacts.ReadWrite` |
+| Outlook Calendar | 9: events, invites and free time, in all calendars | `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared` |
+| Excel | 32: workbooks | `Files.ReadWrite`, `Files.ReadWrite.All` |
+| OneDrive | 11: files, Word, PowerPoint, PDF copies, what others shared | `Files.ReadWrite.All` |
+| OneNote | 5: notes | `Notes.ReadWrite` |
+| Microsoft To Do | 6: tasks and lists | `Tasks.ReadWrite` |
+
+They share one app at Microsoft, whose page there lists all of these (delegated; none needs an admin by itself), the two settings, and the return address
+`/api/coder/connectors/callback` of each copy of the site that uses it. A company's administrator approves that list once, for all six.
+- Each signs in for itself: Microsoft adds what is asked to what the person gave the app before. One can be disconnected, or have another account, without
+  the others. What a sign-in may do beyond what its connector asked for changes nothing: a connector has its own tools only. No tool needs or names another
+  connector's (`MM1`, `MM1b` and `MG9` in the tests); so Excel finds and makes workbooks itself, and Outlook attaches a text it writes or another mail's
+  file, and for a file in OneDrive sends a link.
+- `suite` in an entry is the name several stand under: in Discover they stand together there, after a small heading (`public/mate-connectors.js`), and
+  `find` has more words they are found by. Once connected each stands in Yours by its own name.
 - A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).
 - A tool that acts on something by its id is given its title or subject too, which is on the card and is checked first. A mail goes to exactly the people
-  given, with no more. Nothing is deleted for good, and nothing is asked for twice when its answer was lost.
+  given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
+  contact, a task and a rule can't, which is said, with what was in them.
+- A mail rule made here can't forward or redirect mail, nor delete it for good. One that does is listed as such, and can only be switched off or deleted.
 - A file is saved through an upload session, with the mark of the version that was seen, so nobody's change is written over. A Word or PowerPoint file
   goes to the computer as it is, is changed there and comes back through `start_upload`, an address of Microsoft's for that one file.
-- Excel: a work account's workbook is changed by Excel at Microsoft. Microsoft has that for work and school accounts only. In a personal account's,
-  `ms365-xlsx.mjs` writes only the cells asked for and leaves every other part byte for byte; what can't be done so (a merged cell, a protected
-  sheet, a signed workbook, a table with totals) is refused, and it says to take the file to the computer.
+- What others shared is opened by its sharing link, or as the search for it gives it. Microsoft's own lists "shared with me" and "recent" end in November
+  2026 and are not used.
+- Excel: a work account's workbook is changed by Excel at Microsoft (`ms365-excel*.mjs`), which Microsoft has for work and school accounts only. A personal
+  account's, and for both what Microsoft 1.0 doesn't have (copying a sheet, freezing, colour rules, limits, notes), is changed in the file itself
+  (`ms365-book*.mjs`): only the parts that have to, every other one byte for byte. Formulas, names, charts, tables and rules that count on moved cells move
+  with them (`ms365-formula.mjs`), and what can't be done right for all of them is refused, with what to do instead.
 - For work and school accounts an administrator mostly has to approve first: Microsoft's own default lets employees say yes to none of mail, calendar,
   contacts and tasks by themselves. Somebody who closes Microsoft's page then never comes back to us, so only those who go back see our sentence.
-- Work and school accounts only: Excel's own functions at Microsoft, when others are free, and links for the company.
-- Teams, SharePoint and Planner would each be another list of tools in `ms365.mjs`, with what they ask for added to the entry.
+- Work and school accounts only: Excel's own functions at Microsoft, when others are free, links for the company, and a full search of what others shared.
+- Teams, SharePoint and Planner would each be another entry, with its own list of tools in `ms365.mjs`.
 
-Tests, all with a made-up Microsoft (`test/fixtures/graph-rig.mjs`): `own-connectors-1231`, `ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`,
-and the page in `ms365-page-1231`.
+Tests, all with a made-up Microsoft (`test/fixtures/graph-rig.mjs`, which refuses a sign-in what its connector didn't ask for): `own-connectors-1231`,
+`ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`, `ms365-excel-0101`, `ms365-more-0101`, and the page in `ms365-page-1231`.
 
 **Several accounts** (2026-12-27; `container/connector-accounts.mjs`, `viewOf` in `src/coder-mcp.mjs`): one connector, one row, one switch and one
 set of tool permissions, with up to `ACCOUNTS_MAX` (5) sign-ins behind it.
@@ -5850,7 +5871,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
 | `STRIPE_PUBLISHABLE_KEY` | optional (2026-12-29), public by nature: with it people pay on our own page, without it on Stripe's; test.gofarther.dev takes `CODER_TEST_STRIPE_PUBLISHABLE_KEY` |
-| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | optional (2026-12-31): Go Farther's own app at Microsoft, for the connector Microsoft 365 (see "Connectors of our own"). While either is missing that connector is nowhere to be seen |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | optional (2026-12-31): Go Farther's own app at Microsoft, for the six connectors of Microsoft 365 (see "Connectors of our own"). While either is missing they are nowhere to be seen |
 | `ADMIN_EMAILS` | optional (2026-12-29), live only: who may change something from the admin site, one address or several with commas (see "The admin site's door"); without it that site can only look |
 | `APNS_KEY_ID`, `APNS_KEY_P8`, `APPLE_TEAM_ID` | optional (2026-12-25), live only: notifications in the iPhone app; `APPLE_TEAM_ID` is sent only beside the key (see `coder/mobile/README.md`) |
 | `FCM_SERVICE_ACCOUNT` | optional (2026-12-25), live only: notifications in the Android app (see `coder/mobile/README.md`) |

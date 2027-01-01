@@ -17,8 +17,8 @@ name: deploy coder
 #     test.gofarther.dev takes CODER_TEST_STRIPE_PUBLISHABLE_KEY)
 #   FEEDBACK_EMAIL_TO, FEEDBACK_EMAIL_FROM  (optional, live only: an email for each feedback report; without them, no
 #   email and the same deploy as before)
-#   MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET  (optional: our own app at Microsoft, for the Microsoft 365 connector;
-#                                while either is missing the connector is nowhere to be seen)
+#   MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET  (optional: our own app at Microsoft, for the six connectors of Microsoft 365;
+#                                while either is missing they are nowhere to be seen)
 # CODER_TOKEN_KEY, the key that encrypts users' GitHub tokens, is derived here
 # from CODER_GITHUB_CLIENT_SECRET (HMAC, 32 bytes), so it is the same on every
 # deploy and nobody has to make one by hand. It is masked and never printed.
