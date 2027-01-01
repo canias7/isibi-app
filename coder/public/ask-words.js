@@ -196,8 +196,11 @@
     return out;
   }
 
+  // (A field given as null is one left out: the tool leaves that as it is (src/own-servers.mjs `given`), so the card must not say "(none)", which is what it says
+  // of something that is taken away. In a row null is a cell, and stays.)
+  const sent = (v) => (Array.isArray(v) ? v.map(sent) : obj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, sent(x)])) : v);
   window.gfAskWords = function (logo, app, tool, args, say) {
-    if (!LOGOS.includes(logo)) return null; const T = own(TOOLS, tool) ? TOOLS[tool] : {}, a = obj(args) ? args : null;
+    if (!LOGOS.includes(logo)) return null; const T = own(TOOLS, tool) ? TOOLS[tool] : {}, a = obj(args) ? sent(args) : null;
     try {
       const q = (typeof T.q === 'function' ? T.q(a || {}) : T.q || '').replace('%', () => app);
       return { q, l: a && T.l ? T.l(a) : [], rows: a && Object.keys(a).length ? rowsOf(a, tool, T, say) : null, bin: !!T.bin, lost: !!T.lost, known: own(TOOLS, tool) };

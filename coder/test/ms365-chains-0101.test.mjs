@@ -46,3 +46,14 @@ test("MC2 a sheet, a list, a folder and a section whose name ends in a space are
   const x = rig({ kind: "personal" }); put(x.me, "/B.xlsx", await newBook({ name: "Jan", rows: [["first"]] })); await ok(x.call("excel_copy_sheet", { path: "/B.xlsx", sheet: "Jan", new_name: "Feb" })); await bad(x.call("excel_read", { path: "/B.xlsx", sheet: "Mar" }), /no sheet called “Mar”\. There are: “Jan”, “Feb”/);
 });
 
+test("MC3 a field given as null is one left out, to the tool and on the card, which says “(none)” only of what is taken away", async () => {
+  const P = { path: "/B.xlsx" }, x = rig({ kind: "personal" }); put(x.me, "/B.xlsx", await newBook({ name: "S", rows: [["n", "v"], ["a", 1], ["b", 2]] }));
+  assert.match(await ok(x.call("excel_filter", { ...P, range: "A1:B3", where: [{ column: "A", is: ["a"], contains: null, over: null, under: null, empty: null }], off: null })), /1 row is shown, 1 hidden/); await ok(x.call("excel_filter", { ...P, off: true, where: null, range: null }));
+  await bad(x.call("excel_change_sheet", { ...P, sheet: "S", new_name: null, position: null, hidden: null }), /say its new name/); await ok(x.call("excel_write", { ...P, start: "A2", rows: [[null, 7]], sheet: null })); assert.match(await ok(x.call("excel_read", P)), /2\ta\t7/);
+  // At a work account the chart kept its title and the hidden sheet stays hidden.
+  const y = rig({ kind: "work" }), f = put(y.me, "/B.xlsx", "-", { book: { S: { cells: { A1: "n" } }, Old: { cells: {}, hidden: true } } }); await ok(y.call("excel_change_sheet", { ...P, sheet: "Old", new_name: "Older", position: null, hidden: null })); assert.equal(f.book.Older.hidden, true);
+  await bad(x.call("excel_change_chart", { ...P, chart: null, title: "x" }), /"chart" is missing/);
+  const left = { new_title: null, end: null, location: null, body: null, add_people: null, whole_series: null }, e = { id: "e1", title: "Gym", start: "2027-01-08T18:00", time_zone: TZ }; assert.deepEqual(card("change_event", { ...e, ...left }), card("change_event", e));
+  assert.ok(card("change_event", { ...e, location: "" }).includes("Location: (none)")); assert.ok(card("excel_write", { ...P, start: "A2", rows: [[null, 7]] }).includes("Row 2: (as it is) | 7")); assert.deepEqual(card("excel_change_chart", { ...P, chart: "Chart 1", title: null, place: "H2", range: null }), card("excel_change_chart", { ...P, chart: "Chart 1", place: "H2" }));
+});
+
