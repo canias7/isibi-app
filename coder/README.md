@@ -3924,6 +3924,8 @@ and the return address `/api/coder/connectors/callback` of each copy of the site
 - Excel: a work account's workbook is changed by Excel at Microsoft. Microsoft has that for work and school accounts only. In a personal account's,
   `ms365-xlsx.mjs` writes only the cells asked for and leaves every other part byte for byte; what can't be done so (a merged cell, a protected
   sheet, a signed workbook, a table with totals) is refused, and it says to take the file to the computer.
+- For work and school accounts an administrator mostly has to approve first: Microsoft's own default lets employees say yes to none of mail, calendar,
+  contacts and tasks by themselves. Somebody who closes Microsoft's page then never comes back to us, so only those who go back see our sentence.
 - Work and school accounts only: Excel's own functions at Microsoft, when others are free, and links for the company.
 - Teams, SharePoint and Planner would each be another list of tools in `ms365.mjs`, with what they ask for added to the entry.
 

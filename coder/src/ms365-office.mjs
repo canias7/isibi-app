@@ -3,7 +3,7 @@
 import { zipList, unzip } from "./mate-skill-read.mjs";
 import { Say } from "./own-words.mjs";
 
-const PART_MAX = 25_000_000, ALL_MAX = 80_000_000;
+const PART_MAX = 25_000_000, ALL_MAX = 40_000_000; // (opened in the Worker, which has 128 MB for everybody it is serving)
 const DAMAGED = "That file could not be opened. It may be damaged, or not be what its name says.";
 const NAMES = { lt: "<", gt: ">", amp: "&", quot: "\"", apos: "'" };
 export const unesc = (s) => String(s).replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, h, d, n) => { if (n) return Object.hasOwn(NAMES, n) ? NAMES[n] : m; const c = h ? Number.parseInt(h, 16) : Number(d); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ""; });
