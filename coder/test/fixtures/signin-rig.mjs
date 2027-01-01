@@ -56,10 +56,10 @@ export function service(o = {}) {
 }
 export const stateOf = (href) => new URL(href).searchParams.get("state");
 /** A browser: `go(method, path, body, headers)` → { status, to, data }; `go.jar`: its cookies. */
-export function browser(b, w, { uid = UID, env = envOf(b) } = {}) {
+export function browser(b, w, { uid = UID, env = envOf(b), site = SITE } = {}) {
   const jar = new Map(), later = [];
   const go = async (method, path, body, headers = {}) => {
-    const r = await handleCoder(new Request(SITE + "/api/coder" + path, { method, headers: { authorization: "Bearer t", ...(jar.size ? { cookie: [...jar].map(([k, v]) => k + "=" + v).join("; ") } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env, { waitUntil: (p) => later.push(p) }, { authUser: async () => ({ id: uid, email: "a@b.test" }), fetchFn: w.fetchFn });
+    const r = await handleCoder(new Request(site + "/api/coder" + path, { method, headers: { authorization: "Bearer t", ...(jar.size ? { cookie: [...jar].map(([k, v]) => k + "=" + v).join("; ") } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env, { waitUntil: (p) => later.push(p) }, { authUser: async () => ({ id: uid, email: "a@b.test" }), fetchFn: w.fetchFn });
     for (const c of r.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(c); if (/max-age=0/i.test(c)) jar.delete(k); else jar.set(k, v); }
     const to = r.headers.get("location"); return { status: r.status, to: to ? to.replace(SITE, "") : null, ...(to || !/text\/html/.test(r.headers.get("content-type") || "") ? {} : { page: await r.clone().text() }), data: to ? null : await r.json().catch(() => null) };
   };

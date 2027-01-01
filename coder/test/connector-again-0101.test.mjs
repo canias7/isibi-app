@@ -95,3 +95,20 @@ test("AG8 an app's line that drops while its sign-in is being finished: the serv
     const again = await go("POST", "/connectors/finish", { code: "k", state }, app); assert.equal(again.status, 200); assert.equal(again.data.again, true);
   }
 });
+
+test("AG9 begun at the site's www address: it comes back there, where they are signed in; also refused, run out, loaded twice, and GitHub's own sign-in", async () => {
+  const WWW = "https://www.gofarther.test";
+  for (const side of SIDES) {
+    const b = store(), w = service(), go = browser(b, w, { site: WWW }), press = () => go("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" });
+    const r = await press(), at = "/connectors/callback?code=k&state=" + encodeURIComponent(new URL(r.data.signIn).searchParams.get("state")); assert.match((await go("GET", at)).to, /^https:\/\/www\.gofarther\.test\/\?connector=connected/); assert.equal(await row(b, side), "ok");
+    assert.match((await go("GET", at)).to, /^https:\/\/www\.gofarther\.test\/\?connector=connected/, "the same page loaded again");
+    const two = await press(), st = encodeURIComponent(new URL(two.data.signIn || "https://x.test/?state=").searchParams.get("state"));
+    if (two.data.signIn) assert.match((await go("GET", "/connectors/callback?error=access_denied&state=" + st)).to, /^https:\/\/www\.gofarther\.test\/\?connector=failed/);
+    // (At the plain address, and from an app: as it was.)
+    const c = store(), plain = browser(c, w); assert.match((await plain.back((await plain("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" })).data.signIn)).to, /^\/\?connector=connected/);
+    const d = store(), app1 = browser(d, w, { site: WWW }), h = (await app1("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" }, { "x-gf-app": "1" })).data.signIn; assert.match((await app1.back(h)).to, /^gofarther:\/\/back\?connector=finish/);
+  }
+  const b = store(), w = service(), env = { ...envOf(b), GITHUB_APP_CLIENT_ID: "x", GITHUB_APP_CLIENT_SECRET: "x" }, go = browser(b, w, { site: WWW, env }), st = new URL((await go("GET", "/github/start")).data.url).searchParams.get("state");
+  assert.match((await go("GET", "/github/callback?state=" + encodeURIComponent(st))).to, /^https:\/\/www\.gofarther\.test\/\?github=failed/);
+  const other = browser(b, w, { site: "https://www.gofarther.test.evil.test", env }), o = new URL((await other("GET", "/github/start")).data.url).searchParams.get("state"); assert.match((await other("GET", "/github/callback?state=" + encodeURIComponent(o))).to, /^\/\?github=failed/);
+});

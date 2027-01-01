@@ -393,7 +393,7 @@ import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-hel
 import { toolTitle } from "../container/connector-input.mjs";
 import { unaskedNote, unaskedWords } from "./coder-elicit.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
-import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
+import { APP_NONCE, isAppNonce, backToApp, stateNonce, begunAt, backTo } from "./coder-appback.mjs";
 import { notePage } from "./coder-oauth.mjs";
 // (Connectors with an app of Go Farther's own at the service: in the directory only while their settings are there. 2026-12-31.)
 import { catalogFor, approveLink, approvalIn, approvalWords } from "./own-connectors.mjs";
@@ -2280,7 +2280,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── THE GITHUB SIGN-IN'S RETURN: a plain visit from GitHub, with no sign-in
   // header; the signed state says whose it is. ──
   if (parts[0] === "github" && parts[1] === "callback") {
-    const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
+    const back = backTo(env, stateNonce(url.searchParams.get("state"))) + "/";
     if (!githubReady(env)) return Response.redirect(back + "?github=unavailable", 302);
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(STATE_COOKIE + "="));
     const uid = await readState(env, url.searchParams.get("state"), Date.now(), cookie ? decodeURIComponent(cookie.slice(STATE_COOKIE.length + 1)) : "");
@@ -2306,12 +2306,11 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE LINK A PERSON SENDS TO THEIR COMPANY'S ADMINISTRATOR (own-connectors.mjs): on to the service's own page, which asks the administrator to approve.
   if (parts[0] === "connectors" && parts[1] === "approve" && parts.length === 3 && request.method === "GET") { const to = approveLink(env, parts[2], redirectUri(env)); return to ? Response.redirect(to, 302) : notePage("Nothing to approve", "This link doesn’t work any more. Ask the person who sent it for a new one."); }
   if (parts[0] === "connectors" && parts[1] === "callback") {
-    const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     // (This sign-in's own cookie; the one name they all had, for one begun before 2026-12-29.)
     const jar = String(request.headers.get("cookie") || "").split(/;\s*/), cookie = [cookieFor(url.searchParams.get("state")), MCP_COOKIE].map((n) => jar.find((c) => c.startsWith(n + "="))).find(Boolean);
     // (Started in the phone app: finished there, as GitHub's above.)
     // (`for=mates`: it goes back to the Mates' page, where it was begun. 2026-12-26.)
-    const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "";
+    const begun = await signInNow(env, bucket, url.searchParams.get("state")), whose = begun.side === "mates" ? "&for=mates" : "", back = backTo(env, begun.nonce) + "/";
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
@@ -2455,7 +2454,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "start" && request.method === "GET") {
       // The random value goes in a cookie for the whole gofarther.dev (the callback is on coder.gofarther.dev).
-      const nonce = fromApp(request) + newNonce();
+      const nonce = (fromApp(request) || begunAt(env, request)) + newNonce();
       const res = json({ ok: true, url: signInUrl(env, await makeState(env, uid, Date.now(), nonce)) });
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", STATE_COOKIE + "=" + nonce + "; Path=/api/coder/github; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -2568,7 +2567,7 @@ export async function handleCoder(request, env, ctx, deps) {
       return c ? json({ ok: true, connector: await outOne(c) }) : json({ error: "not changed" }, 400);
     }
     // (A desktop app that can take it back by its own link says so for its connectors alone: GitHub's pages stay in its window. 2026-12-26.)
-    const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request)) + newNonce();
+    const nonce = (request.headers.get("x-gf-app") === "desktop" ? APP_NONCE : fromApp(request) || begunAt(env, request)) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = accounts ? await signInAccount(env, bucket, uid, cid, { aid, nonce, side, fetchFn }) : await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, side, later: body.later === true, clientId: side === "mates" ? "" : typeof body.clientId === "string" ? body.clientId : "", clientSecret: side === "mates" ? "" : typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: side === "mates" ? "" : typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
