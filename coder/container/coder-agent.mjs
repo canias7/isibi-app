@@ -131,6 +131,8 @@ import { needsCheck, stepWords, saysMoney, stepSends, gloopyCheck, gloopyMonitor
 import { cleanLive } from "./mate-live.mjs";
 import { MATE_PAGE_TOOL_NAMES, pageRowName, pageWords, cardWords } from "./mate-page.mjs";
 import { accountsNote, cleanToolAccounts, noAccount, sentArgs, toolOfCall } from "./connector-accounts.mjs";
+import { CONNECTOR_DESC_UPFRONT, CONNECTOR_DESC_FOUND, CONNECTOR_USE_TOOL, SEARCH_TOOL as CONNECTOR_SEARCH, asSent, deferConnectors, ownCalls, searchAnswer, searchTool } from "./mate-apptools.mjs";
+export { CONNECTOR_DESC_UPFRONT, CONNECTOR_DESC_FOUND, CONNECTOR_UPFRONT_CHARS, deferConnectors, findConnectorTools, searchTool } from "./mate-apptools.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, askedFor, modeOf, goneTools, TOOL_PERMISSIONS, PERMISSIONS, DEFAULTS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { filesMade, commandRows } from "./mate-commands.mjs";
 import { codesMode, codeFor, mailTools, theirs, sentElsewhere, blankCodes, hiddenNote, isMail, isWebmail, CODE_WAIT_MS } from "./gloopy-codes.mjs";
@@ -2266,10 +2268,10 @@ export function connectorTools(list) {
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
- * GLOOPY'S CONNECTOR TOOLS: every one its owner connected, descriptions up to 16,384 characters. More than GLOOPY_TOOLS_UPFRONT are
- * found by connector_search. (Until 2026-12-26 only the first 40 of each connector and 80 in all: the rest were missing, with no word of it.)
+ * GLOOPY'S CONNECTOR TOOLS: every one its owner connected, descriptions up to 16,384 characters. More than a few are named only, and opened
+ * in the chat when they are needed (mate-apptools.mjs). (Until 2026-12-26 only the first 40 of each connector and 80 in all: the rest were
+ * missing, with no word of it.)
  */
-export const GLOOPY_TOOLS_UPFRONT = 80;
 /** What a connector tool on a card may be given, in characters: src/coder-routes.mjs keeps it with the chat until the answer. */
 export const CARD_ARGS_MAX = 100_000;
 export const gloopyConnectorTools = (list) => (Array.isArray(list) ? list : []).map((t) => ({ ...t, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND) }));
@@ -2329,24 +2331,8 @@ export function connectorHookCaller(via, fetchFn = fetch) {
     return { ok: j.ok === true, body: typeof j.body === "string" ? j.body : "", ...(typeof j.error === "string" && j.error ? { error: j.error } : {}), ...(j.withheld === true ? { withheld: true } : {}), ...(j.aborted === true ? { aborted: true } : {}) };
   };
 }
-/**
- * TOOL SEARCH, LIKE CLAUDE CODE'S (its MCP docs: only the tools' names load at the start, and Claude searches for the ones
- * it needs; with ENABLE_TOOL_SEARCH=auto, tools load upfront while their definitions stay under 10% of the context). Here:
- * when the connectors' tools are more than CONNECTOR_UPFRONT_MAX, or their definitions more than CONNECTOR_UPFRONT_CHARS,
- * Grok gets their names and one connector_search tool; what it finds is added to its tools for the rest of the job.
- * (Gloopy's since 2026-11-14: Coder's own chats have Claude Code's tool search itself, tool_search, coder-toolsearch.mjs.)
- */
-// (Claude Code, its MCP docs read in full 2026-11-11: no fixed tool count, "auto" loads tools upfront while their definitions
-// stay under 10% of the context. Grok's context is 256,000 tokens, about a million characters: 10% is CONNECTOR_UPFRONT_CHARS.)
-export const CONNECTOR_UPFRONT_CHARS = 100_000;
-export const SEARCH_RESULTS_MAX = 5;
-export const CONNECTOR_DESC_UPFRONT = 4_096;
-export const CONNECTOR_DESC_FOUND = 16_384;
 /** The most of a connector's description (or instructions) the Worker keeps, for a CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH over 16,384. */
 export const CONNECTOR_DESC_KEPT = 100_000;
-export function deferConnectors(tools) {
-  return JSON.stringify(tools.map((t) => [t.name, String(t.description).slice(0, CONNECTOR_DESC_UPFRONT), t.parameters])).length > CONNECTOR_UPFRONT_CHARS;
-}
 /**
  * CLAUDE CODE'S "SUGGESTED CONNECTORS" CARD AFTER A SEARCH (owner, 2026-11-16; since 2026-12-22, PS17, only when a connector
  * fits). It showed after every tool_search that found nothing. Now Coder's server matches the search, and the person's own
@@ -2368,25 +2354,6 @@ export const connectorFits = (r) => (r && Array.isArray(r.fit) ? r.fit : []).fil
   .map((x) => ({ name: x.name.slice(0, 80), url: x.url.slice(0, 500), ...(typeof x.id === "string" && x.id ? { id: x.id.slice(0, 80) } : {}), ...(typeof x.logo === "string" && /^[\w.-]+$/.test(x.logo) ? { logo: x.logo } : {}), ...(Array.isArray(x.for) && x.for.length ? { for: x.for.slice(0, 5).map((n) => String(n).slice(0, 40)) } : {}) }));
 /** What Coder is told with the card. */
 export const connectorFitNote = (list) => "The owner now sees a Suggested connectors card with " + list.map((x) => x.name + (x.for ? " (it reaches " + x.for.join(", ") + ")" : "")).join(", ") + ", which " + (list.length === 1 ? "is" : "are") + " not connected yet, so you can't use " + (list.length === 1 ? "it" : "them") + " now. If the request needs it, tell the owner in a sentence they can connect it from the card; otherwise carry on. Do not ask for keys.";
-export function searchTool(tools) {
-  const names = []; let long = 0;
-  for (const t of tools) { const l = t.name + " (" + t.label + ")"; if ((long += l.length + 1) > 12_000) break; names.push(l); }
-  const more = tools.length - names.length;
-  // (The apps none of whose tools fit here are named all the same: a Mate didn't know they were connected, and said so. 2026-12-31.)
-  const appOf = (t) => t.name.split("__")[1] || t.name, had = new Set(tools.slice(0, names.length).map(appOf)), left = new Map(tools.slice(names.length).filter((t) => !had.has(appOf(t))).map((t) => [appOf(t), String(t.label).split(": ")[0]]));
-  return { type: "function", function: { name: "connector_search",
-    description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + names.join("\n") + (more ? "\n(and " + more + " more: look for them by words)" : "") + (left.size ? "\nConnected too, with all their tools among those: " + [...left.values()].join(", ") : "") + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
-    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
-}
-/** The connector tools a query finds: "select:a,b" for exact names, or the best word matches, at most SEARCH_RESULTS_MAX. */
-export function findConnectorTools(tools, query) {
-  const q = String(query || "").trim();
-  if (/^select:/i.test(q)) { const want = q.slice(7).split(",").map((x) => x.trim()).filter(Boolean); return tools.filter((t) => want.includes(t.name)).slice(0, SEARCH_RESULTS_MAX * 2); }
-  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
-  if (!words.length) return [];
-  const score = (t) => { const name = t.name.toLowerCase(), text = (t.label + " " + t.description).toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
-  return tools.map((t) => [score(t), t]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, SEARCH_RESULTS_MAX).map(([, t]) => t);
-}
 /** How long the machine waits for a connector call: the Worker's own total limit (30 minutes) and a little more. */
 export const CONNECTOR_WAIT_MS = 31 * 60_000;
 /** A connector's answer longer than this is saved to a file in the scratch folder (Claude Code: over 50,000 characters). */
@@ -6164,11 +6131,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   const descMax = offered ? null : mcpDescMaxOf(deps.mcpDescMax);
   const descUp = descMax || CONNECTOR_DESC_UPFRONT, descFound = descMax || CONNECTOR_DESC_FOUND;
   const asFn = (t, found = false) => ({ type: "function", function: { name: t.name, description: String(t.description).slice(0, found ? descFound : descUp), parameters: t.parameters } });
-  // (Gloopy's connector_search only: Coder's own chats have Claude Code's tool search instead, tsOn below. 2026-11-14.)
-  const mcpDeferred = !!offered && !subagent && mcpTools.length > 0 && (mcpTools.length > GLOOPY_TOOLS_UPFRONT || deferConnectors(mcpTools));
+  // (A Mate's and its helpers' only, mate-apptools.mjs: Coder's own chats have Claude Code's tool search instead, tsOn below. 2026-11-14.)
+  const mcpDeferred = !!offered && !subagent && deferConnectors(mcpTools);
   // (A tool its server marks `_meta["anthropic/alwaysLoad"]` is loaded at the start even with tool search.)
   const mcpUpfront = mcpDeferred ? mcpTools.filter((t) => t.alwaysLoad) : mcpTools;
-  const mcpLoaded = new Set(mcpUpfront.map((t) => t.name));
+  const mcpListed = new Set(mcpUpfront.map((t) => t.name));
   // A SUBAGENT'S TOOL SEARCH (Claude Code: subagents inherit the main conversation's MCP tools, and tool search works for them
   // too; 2026-11-28): when the chat that started it defers its connectors (its tool search on, `subagent.toolSearch`), the
   // subagent's connector tools are deferred the same way, named in tool search's note, with tool_search to load them; those
@@ -6200,7 +6167,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (Cloud scheduled tasks are stopped, the Worker says so: nothing would run one this chat made. 2026-12-24.)
   const triggersOff = !!(schedule && schedule.noTriggers === true);
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps)) && !cloudGhOff(t.function.name, isLocal) && !(triggersOff && t.function.name === "remote_trigger")), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter((t) => !(!subagent && t && t.function && t.function.name === "subagent_handback")).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps)) && !cloudGhOff(t.function.name, isLocal) && !(triggersOff && t.function.name === "remote_trigger")), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter((t) => !(!subagent && t && t.function && t.function.name === "subagent_handback")).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools), CONNECTOR_USE_TOOL] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // CODE MODE'S REPL TOOL (coder-codemode.mjs, 2026-12-09): only when Code Mode is on, in a local chat's own turns (not a
   // helper's), and not when the Tools page or a deny rule says Never ("remove REPL from … your deny rules", the reference).
   const replOn = codeMode === true && isLocal && !github && !offered && !subagent && !toolDenied(REPL_TOOL_NAME);
@@ -6357,10 +6324,10 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // (The locks this request's tools add to the chat's record, for its answer: the cache fix, lockTools.)
   let tsLocksNew = null;
   // GLOOPY'S CONNECTORS (owner, 2026-11-13: "make gloopy use the connectors"): an agent with its own tools (`tools`) is
-  // offered the owner's connector tools after them, as Coder is after its own (with the tool search when there are many;
-  // the tools it finds are added here too).
+  // offered the owner's connector tools after them, as Coder is after its own (or, when they are more than a few, their names and the
+  // two tools that open and use them: this list is then the same at every request).
   const connectorFns = () => {
-    const fns = chatTools.filter((f) => f && f.function && (mcpByName.has(f.function.name) || (mcpDeferred && f.function.name === "connector_search")));
+    const fns = chatTools.filter((f) => f && f.function && (mcpByName.has(f.function.name) || (mcpDeferred && [CONNECTOR_SEARCH, CONNECTOR_USE_TOOL.function.name].includes(f.function.name))));
     if (!sTs) return fns;
     // (A subagent's deferred connectors: tool_search first, then those upfront and those it loaded, in the found form.)
     const loaded = toolSearchRecord(convo).loaded;
@@ -6971,7 +6938,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
   // scans incoming tool results and flags suspicious content before Claude reads it"): each result from a file, a command,
   // the web, a connector, GitHub or a helper, marked as untrusted data in what Grok is sent when it reads like instructions
   // to an AI. The chat's record is left as it is.
-  const forGrok = (msgs) => untrustedResults(msgs, { isConnector: (n) => mcpByName.has(n) });
+  // (A Mate's app tools, when it has their names only: each call as the fixed tool's it was made with, mate-apptools.mjs. 2027-01-01.)
+  const forGrok = (msgs) => { const out = untrustedResults(msgs, { isConnector: (n) => mcpByName.has(n) }); return mcpDeferred ? asSent(out, mcpListed) : out; };
   const systemText = () => (sysRecorded() ?? system) + pageNeverNote() + (replOn ? "\n\n" + CODE_MODE_SYSTEM : "") + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
   // (The tools of this job's last request to Grok: a summary's request carries them, so its prefix is that request's.)
   let lastSentTools = null;
@@ -8380,7 +8348,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       emit({ type: "error", text: CUT_OFF_ERROR });
       return end("send", { why: "output token maximum" });
     }
-    const msg = back ? back.msg : answer && answer.message ? answer.message : null;
+    // (A Mate's call of an app's tool through the fixed tool is that tool's own call from here on: mate-apptools.mjs. 2027-01-01.)
+    const { msg, no: cantUse } = back || !offered || subagent ? { msg: back ? back.msg : answer && answer.message ? answer.message : null, no: new Map() } : ownCalls((answer && answer.message) || null, { tools: mcpTools, convo, own: (n) => offered.has(n) || (gTs && n === TOOL_SEARCH), held: mcpDeferred });
     if (!msg) { emit({ type: "error", text: "The AI gave no answer." }); return end("no-tool"); }
     const said = back ? "" : typeof msg.content === "string" ? msg.content.trim() : "";
     const calls = readCalls(msg);
@@ -9289,6 +9258,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       // (Its effort is its own business: set at once, with no step in the chat.)
       if (own && own.auto && c.name === EFFORT_TOOL_NAME) { const said = own.set(c.args.level); effort = own.level(); reply(said); continue; }
       await typedKept.settle(c);
+      // (An app's tool that can't be used as it was asked for: what to do instead, before any card, hook or step.)
+      if (cantUse.has(c.id)) { reply(cantUse.get(c.id)); continue; }
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
       if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "options" || c.name === "find_offers" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "create_image" || c.name === "create_video" || c.name === "watch" || c.name === "todo" || LINE_TOOL_NAMES.includes(c.name) || PHONE_TOOL_NAMES.includes(c.name))) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
@@ -13592,11 +13563,11 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         const on = [...new Set(mcpTools.map((t) => t.label).filter(Boolean))], bad = mcpFailed.map((f) => f.name);
         reply("ok: the owner now sees the Suggested connectors card (Connect, Use or Reconnect for each one that is not connected or is off in this chat, and Browse more connectors; the ones already connected are left out). " + (on.length ? "Connectors on in this chat: " + on.join(", ") + ". " : "No connector is on in this chat. ") + (bad.length ? "Can't be reached: " + bad.join(", ") + ". " : "") + "Tell the owner in a sentence; do not ask for keys.");
       } else if (c.name === "connector_search" && mcpDeferred) {
-        const found = findConnectorTools(mcpTools, c.args.query);
-        for (const t of found) if (!mcpLoaded.has(t.name)) { mcpLoaded.add(t.name); chatTools.push(asFn(t, true)); }
+        // (What it opens is this answer, in the chat; the list of tools stays as it is. mate-apptools.mjs)
+        const { text, found } = searchAnswer(mcpTools, c.args.query, convo);
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Searched", command: "connectors for " + JSON.stringify(scrub(String(c.args.query || "")).slice(0, 100)) });
         emit({ type: "result", id: c.id, code: 0, output: found.length ? found.map((t) => t.label).join("\n") : "(none found)" });
-        reply(found.length ? "Found and loaded (call them now):\n" + found.map((t) => JSON.stringify({ name: t.name, description: String(t.description).slice(0, CONNECTOR_DESC_FOUND), parameters: t.parameters })).join("\n").slice(0, 90000) : "No connector tool matches that. The names are in connector_search's description.");
+        reply(text);
       } else if (mcpByName.has(c.name)) {
         // A CONNECTOR'S TOOL (MCP), with the owner's permission for it (like Claude's: Allow, Needs approval, Block; Block is
         // never offered). Needs approval asks in every mode, Auto too, as Claude Code's ask overrides auto mode (round 6,

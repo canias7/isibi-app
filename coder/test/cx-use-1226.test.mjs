@@ -167,13 +167,13 @@ test("CU10 a tool that goes in the middle: said, its list read again, and the ne
   assert.match(t.tools[0], /Unknown tool/); assert.deepEqual((await M.jobConnectors(a.b, a.uid, "chat1", "2", {}, false)).connectors.map((x) => x.tool), ["echo"]);
 });
 
-test("CU11 very many tools: 80 all at once, 81 by search, 3,000 still found by name and word; what it finds can be used, one it was not given can't", async () => {
-  for (const n of [79, 80, 81, 3000]) {
-    const a = await account({ spec: { tools: ["look"], manyTools: n - 1 } }), last = "mcp__fake__many_" + (n - 2), t = await turn(a, [n > 80 ? say("", [call("connector_search", { query: "select:" + last })]) : say("", [call(last, { q: "0" })]), say("", [call(last, { q: "é 😀 مرحبا\nline" })]), say("ok")], { mate: true });
-    assert.equal(t.names.includes("connector_search"), n > 80, String(n)); assert.equal(t.names.filter((x) => x.startsWith("mcp__")).length, n > 80 ? 0 : n); assert.match(t.tools[1], /echo: é 😀 مرحبا\nline/);
+test("CU11 very many tools: a few all at once, more by their names, 3,000 still found by name and word; what it opens can be used, one it was not given can't", async () => {
+  for (const n of [10, 300, 3000]) { // (by how much text they are: mate-apptools.mjs, 2027-01-01)
+    const a = await account({ spec: { tools: ["look"], manyTools: n - 1 } }), last = "mcp__fake__many_" + (n - 2), t = await turn(a, [n > 10 ? say("", [call("connector_search", { query: "select:" + last })]) : say("", [call(last, { q: "0" })]), say("", [n > 10 ? call("connector_use", { name: last, input: { q: "é 😀 مرحبا\nline" } }) : call(last, { q: "é 😀 مرحبا\nline" })]), say("ok")], { mate: true });
+    assert.equal(t.names.includes("connector_search"), n > 10, String(n)); assert.equal(t.names.filter((x) => x.startsWith("mcp__")).length, n > 10 ? 0 : n); assert.match(t.tools[1], /echo: é 😀 مرحبا\nline/);
   }
   const many = connectorTools(Array.from({ length: 100 }, (_, i) => ({ name: "mcp__f__t_" + i, label: "F: t_" + i, perm: "allow", description: "sends mail" })));
-  assert.equal(findConnectorTools(many, "mail").length, 5); assert.equal(findConnectorTools(many, "select:" + many.map((t) => t.name).join(",")).length, 10); for (const q of ["", "   ", null, 7, {}, "zzz"]) assert.deepEqual(findConnectorTools(many, q), [], String(q));
+  assert.equal(findConnectorTools(many, "mail").length, 5); assert.equal(findConnectorTools(many, "select:" + many.map((t) => t.name).join(",")).length, 100); for (const q of ["", "   ", null, 7, {}, "zzz"]) assert.deepEqual(findConnectorTools(many, q), [], String(q));
 });
 
 test("CU12 instructions inside an answer change nothing: it comes marked as data, Never stays Never and Ask still asks", async () => {

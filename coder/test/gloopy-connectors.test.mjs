@@ -48,15 +48,16 @@ test("GC1 (2026-11-13) Mate is offered the owner's connector tools after its own
   assert.match(t.reply("k1"), /the answer of mcp__fake__list_issues$/);
   assert.ok(t.events.some((e) => e.type === "bash" && e.tool === "connector" && e.verb === "Used" && e.command === "Fake: list_issues"), "the step in the chat");
   assert.ok(!t.events.some((e) => e.type === "approval"), "no card");
-  // The tool search when there are many: Gloopy can find them too.
+  // Only their names when there are more than a few: opened in the chat, used through one fixed tool, on a list that stays as it is (2027-01-01, mate-apptools-0101).
   const { CONNECTOR_UPFRONT_CHARS } = await import("../container/coder-agent.mjs");
-  const many = connectorTools(Array.from({ length: Math.ceil(CONNECTOR_UPFRONT_CHARS / 4000) + 2 }, (_, k) => ({ name: "mcp__big__tool_" + k, label: "Big: tool_" + k, perm: "allow", readOnly: true, description: "From the Big connector (MCP). Does thing " + k + " " + "x".repeat(4000) })));
-  const g = scripted([say("", [call("connector_search", { query: "select:mcp__big__tool_7" }, "s1")]), say("", [call("mcp__big__tool_7", {}, "k2")]), say("Done.")]);
+  const many = connectorTools(Array.from({ length: Math.ceil(CONNECTOR_UPFRONT_CHARS / 4000) + 6 }, (_, k) => ({ name: "mcp__big__tool_" + k, label: "Big: tool_" + k, perm: "allow", readOnly: true, description: "From the Big connector (MCP). Does thing " + k + " " + "x".repeat(4000) })));
+  const g = scripted([say("", [call("connector_search", { query: "select:mcp__big__tool_7" }, "s1")]), say("", [call("connector_use", { name: "mcp__big__tool_7", input: {} }, "k2")]), say("Done.")]);
   const ran = [];
   await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), mcp: async (n) => { ran.push(n); return { text: "ok", isError: false }; } }, { text: "go", ...GLOOPY, connectors: many });
   const first = g.seen[0].tools.map((x) => x.function.name);
-  assert.ok(first.includes("connector_search") && !first.some((n) => n.startsWith("mcp__")), "only the search at first");
-  assert.ok(g.seen[1].tools.map((x) => x.function.name).includes("mcp__big__tool_7"), "the tool it found, after");
+  assert.ok(first.includes("connector_search") && first.includes("connector_use") && !first.some((n) => n.startsWith("mcp__")), "only the two fixed tools");
+  for (const q of g.seen) assert.equal(JSON.stringify(q.tools), JSON.stringify(g.seen[0].tools), "and nothing joins them");
+  assert.match(g.seen[1].messages.at(-1).content, /"name":"mcp__big__tool_7","description":"From the Big connector \(MCP\)\. Does thing 7 /);
   assert.deepEqual(ran, ["mcp__big__tool_7"]);
   // With no connectors, Gloopy's tools are only its own (GL1).
   const none = scripted([say("Hi.")]);
