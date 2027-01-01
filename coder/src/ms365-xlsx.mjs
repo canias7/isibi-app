@@ -5,7 +5,7 @@
 // a locked sheet, a workbook with a signature or a password. Then it is said, and the file goes to the computer and back.
 import { crc32 } from "./mate-skill-read.mjs";
 import { Say } from "./own-words.mjs";
-import { attr, colName, rangeOf, rangeName } from "./ms365-office.mjs";
+import { attr, colName, rangeOf, rangeName, DAY0 } from "./ms365-office.mjs";
 import { kid, kidsOf, deep, get, set } from "./ms365-xml.mjs";
 import { edit, pick, cellsIn, cellAt, cellAttr, setCellAttr, formulaOf, full, mergedOf, tablesOf, tableNames, pivotsOf, manyMark, meets } from "./ms365-book.mjs";
 import { stylesOf, lookAt, setCols } from "./ms365-book-looks.mjs";
@@ -42,7 +42,7 @@ export async function rezip({ zip, all }, changed) {
 }
 
 /** The days since Excel's first, for "2026-12-28" or "2026-12-28 10:05"; null for what is no day. */
-export function dayNumber(v, day0) { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(v); if (!m || m[4] > 23 || m[5] > 59 || m[6] > 59) return null; const ms = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); return new Date(ms).toISOString().slice(0, 10) === v.slice(0, 10) && ms >= day0 ? (ms - day0) / 86_400_000 : null; }
+export function dayNumber(v, day0) { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(v); if (!m || m[4] > 23 || m[5] > 59 || m[6] > 59) return null; const ms = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); if (new Date(ms).toISOString().slice(0, 10) !== v.slice(0, 10) || ms < day0) return null; const n = (ms - day0) / 86_400_000; return day0 === DAY0 && n < 61 ? (n >= 2 ? n - 1 : null) : n; }
 /** "9:05" as Excel's part of a day, for a cell that shows times; null for what is none. */
 const timeNumber = (v, kind) => { const m = /^(\d{1,4}):([0-5]\d)(?::([0-5]\d))?$/.exec(v); return m && (kind === "hours" || (kind && m[1] < 24)) ? (m[1] * 3600 + m[2] * 60 + +(m[3] || 0)) / 86_400 : null; };
 /** What a cell is given: its type and its inside. `v`: a number, yes or no, words, or { f, cm } for a formula (`cm`: one that gives several cells, and its mark). */

@@ -99,7 +99,7 @@ export async function openBook(b) {
   const rels = await relsOf(parts, main), sheets = [...book.matchAll(/<sheet\b[^>]*>/g)].map(([t]) => { const r = rels.get((/\s[\w.-]+:id\s*=\s*["']([^"']*)/.exec(t) || [])[1]); return { name: attr(t, "name"), path: r ? r.to : "", hidden: /hidden/i.test(attr(t, "state")), chart: !!r && r.type !== "worksheet" }; });
   let strings = null, styles = null; const of = (type) => ([...rels.values()].find((r) => r.type === type) || {}).to || "";
   return {
-    parts, main, book, rels, sheets, day0: /<workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(book) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30),
+    parts, main, book, rels, sheets, day0: /<workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(book) ? Date.UTC(1904, 0, 1) : DAY0,
     async strings() { if (!strings) { const l = sharedTexts(await parts.text(of("sharedStrings"))); strings = (i) => inText(l.at(i)); } return strings; },
     /** For each style number: what it shows (dayLook). */
     async styles() {
@@ -139,8 +139,10 @@ export async function cellsOf(book, sheet, within = null, { most = Infinity, see
 export const numberSaid = (n, kind, day0) => (kind ? dateSaid(n, kind, day0) : String(Number(n.toPrecision(15))));
 /** A day some programs write in letters: 2026-12-28T00:00:00. */
 export const isoSaid = (v) => v.replace(/T00:00(?::00(?:\.0+)?)?Z?$/, "").replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d).*$/, "$1").replace("T", " ");
+/** Where Excel counts its days from. It has a 29 February 1900, which never was: its days before that one are a day further on. */
+export const DAY0 = Date.UTC(1899, 11, 30);
 /** Excel's number for a day or a time, as one. */
-export function dateSaid(n, kind, day0) { if (kind === "hours") { const s = Math.round(Math.abs(n) * 86_400), two = (x) => String(x).padStart(2, "0"); return (n < 0 ? "-" : "") + Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60); } const d = new Date(day0 + Math.round(n * 86_400) * 1000); if (!Number.isFinite(d.getTime())) return String(n); const s = d.toISOString(); return kind === "time" ? s.slice(11, 19) : kind === "both" ? s.slice(0, 16).replace("T", " ") : s.slice(0, 10); }
+export function dateSaid(n, kind, day0) { if (day0 === DAY0 && n >= 1 && n < 60 && kind !== "hours") n++; if (kind === "hours") { const s = Math.round(Math.abs(n) * 86_400), two = (x) => String(x).padStart(2, "0"); return (n < 0 ? "-" : "") + Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60); } const d = new Date(day0 + Math.round(n * 86_400) * 1000); if (!Number.isFinite(d.getTime())) return String(n); const s = d.toISOString(); return kind === "time" ? s.slice(11, 19) : kind === "both" ? s.slice(0, 16).replace("T", " ") : s.slice(0, 10); }
 /** Rows as lines: the row's number, then its cells, a tab between. `rows`: [[value, …], …], the first at r1, c1. */
 export function tableText(rows, r1, c1) {
   const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim(), w = Math.max(0, ...rows.map((r) => r.length));

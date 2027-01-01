@@ -2,7 +2,7 @@
 // follows its new name: formulas, names, colour rules, lists, charts, links. A sheet others count on is not deleted, and what a copy can't take along
 // (a pivot table, a slicer, a button) is said instead of left out.
 import { Say } from "./own-words.mjs";
-import { unesc as unq } from "./ms365-office.mjs";
+import { unesc as unq, DAY0 } from "./ms365-office.mjs";
 import { cant, writeCells, dayNumber, rezip } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, deep, get, has, set, drop, textOf, setText, copy, escAttr } from "./ms365-xml.mjs";
 import { edit, bookTree, sheetsNow, openSheet, tablesOf, notLocked, mayName, MAIN, REL } from "./ms365-book.mjs";
@@ -16,7 +16,7 @@ export function sheetName(name, all = []) {
 }
 /** A new workbook with these first rows. A day in them gets the look of one. */
 export async function newBook({ name = "Sheet1", rows = [] } = {}) {
-  const day0 = Date.UTC(1899, 11, 30);
+  const day0 = DAY0;
   const types = [["/xl/workbook.xml", "sheet.main"], ["/xl/worksheets/sheet1.xml", "worksheet"], ["/xl/styles.xml", "styles"]].map(([p, t]) => "<Override PartName=\"" + p + "\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml." + t + "+xml\"/>").join(""), rels = (l) => XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + l.map(([id, type, to]) => "<Relationship Id=\"" + id + "\" Type=\"" + REL + "/" + type + "\" Target=\"" + to + "\"/>").join("") + "</Relationships>";
   const parts = {
     "[Content_Types].xml": XML + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + types + "</Types>",
