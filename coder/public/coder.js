@@ -1341,8 +1341,8 @@
     if ((m = /^Background command "([\s\S]+)" ([^"]+)$/.exec(t))) for (const [re, say] of BG_ENDS) { const x = re.exec(m[2]); if (x) return { text: '“' + m[1] + '” ' + (say || m[2]), tip: !x[1] || x[1] === '0' ? '' : x[1] === '5 GB' ? 'It wrote more than 5 GB.' : 'Exit code ' + x[1] }; }
     const end = e && e.end && /^exit (-?\d+)$/.exec(String(e.end.label || '')); return { text: t, tip: end ? 'Exit code ' + end[1] : '' };
   }
-  /** One of them drawn. */
-  const lineHTML = (e, cls = '') => { const w = lineWords(e), h = esc(meSay(w.text)); return '<div class="cd-localnote' + cls + '"' + (w.tip ? ' data-tip="' + esc(w.tip) + '"' : '') + '>' + h + '</div>'; };
+  /** One of them drawn. A warning is gray as every other, what was stopped with its first word in black. */
+  const lineHTML = (e, cls = '') => { const w = lineWords(e), h = esc(meSay(w.text)); return '<div class="cd-localnote' + cls + '"' + (w.tip ? ' data-tip="' + esc(w.tip) + '"' : '') + '>' + (e.warn === true ? h.replace(/^Stopped(?=:)/, '<b>Stopped</b>') : h) + '</div>'; };
   // (Replies, reactions, hand-overs and suggested routines in a Mate's chat: mate-touch.js, 2026-12-25.)
   const MM = () => (GLS() ? GL.marks : null), userPut = (out, e, i, h) => (MM() ? MM().user(out, e, i, h) : out.push(h));
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw(), askX: () => ({ ...askX(), mate: false, who: () => 'Coder' }) }) : { html: () => '', outcome: () => '' };

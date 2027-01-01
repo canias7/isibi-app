@@ -255,7 +255,7 @@ html.ph .cd-changes { margin-bottom: 12px; } /* (the first message doesn’t tou
 .cd-composewrap { position: relative; }
 .cd-localnote { color: #6c6c6c; font-size: 13px; line-height: 1.5; background: transparent; border-radius: 0; padding: 2px 0; margin: 2px 0 6px; white-space: pre-wrap; } /* (a muted step-style line, not a bar: owner 2026-12-12) */
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
-.cd-localnote.cd-note-warn { color: #92400e; background: transparent; }
+.cd-localnote.cd-note-warn > b { color: #151515; font-weight: 600; } /* (a warning is a gray line as the others, what was stopped in black: 2027-01-01) */
 /* /context and /usage (batch 7, MISS-62): a gray card (ask-card.css), with the words, rows and grays of the context window card, .cd-ctxc (2026-12-31). */
 .cd-ctx { box-sizing: border-box; width: 100%; max-width: 430px; padding: 14px; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
 html.ph .cd-ctx { width: calc(100% - 8px); }

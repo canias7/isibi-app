@@ -201,7 +201,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-chip { background: #262626; border: 1px solid #404040; color: #c9c9c9 }
 .cd-chip button { color: #9d9d9d }
 .cd-localnote { color: #9d9d9d }
-.cd-localnote.cd-note-warn { color: #e3af8f }
+.cd-localnote.cd-note-warn > b { color: #ededed }
 .cd-monev { color: #b5b5b5 }
 .cd-monev-head b { color: #ebebeb }
 .cd-monev-caught { color: #ebebeb }

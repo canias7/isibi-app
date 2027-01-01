@@ -34,3 +34,10 @@ for (const mate of [false, true]) test("SL2 the gray lines: the same plain words
   const x = await chat(b, { mate, width: 1280, height: 800, events: [...lines.map(([text, , , more]) => note(text, more)), { type: "text", text: "Done." }] }); t.after(() => x.end());
   assert.deepEqual(await x.p.$$eval(x.A + ".cd-localnote", (l) => l.map((e) => [e.textContent, e.getAttribute("data-tip")])), lines.map(([, says, tip]) => [says, tip]));
 });
+for (const mate of [false, true]) test("SL3 a warning is gray as every other line, what was stopped in black, light and dark (" + (mate ? "a Mate" : "Coder") + ")", skip, async (t) => {
+  for (const dark of [false, true]) {
+    const x = await chat(b, { mate, dark, events: [note("Saved 2 memories"), note("Stopped: Click “Send”. You didn’t ask for this.", { warn: true, stopped: true }), note("Possible prompt injection on shop.example: it is treated as text only.", { warn: true }), note("Skipped, it needs your OK: Send a mail", { denied: true }), { type: "text", text: "Done." }] }); t.after(() => x.end());
+    const [plain, ...warn] = await x.p.$$eval(x.A + ".cd-localnote", (l) => l.map((e) => getComputedStyle(e).color)); assert.deepEqual(warn, [plain, plain, plain]);
+    assert.deepEqual(await x.p.$$eval(x.A + ".cd-localnote b", (l) => l.map((e) => [e.textContent, getComputedStyle(e).color])), [["Stopped", dark ? "rgb(237, 237, 237)" : "rgb(21, 21, 21)"]]);
+  }
+});
