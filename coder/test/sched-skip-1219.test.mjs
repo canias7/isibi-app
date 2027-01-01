@@ -93,7 +93,7 @@ test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's 
   assert.match(server, /denyInstead: homeSw\.denyInstead === true, \.\.\.\(!gloopy && body\.skipAsks === true \? \{ skipAsks: true \} : \{\}\),/);
   assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\), hold: run \};/);
   assert.match(ui, /\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), messages: msgs,/);
-  assert.match(ui, /schedOver\(run\.id, [^\n]*, result && result\.skippedAsks\);/);
+  assert.match(ui, /schedOver\(run\.id, [^\n]*, result && result\.skippedAsks, [^\n]*\);/);
   assert.match(ui, /const LSC_ON_ASK = \[\['stop', 'Stop and wait for me'\], \['skip', 'Skip that step and keep going'\]\];/);
   assert.match(ui, /const SCHED_SKIPPED_HEAD = 'Skipped because they needed your OK:';/);
   // (A helper of the run skips the same way and adds to the same list.)

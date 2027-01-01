@@ -1177,7 +1177,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Recents, and a run that couldn't go
 
-- Recents, in an open task, lists its runs, newest first, at most 200: done, failed, skipped or needs your answer, each with why. Press one to open its chat.
+- Recents, in an open task, lists its runs, newest first, at most 200: done, failed, cancelled (you stopped it), skipped or needs your answer, each with why. Press one to open its chat.
 
 - At most three tasks run at once on this computer. When more are due, the others wait and start as places come free.
 
