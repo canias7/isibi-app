@@ -2220,6 +2220,13 @@
     if (s.kind === 'github') return 'GitHub event: ' + (s.events || []).map(scEvName).join(', ') + ' in ' + s.repo;
     return '';
   }
+  /** A cron as a card asks with it (2027-01-01): the days and times the Schedule page itself can say are said here too; the card showed "Custom: 30 18 * * 1,4". */
+  function cronAsked(cron) {
+    const t = window.coderWeek && window.coderWeek.formOf(cron), both = (l) => l.join(', ').replace(/, ([^,]+)$/, ' and $1'), at = t ? ' at ' + both(t.times.map(lscTime)) : '', n = (x) => x + (x % 10 === 1 && x !== 11 ? 'st' : x % 10 === 2 && x !== 12 ? 'nd' : x % 10 === 3 && x !== 13 ? 'rd' : 'th'), m = /^(?:\*\/(\d+) \*|(\d+) \*\/(\d+)) \* \* \*$/.exec(String(cron).trim());
+    if (m && m[1] && +m[1] && 60 % +m[1] === 0) return +m[1] === 1 ? 'Every minute' : 'Every ' + +m[1] + ' minutes';
+    if (m && m[3] && +m[3] && 24 % +m[3] === 0 && +m[2] < 60) return (+m[3] === 1 ? 'Every hour' : 'Every ' + +m[3] + ' hours') + (+m[2] ? ' at :' + String(+m[2]).padStart(2, '0') : '');
+    return !t ? '' : t.preset === 'daily' || (t.preset === 'weekly' && t.days.length === 7) ? 'Every day' + at : t.preset === 'weekdays' ? 'Every weekday' + at : t.preset === 'weekly' ? 'Every ' + both([...t.days].sort((a, b) => a - b).map((d) => LSC_DAYS[d])) + at : t.preset === 'monthly' ? 'On the ' + n(t.day) + ' of every month' + at : '';
+  }
   // WHEN A RUN REALLY STARTS (2026-12-04, the re-test: a task set for 11:08 PM said "Every day at 11:08 PM" in one place and
   // "Next run 11:11 PM" in another, and started at 11:11). The delay is on purpose and is the reference app's: "Each task
   // gets a small delay of a few minutes after the scheduled time ... The delay is deterministic: the same task always
@@ -12219,7 +12226,8 @@
   /** The message a card's button sends, as it is shown: a command that writes files by the card's own words, never the command. (What is sent and kept stays. 2026-12-28.) */
   const cardWords = (t) => {
     const m = /^([A-Z][^:\n]{1,30}: )([\s\S]+)$/.exec(String(t || '')), flat = (x) => String(x || '').replace(/\s+/g, ' ').trim(), of = m ? flat(m[2]).replace(/…$/, '') : '', c = of && S.events.findLast((x) => x && x.type === 'approval' && x.step && (flat(x.step) === of || (of.length > 60 && flat(x.step).startsWith(of)) || (flat(x.step).length > 60 && of.startsWith(flat(x.step).replace(/…$/, '')))));
-    return !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
+    const out = !c ? t : m[1] + (c.card && c.card.command && c.card.title ? String(c.card.title).replace(/\?$/, '') : ownPath(m[2]));
+    return AK() && /^(?:(?:Asked you first|Allowed|Denied): (?:Run|Change) “|(?:Scheduled|Changed) “|Will come back )/.test(String(out || '')) ? AK().clocks(out) : out; // (a schedule's times, as on its card)
   };
   const noRef = (t) => ownPath(t).replace(/(?:\b(?:the )?(?:button|link|field|list|checkbox|choice) )?“(?:f\d+)?e\d+”/g, 'a button');
   function permLine(e) {
@@ -12590,7 +12598,7 @@
     S, esc, on: null, mate: GLOOPY, see: seeAll, hidden: hiddenIn, draw: () => draw(), who: () => (GLOOPY ? me() : 'Coder'), say: meSay, plain: noRef, rel: chatRel, home: (t) => (GLOOPY && typeof homeShort === 'function' ? permHome(homeShort(t)) : permHome(t)),
     badge: (n, logo) => askLogo(n, logo), before: (e) => { const k = S.events.indexOf(e); return k < 0 ? S.events : S.events.slice(0, k); }, mark: ICON.gh, gh: plIsGitHub, picks: cardChoices, prose, planKeys: (e) => (!GLOOPY && !e.agent && !e.withheld && isLocalChat() ? MODE_KEY_LABEL + ' approves it with Auto, Esc keeps planning, Ctrl+G opens it in your editor' : ''), posts: ghPostHTML, caps: permCapsHTML, call, voice: S.glOff ? null : VOICE, lang: () => voiceSet().language,
     busy: () => voiceActive() || cvAny() || VF.paused(Date.now()) || !!(window.gfMateVoice && window.gfMateVoice.on()),
-    when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
+    when: (t) => { const once = /^once at (.+)$/.exec(t), at = once ? Date.parse(once[1]) : NaN; return t === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(t) ? cronAsked(t.slice(3)) || lscWhen({ kind: 'custom', cron: t.slice(3) }) : Number.isFinite(at) ? 'Once, ' + scAt(at) : t; },
     // (A note goes with its own no alone: a plain Decline never carries words that were typed and left.)
     answer: (id, note, by) => {
       if (S.root) S.root.querySelectorAll('.gf-askc[data-ask] :is(button, textarea)').forEach((b) => { b.disabled = true; });

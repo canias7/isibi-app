@@ -106,3 +106,18 @@ test("SP11 a Mate's run that the person stopped says Cancelled, in gray, with wh
     await p.waitForSelector('.mts-it[data-id="t"]'); await p.click('.mts-it[data-id="t"]'); assert.deepEqual(await p.$$eval(".mts-rec button", (l) => l.map((b) => [b.querySelector(":scope > small, :scope > em").textContent, !!b.querySelector(":scope > .mts-fail"), b.querySelector("span em").textContent])), [["Cancelled", false, "You stopped it."], ["Failed", true, "It ran out of time."]]);
   } finally { await x.end(); }
 });
+
+test("SP12 the card that asks for a schedule says when it runs in the same words in Coder and with a Mate, from what each one's agent really sends; the Mate's lines after it too", async () => {
+  const { openChat } = await import("./fixtures/phone-chat.mjs"), { chatOf, T } = await import("./fixtures/ask-cards.mjs"), { chromium } = await import("./phone-site.mjs"), S = await import("../container/gloopy-schedule.mjs"), { SCHED_TASK_ASK_WHAT } = await import("../container/coder-schedtasks.mjs");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, far = zone === "Asia/Tokyo" ? "Europe/Paris" : "Asia/Tokyo", b = await chromium.launch(), PC = { width: 1000, height: 700, touch: false, ua: undefined, locale: "en-US" };
+  const step = (o) => { const s = S.checkSchedule({ name: "News 08:00", task: "Tell me the news.", time_zone: zone, ...o }, Date.now()); return ["Run “" + s.name + "” " + S.whenWords(s), S.whenLocal(S.nextRun(s, Date.now()), s.tz)]; };
+  const mate = async (o, then = []) => { const [w, first] = step(o), e = { type: "approval", id: "a1", at: T + 3000, url: "", site: "", kind: "schedule", step: w, why: "Each run is a message for Mate, so it uses Grok. First run: " + first + ".", detail: "Tell me the news." }, c0 = chatOf("mate", "I can do that.", e), c = await openChat(b, "mate", [...c0.events, ...then.map((t) => t(w))], { ...(then.length ? {} : c0.o), site: PC }); const t = then.length ? await c.p.innerText(c.A + ".cd-thread") : [await c.p.innerText(c.A + ".gf-askc-q"), await c.p.innerText(c.A + ".gf-askc")]; await c.end(); return t; };
+  const coder = async (cronExpression) => { const a = { taskId: "News 08:00", prompt: "Tell me the news.", cronExpression }, c0 = chatOf("coder", "I can do that.", { type: "permission", pid: "p1", at: T + 3000, tool: "create_scheduled_task", what: SCHED_TASK_ASK_WHAT.create_scheduled_task(a), full: a.prompt, schedMode: "default" }), c = await openChat(b, "coder", c0.events, { ...c0.o, site: PC }); const t = [await c.p.innerText(c.A + ".gf-askc-q"), await c.p.innerText(c.A + ".gf-askc")]; await c.end(); return t; };
+  try {
+    for (const [cron, o, says] of [["0 8 * * *", { every: "day", time: "08:00" }, "every day at 8:00 AM"], ["30 18 * * 1,4", { every: "week", days: ["mon", "thu"], time: "18:30" }, "every Monday and Thursday at 6:30 PM"], ["0 9 2 * *", { every: "month", day: 2, time: "09:00" }, "on the 2nd of every month at 9:00 AM"], ["0 */3 * * *", { every: "hours", hours: 3 }, "every 3 hours"]]) {
+      const c = await coder(cron), m = await mate(o), want = "Run “News 08:00” " + says + "?"; assert.equal(c[0], want); assert.equal(m[0], want); assert.doesNotMatch(c[1], /Custom|\* \*/); assert.match(m[1], /First run: \w{3} \d+ \w{3}, \d{1,2}:\d\d [AP]M\./);
+    }
+    assert.match((await mate({ every: "day", time: "08:00", time_zone: far }))[0], / every day at 8:00 AM \((?:Tokyo|Paris) time\)\?$/);
+    const after = await mate({ every: "day", time: "08:00" }, [(w) => ({ type: "user", at: T + 4000, text: "Allowed: " + w }), () => ({ type: "done", at: T + 5000, text: "Done." })]); assert.match(after, /Run “News 08:00” every day at 8:00 AM/); assert.doesNotMatch(after, /at 08:00|\(UTC\)/);
+  } finally { await b.close(); }
+});
