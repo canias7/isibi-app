@@ -10,8 +10,9 @@ import { connectors, rec, done, M } from "./fixtures/connectors-page.mjs";
 import { microsoft, account, KEYS } from "./fixtures/graph-rig.mjs";
 import { OWN, approvalWords } from "../src/own-connectors.mjs";
 import { MICROSOFT } from "../src/ms365.mjs";
+import { shop, open as team, done as teamDone } from "./team-page-kit.mjs";
 const T = (n, f) => test(n, { skip: !chromium && "playwright not installed", timeout: 180_000 }, f);
-after(done);
+after(async () => { await done(); await teamDone(); });
 const SHOT = process.env.MS365_SHOT || "", SIX = ["Excel", "Microsoft To Do", "OneDrive", "OneNote", "Outlook", "Outlook Calendar"], READY = /is connected|the connector is ready/; if (SHOT) mkdirSync(SHOT, { recursive: true });
 const shot = async (x, n) => { if (SHOT) { await x.p.waitForTimeout(300); await x.p.screenshot({ path: SHOT + "/" + n + ".png" }); } };
 const HAVE = () => [rec("cstripe001", "Stripe"), rec("cairtab001", "Airtable")];
@@ -68,4 +69,16 @@ T("MP2 a company that has to approve it first: said once, for all six, with the 
 T("MP3 in Coder they are the same: together under their name, tools that only read run without asking, as with any connector, and all others ask", async () => {
   const x = await at({ gh: "on" }), { p } = x; await find(x); assert.equal(await p.innerText(".mcx-suite"), "Microsoft 365"); assert.deepEqual(await names(x), SIX); await shot(x, "coder-discover"); await connect(x, "OneDrive"); await p.click('[data-cx-tab="yours"]'); await x.row("OneDrive").locator("button").click(); await p.waitForSelector(".mcx-m li"); await shot(x, "coder-page");
   const now = (n) => p.locator('[data-cx-tool$="' + n + '"] input:checked').getAttribute("value"); for (const t of toolsOf("OneDrive")) assert.equal(await now(t.name), t.read ? "allow" : "ask", t.name); const c = (await M.readConnectors(x.bucket, "u1", "coder")).find((k) => k.name === "OneDrive"); assert.equal(c.status, "ok"); await end(x);
+});
+
+T("MP6 in a team's list of what its people can use: none without the keys; with them the six one after the other, each with its own switch, found by their company's name too", async () => {
+  const s = await shop(); await s.agree("mia");
+  try {
+    for (const keys of [{}, KEYS]) for (const where of keys === KEYS ? ["web", "phone"] : ["web"]) {
+      Object.assign(s.w.env, keys); const x = await team(s.w, s.ana, { where, team: s.t, at: "/team/permissions" }), { p } = x, l = () => p.$$eval('[data-sw^="app:"]', (e) => e.map((y) => y.getAttribute("data-sw").split("/").pop()));
+      await x.see("Voice", ".tm-page"); await p.click('[data-do="list:apps"]'); await x.see("Airtable", ".tm-page"); const all = await l(), i = all.indexOf("outlook"); if (keys !== KEYS) { assert.equal(i, -1); await x.ctx.close(); continue; }
+      assert.deepEqual(all.slice(i, i + 6), OWN.map((k) => k.url.split("/").pop())); await p.fill("#tmAppQ", "microsoft"); await p.waitForFunction(() => document.querySelectorAll('[data-sw^="app:"]').length === 6); await x.see("Microsoft 365", ".tm-page"); assert.deepEqual(await x.wide(), []); await p.locator("#tmAppQ").evaluate((e) => e.scrollIntoView({ block: "start" })); await shot(x, "team-" + (where === "web" ? "computer" : "phone"));
+      await p.fill("#tmAppQ", "excel"); await p.waitForFunction(() => document.querySelectorAll('[data-sw^="app:"]').length === 1); if (where === "phone") { await p.click('[data-sw$="/connectors/excel"]'); await x.see("1 switched off", ".tm-page"); const d = (await s.ana.get("/team/" + s.t.id + "/shared")).d; assert.deepEqual(d.apps.filter((a) => !a.on).map((a) => a.name), ["Excel"], "one off leaves the other five"); } assert.deepEqual(x.errors, []); await x.ctx.close();
+    }
+  } finally { s.w.end(); }
 });
