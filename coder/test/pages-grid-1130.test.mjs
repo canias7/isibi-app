@@ -94,7 +94,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     await page.click('[data-pg-more="pcanias00001"]');
     const items = await page.$$eval(".cd-pgc[data-pg='pcanias00001'] .cd-pgc-menu:not([hidden]) .cd-pgc-mi", (l) => l.map((b) => b.textContent));
     assert.deepEqual(items, ["Open in new tab", "Share", "Copy link", "Pin", "Versions", "Pause replies", "Delete"]);
-    assert.equal(await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).color)(document.querySelector(s_), a_), ['[data-pg-del="pcanias00001"]', null]), "rgb(180, 35, 24)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).color)(document.querySelector(s_), a_), ['[data-pg-del="pcanias00001"]', null]), "rgb(200, 48, 44)");
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130-menu.png") });
     // Escape closes it.
     await page.keyboard.press("Escape");
