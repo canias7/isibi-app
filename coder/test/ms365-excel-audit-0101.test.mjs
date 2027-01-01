@@ -136,3 +136,9 @@ test("XA12 a note in the sheet's very last cell moves as one cell, and a picture
   const D = "xl/drawings/drawing1.xml", y = await rig({ cut: (p) => ({ ...p, [S1]: p[S1].replace("</worksheet>", "<drawing xmlns:r=\"" + REL + "\" r:id=\"rId1\"/></worksheet>"), [SR]: link("drawing", "/" + D), [D]: "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\"/>", "xl/drawings/_rels/drawing1.xml.rels": link("hyperlink", "#Sales!A1"), [CT]: p[CT].replace("</Types>", "<Override PartName=\"/" + D + "\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/></Types>") }) });
   ok(await y.call("excel_copy_sheet", { sheet: "Sales" })); const r = (await y.parts())["xl/drawings/_rels/drawing2.xml.rels"]; assert.match(r, /Target="#Sales!A1"/); assert.doesNotMatch(r, /External/);
 });
+
+test("XA13 a workbook saved as “Strict Open XML” is read, and its cells are written; what needs new parts is not done", async () => {
+  const own = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v).replaceAll("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main").replaceAll("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships")])), x = await rig({ cut: own });
+  assert.match(ok(await x.call("excel_read")), /2\tJan\t10/); ok(await x.call("excel_write", { start: "B3", rows: [[31, "=B3*3"]] })); ok(await x.call("excel_add_rows", { rows: [["Apr", 5]] })); const s = (await x.parts())[S1]; assert.match(cell(s, "B3"), /<v>31</); assert.match(cell(s, "A5"), /Apr/); assert.doesNotMatch(Object.values(await x.parts()).join(""), /schemas\.openxmlformats\.org\/(?:spreadsheetml|officeDocument)/);
+  no(await x.call("excel_add_chart", { range: "A1:B4", kind: "line" }), /unusual way/); no(await x.call("excel_write", { start: "E1", rows: [["=UNIQUE(A1:A4)"]] }), /unusual way/);
+});

@@ -13,14 +13,15 @@ export const SHEET_ORDER = ["sheetPr", "dimension", "sheetViews", "sheetFormatPr
 export const BOOK_ORDER = ["fileVersion", "fileSharing", "workbookPr", "AlternateContent", "revisionPtr", "workbookProtection", "bookViews", "sheets", "functionGroups", "externalReferences", "definedNames", "calcPr", "oleSize", "customWorkbookViews", "pivotCaches", "smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr", "webPublishObjects", "extLst"];
 
 /** A file's parts while they are changed: text(name), put(name, text), add(…), gone(name), rels … */
-export async function edit(bytes) {
+/** (`cells`: only what is in cells is changed. That a workbook saved as “Strict Open XML” takes too; new parts of it would have to be written in its own way.) */
+export async function edit(bytes, { cells = false } = {}) {
   const book = await openBook(bytes), { parts } = book, changed = new Map(), kept = new Map();
   if (parts.names.some((n) => /^_xmlsignatures\//.test(n))) throw cant("the workbook is signed, and a change would break its signature");
   if (new Set(parts.names).size !== parts.names.length || parts.zip.some((e) => e.locked || e.csize === 0xffffffff || e.offset === 0xffffffff)) throw cant(ODD);
-  if (parts.names.some((n) => /\/revisions\//.test(n))) throw cant("the workbook is shared in the old way, with its changes tracked");
-  if (/purl\.oclc\.org/.test(book.book.slice(0, 3000)) || !/<workbook[\s>]/.test(book.book)) throw cant(ODD);
+  if (!cells && parts.names.some((n) => /\/revisions\//.test(n))) throw cant("the workbook is shared in the old way, with its changes tracked");
+  const strict = /purl\.oclc\.org/.test(book.book.slice(0, 3000)); if ((strict && !cells) || !/<workbook[\s>]/.test(book.book)) throw cant(ODD);
   const e = {
-    book, parts, chain: false, values: false,
+    book, parts, strict, chain: false, values: false,
     has: (n) => (changed.has(n) ? changed.get(n) !== null : parts.has(n)),
     names: () => [...new Set([...parts.names, ...changed.keys()])].filter((n) => e.has(n)),
     async text(n) { if (changed.has(n)) return changed.get(n) || ""; if (!kept.has(n)) kept.set(n, await parts.text(n)); return kept.get(n); },
@@ -122,6 +123,7 @@ export async function pivotsOf(e, sheet) { const out = []; for (const r of await
 export async function noPivot(e, sheet, r) { const p = (await pivotsOf(e, sheet)).find((x) => meets(x.range, r)); if (p) throw cant("the pivot table “" + p.name + "” is there (" + rangeName(p.range) + "), and Excel writes it itself"); }
 /** The mark of a cell whose formula gives several cells (cm="1"), and the part of the workbook that says what it means. Without it Excel shows only the first. */
 export async function manyMark(e) {
+  if (e.strict) throw cant(ODD);
   const r = (await e.rels(e.book.main)).find((x) => x.type === "sheetMetadata"), DYN = "XLDAPR", piece = (x) => nodes(parse(x))[0], type = () => piece("<metadataType name=\"" + DYN + "\" minSupportedVersion=\"120000\" copy=\"1\" pasteAll=\"1\" pasteValues=\"1\" merge=\"1\" splitFirst=\"1\" rowColShift=\"1\" clearFormats=\"1\" clearComments=\"1\" assign=\"1\" coerce=\"1\" cellMeta=\"1\"/>"), future = () => piece("<futureMetadata name=\"" + DYN + "\" count=\"1\"><bk><extLst><ext uri=\"{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}\"><xda:dynamicArrayProperties xmlns:xda=\"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray\" fDynamic=\"1\" fCollapsed=\"0\"/></ext></extLst></bk></futureMetadata>"), ORDER = ["metadataTypes", "metadataStrings", "mdxMetadata", "futureMetadata", "cellMetadata", "valueMetadata", "extLst"];
   const t = r && e.has(r.to) ? parse(await e.text(r.to)) : parse("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<metadata xmlns=\"" + MAIN + "\"></metadata>"), m = kid(t, "metadata"); if (!m) throw cant(ODD);
   const box = (is) => kid(m, is) || place(m, el(is), ORDER), add = (b, k) => { b.kids.push(k); b.self = false; set(b, "count", nodes(b).length); }, types = box("metadataTypes"), at = () => kidsOf(types, "metadataType").findIndex((x) => get(x, "name") === DYN); if (at() < 0) add(types, type());

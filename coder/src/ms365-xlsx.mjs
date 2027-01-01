@@ -58,7 +58,7 @@ export function inside(v, ref = "") {
  * is, "" empties it, "=…" is a formula. → { bytes, range, sheet, rows }. A Say when it can't be done without harm.
  */
 export async function writeCells(bytes, { sheet: name = "", start = "", rows = [], add = false }) {
-  const e = await edit(bytes), { w, all, sheet, s } = await pick(e, name), tables = await tablesOf(e, sheet), width = Math.max(0, ...rows.map((r) => r.length)), day0 = e.book.day0, kinds = await e.book.styles(); let c1 = 1, r1 = 1, above = null, table = null;
+  const e = await edit(bytes, { cells: true }), { w, all, sheet, s } = await pick(e, name), tables = await tablesOf(e, sheet), width = Math.max(0, ...rows.map((r) => r.length)), day0 = e.book.day0, kinds = await e.book.styles(); let c1 = 1, r1 = 1, above = null, table = null;
   if (add) {
     const has = (r, c) => cellsIn(r, false).some((x) => x.c === c && full(x)), l = s.list(), last = l.findLast((r) => cellsIn(r, false).some(full)); r1 = last ? last.n + 1 : 1;
     table = last ? tables.find((t) => t.range.r2 === last.n) || null : null; if (!table && tables.some((t) => t.range.r2 >= r1)) throw cant("a table with empty rows is at the end of that sheet");
