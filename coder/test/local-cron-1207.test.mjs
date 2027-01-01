@@ -142,7 +142,7 @@ test("LC5 the page keeps and fires them: between turns, no catch-up, one-shot go
   const rows = P.lcRows("c1");
   assert.equal(rows.length, 2);
   assert.match(rows[0].when, /^every 5 minutes · next run /);
-  assert.match(rows[1].when, /^Dec 7 at 10:03, once · next run /);
+  assert.match(rows[1].when, /^Dec 7 at 10:03\sAM, once · next run /);
   // Nothing due yet.
   P.lcTick(); assert.equal(env.sent.length, 0);
   // 10:03: the one-shot is due ("fires between turns"): it runs and deletes itself.

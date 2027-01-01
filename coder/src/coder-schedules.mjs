@@ -169,9 +169,9 @@ async function settleRuns(bucket, uid, t, per = 5, only = "") {
   await Promise.all(look.map(async ([it, r]) => {
     const meta = await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null), now = Date.now();
     if (meta && (meta.status === "running" || meta.status === "starting" || meta.parked || meta.waiting) && Number(meta.turn) <= 1) return;
-    const ev = meta ? await getJson(bucket, ["coder", uid, r.chat, "events.json"].join("/"), []) : [], end = (Array.isArray(ev) ? ev : []).find((e) => e && Number(e.at) >= r.at && ["done", "error", "stopped"].includes(e.type));
+    const ev = meta ? await getJson(bucket, ["coder", uid, r.chat, "events.json"].join("/"), []) : [], end = (Array.isArray(ev) ? ev : []).find((e) => e && Number(e.at) >= r.at && ["done", "error", "stopped", "interrupted"].includes(e.type)); // (interrupted: the person's No on its card ended it. 2027-01-01.)
     if (meta && !meta.archived && !end) { if (now - r.at < OPEN_MAX_MS || meta.status === "running") return; }
-    const how = !meta || meta.archived ? { result: "cancelled" } : !end ? { result: "failed", why: "It never started." } : end.type === "error" ? { result: "failed", why: String(end.text || "It ended with an error.").replace(/\s+/g, " ").slice(0, 200) } : end.type === "stopped" ? { result: "cancelled" } : {};
+    const how = !meta || meta.archived ? { result: "cancelled" } : !end ? { result: "failed", why: "It never started." } : end.type === "error" ? { result: "failed", why: String(end.text || "It ended with an error.").replace(/\s+/g, " ").slice(0, 200) } : end.type === "stopped" || end.type === "interrupted" ? { result: "cancelled" } : {};
     const { open, ...rest } = r; over.set(it.id + " " + r.at + " " + r.chat, { ...rest, ...how });
   }));
   if (!over.size) return t;
@@ -460,6 +460,8 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   const cands = [...d.items.filter((c) => (c.fire ?? c.next) <= now).map((c) => ({ kind: "cron", it: c, at: c.fire ?? c.next })), ...(d.wake && d.wake.at <= now ? [{ kind: "wake", it: d.wake, at: d.wake.at }] : [])].sort((a, b) => a.at - b.at);
   const due = cands[0];
   if (!due) { await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "none"; }
+  // (`held`: since when one of them waits for the plan's limit. What waited was stopped meanwhile: this one is a new wait, said again. 2027-01-01.)
+  if (due.at > d.held) delete d.held;
   // Its next time, or gone: a one-shot cron and a wake-up after one run; a recurring cron after its final run past its 30 days.
   const onward = () => {
     if (due.kind === "wake") { d.wake = null; return; }

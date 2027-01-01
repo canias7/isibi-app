@@ -151,6 +151,16 @@ run("a task that waited for the plan is its account's own: another account on th
   const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(async () => { window.meNow = window.Auth.userId; window.Auth.userId = () => "somebody-else"; await window.gfPlan.stoppedNow(); }); await p.waitForTimeout(400); assert.deepEqual(await p.evaluate(() => [window.schedRan, window.gfPlan.stopped()]), [[], null]);
   await p.evaluate(async () => { window.Auth.userId = window.meNow; await window.gfPlan.stoppedNow(); }); await p.waitForFunction(() => window.schedRan.join() === "news");
 });
+run("a one-time task given a new time while it waited for the plan runs then, not now too", "none", { where: "desktop" }, async ({ p, k }) => {
+  await p.waitForFunction(() => window.schedRun);
+  await p.evaluate(() => {
+    const at = Date.now() + 86400000, held = (via) => [{ status: "failed", via, why: "Paused: no plan. It runs once when it can again." }], once = { kind: "once", at }, S = window.gofartherDesktop.scheduled;
+    S.list = async () => [{ name: "moved", enabled: true, schedule: once, nextRunAt: at, history: held("schedule") }, { name: "pressed", enabled: true, schedule: once, nextRunAt: at, history: held("run") }, { name: "daily", enabled: true, schedule: { kind: "daily" }, history: held("schedule") }];
+    for (const name of ["moved", "pressed", "daily"]) window.schedRun({ id: "r-" + name, name, prompt: "x", folder: "/a" });
+  });
+  await p.waitForFunction(() => window.schedFailed.length === 3); const r = await (await k.ask("/checkout", "POST", PRO)).json(); k.S.pay(r.url); await k.ask("?fresh=1"); await p.evaluate(() => window.gfPlan.show("plan"));
+  await p.waitForFunction(() => window.schedRan.length >= 2); await p.waitForTimeout(400); assert.deepEqual((await p.evaluate(() => window.schedRan)).sort(), ["daily", "pressed"]);
+});
 run("more tasks waited for the plan than can run at once: the others get their turn, and none is lost", "none", { where: "desktop", clock: true }, async ({ p, k }) => {
   await p.waitForFunction(() => window.schedRun);
   await p.evaluate(() => {

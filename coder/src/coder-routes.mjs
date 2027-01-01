@@ -51,7 +51,7 @@ import { runStart, countOf, tellPaused, pausedNote } from "./mate-task-pause.mjs
 import { runVerdict, cardVerdict } from "../container/mate-core.mjs";
 import { markUntrusted } from "../container/coder-untrusted.mjs";
 import { coderOver } from "./coder-alerts.mjs";
-import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
+import { watchAsk, watchHere, dropWatches, isLocalChat, firstTime, againLater, markOwn } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
 import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phonetools.mjs";
@@ -1148,8 +1148,8 @@ const named = (m) => (m && m.id === GLOOPY_ID && (m.name === "Gloopy" || m.title
 /** What it waits for you with; a step you allowed that is being done right now is none (2026-12-29). */
 const waitsOn = (m) => (stepRuns(m.pending) ? { waiting: null, pending: null } : { waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
 const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow(m, m.title), look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), sound: cleanSound(m.sound), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, ...waitsOn(m), ...(appAsks(m) ? { asking: true } : {}) });
-/** The account's Mates, for a group or a hand-over: [{ id, name, job, look }]. */
-export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map(gloopyEntry).map(({ id, name, job, look, asking }) => ({ id, name, job, look, ...(asking ? { asking } : {}) }));
+/** The account's Mates, for a group or a hand-over: [{ id, name, job, look }]. (`waitsIn`: the group whose turn of its waits for the person now.) */
+export const matesOf = async (bucket, uid) => (await gloopyChats(bucket, uid)).map((m) => { const { id, name, job, look, asking, waiting, pending } = gloopyEntry(m), at = (waiting || pending) && m.status !== "running" && m.group ? m.group.id : ""; return { id, name, job, look, ...(asking ? { asking } : {}), ...(at ? { waitsIn: at } : {}) }; });
 /** Whether the account's email or calendar is connected: has("email"). */
 async function hasOf(bucket, uid) {
   const conns = await readConnectors(bucket, uid, "mates").catch(() => []);
@@ -2875,7 +2875,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const r = await answerRoutine(bucket, user, await request.json().then((x) => x || {}).catch(() => ({}))); return json(r.body, r.status);
     }
     if (parts[1] === "share") return shareRoutes({ request, parts, bucket, user, chats: (await gloopyChats(bucket, uid)).map((c) => ({ ...c, name: gloopyEntry(c).name })), origin: new URL(request.url).origin, shut: (u) => placeShut(env, u, { shared: true }), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
-    return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
+    return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), matesNow: () => matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
   }
 
   // (THE MATES' OWN SKILLS and their Marketplace: mate-skills.mjs, 2026-12-26. Coder's are the next line's.)
@@ -4576,7 +4576,7 @@ export async function handleCoder(request, env, ctx, deps) {
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
       }
       // (AN ALERT'S JOB IS OVER: its one notification. One that stands at a card or a question has told them of that.)
-      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = own.filter((e) => e && ["done", "error", "stopped"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && last.type === "stopped", text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
+      if (!broke && alertTurn(meta) && !parkRec && !asked) { const last = own.filter((e) => e && ["done", "error", "stopped", "interrupted"].includes(e.type)).at(-1), text = hideIn([{ text: String(s.result.summary || (last && last.text) || "") }], hidden)[0].text; await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: !last || last.type === "done", stopped: !!last && (last.type === "stopped" || last.type === "interrupted"), text }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {}); }
       // AFTER "SAVED", NOTHING THE PAGE WAITS FOR (2026-11-16): the watch list, the live sendings and the pictures are tidied in
       // the background (in this order, after the save is written).
       const tidy = (async () => {
@@ -5374,6 +5374,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.where !== "local" && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
     if (meta.where !== "local") await leaveCloudLine(bucket, uid, id).catch(() => {});
     await closeNews(bucket, uid, id, { gone: true });
+    if (alertTurn(meta) && (meta.status === "running" || startingOf(meta) || parkedOf(meta))) await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, stopped: true }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {});
     if (meta.scratch === true) for (const k of [memoryKey(uid, chatScope(meta)), memoryFilesKey(uid, chatScope(meta)), rulesKey(uid, chatScope(meta))]) await bucket.delete(k).catch(() => {});
     return json({ ok: true });
   }
@@ -5384,6 +5385,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // away").
     if (meta.status !== "running" && parkedOf(meta)) {
       await closeParkedCard(bucket, uid, meta);
+      if (alertTurn(meta)) await coderOver(env, { uid, email: user.email, chat: id, al: meta.alert, ok: false, stopped: true }, { fetchFn: deps.fetchFn || fetch, ctx }).catch(() => {});
       await sendQueuedNext();
       return json({ ok: true, reload: true });
     }
@@ -6475,6 +6477,7 @@ async function answerCard(g, action, body, meta, p) {
       // off meanwhile, alone or with all the others: not used either. 2026-12-26.)
       const stop = which && !g.again ? await stoppedNow(bucket, uid, meta, which) : null;
       if (g.did && which && !stop) g.did.called = true;
+      if (which && !stop && !g.again) await markOwn(env, meta, clean ? p.connector.clean : p.connector.args); // (an alert's job: gloopy-watches.mjs)
       const r = g.again ? { text: "", isError: true, lost: true } : stop ? stop : which ? await callTool(env, bucket, uid, which.id, which.tool, clean ? p.connector.clean : p.connector.args, { fetchFn: g.fetchFn || fetch, side: "mates", chat: id, one: oneOf(which), money }).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }))
         : { text: "error: that connector tool is not there any more (it was removed, or turned off)", isError: true };
       if (which && !stop && r && !r.isError) await noteUse(env, bucket, uid, id, meta, which, clean ? p.connector.clean : p.connector.args, oneOf(which)); // (a schedule's own run: signin-ended.mjs)

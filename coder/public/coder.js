@@ -2251,9 +2251,10 @@
   // A SCHEDULED RUN IS OVER (2026-12-22): done, or, with `why`, failed with that reason in its History. A run whose turn broke
   // off (an error, the time limit, no connection) had a ✓ there. (An installed app from before knows a failed run by its own
   // id only: it answers false, and the run is ended as before.)
-  const schedOver = (chat, why, skipped) => {
+  // (`stopped`: by the person, with Stop or a No on its card: Cancelled there, as a cloud task's. An app from before says Done. 2027-01-01.)
+  const schedOver = (chat, why, skipped, stopped) => {
     if (!DESKTOP_SCHED || !chat) return Promise.resolve();
-    const done = () => DESKTOP_SCHED.ended({ chat, ...(Array.isArray(skipped) && skipped.length ? { skipped } : {}) });
+    const done = () => DESKTOP_SCHED.ended({ chat, ...(Array.isArray(skipped) && skipped.length ? { skipped } : {}), ...(stopped ? { stopped: true } : {}) });
     return Promise.resolve().then(() => (why && typeof DESKTOP_SCHED.failed === 'function' ? DESKTOP_SCHED.failed({ id: chat, why: String(why) }).then((ok) => (ok === true ? ok : done()), done) : done())).catch(() => {}).then(lscChanged);
   };
   /** A time as a date-and-time box takes it, in this computer's time. */
@@ -11166,7 +11167,7 @@
   const schedRows = () => {
     const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
     if (c) {
-      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? ctClock(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
       if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
     }
     // (THE PAGES THIS CHAT WATCHES, 2026-12-02; artifacts.md: "Run /tasks to see the artifacts your session is watching" and
@@ -14307,10 +14308,13 @@
     window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
     for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
   }
-  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); const planFree = async (name) => {
+  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount);
+    // (A one-time task given a new time since: it runs at that time, not now as well. Its Run now that waited still goes. 2027-01-01.)
+    const moved = (t) => !!t.schedule && t.schedule.kind === 'once' && ((t.history || []).find((h) => h && /^Paused: /.test(h.why || '')) || {}).via === 'schedule';
+    const planFree = async (name) => {
       if (!DESKTOP_SCHED) return; let r = null;
       // (Switched off since it began to wait: it stays off. With others running it waits its turn, as the desktop app's own tick has it: 3 at a time, one of a Mate's.)
-      try { const l = (await DESKTOP_SCHED.list()) || [], t = l.find((x) => x && x.name === name), on = l.filter((x) => x && x.running); if (t && !t.enabled && !t.completed) return; r = on.length > 2 || (t && t.gloopy && on.some((x) => x.gloopy === t.gloopy)) ? { skipped: 'already running' } : await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ }
+      try { const l = (await DESKTOP_SCHED.list()) || [], t = l.find((x) => x && x.name === name), on = l.filter((x) => x && x.running); if (t && (t.enabled ? moved(t) : !t.completed)) return; r = on.length > 2 || (t && t.gloopy && on.some((x) => x.gloopy === t.gloopy)) ? { skipped: 'already running' } : await DESKTOP_SCHED.runNow(name); } catch (e) { /* its History says it */ }
       if (r && /already running/.test(r.skipped || '')) { window.gfPlan.hold(name); clearTimeout(S.planTurn); S.planTurn = setTimeout(() => window.gfPlan.stoppedNow(), 60000); }
     };
     window.gfPlan.onFree(planFree); }
@@ -15922,7 +15926,8 @@
   }
   const lcFire = (c) => c.next + lcJitter(c, c.next);
   const lcClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const lcWords = (c) => { const p = String(c.cron).split(' '); const stp = (f) => { const s = /^\*\/(\d+)$/.exec(f || ''); return s ? Number(s[1]) : 0; }; if (stp(p[0]) >= 60) p[0] = '0'; if (stp(p[1]) >= 24) p[1] = '0'; if (p[0] === '*/1') p[0] = '*'; const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest && 60 % Number(m[1]) === 0) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
+  // (The same words as a cloud chat's, coder-schedule.mjs cronWords: "/loop 2h" and "weekdays at 9" showed as a bare cron on this computer alone. 2027-01-01.)
+  const lcWords = (c) => { const p = String(c.cron).split(' '); const stp = (f) => { const s = /^\*\/(\d+)$/.exec(f || ''); return s ? Number(s[1]) : 0; }; if (stp(p[0]) >= 60) p[0] = '0'; if (stp(p[1]) >= 24) p[1] = '0'; if (p[0] === '*/1') p[0] = '*'; const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest && 60 % Number(m[1]) === 0) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); const n = /^\d+$/.test(p[0]) ? stp(p[1]) : 0; if (n && rest && 24 % n === 0) return (n === 1 ? 'every hour' : 'every ' + n + ' hours') + ' at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && p[3] === '*') { const t = ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (rest) return 'every day' + t; if (p[2] === '*' && p[4] === '1-5') return 'every weekday' + t; if (p[2] === '*' && /^[0-7]$/.test(p[4])) return 'every ' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][Number(p[4]) % 7] + t; if (/^\d+$/.test(p[2]) && p[4] === '*') return 'every month on day ' + Number(p[2]) + t; } if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
   // (What every local turn carries: the chat's tasks as they stand, for cron_list, cron_delete and the 50 cap.)
   function lcSched(id) {
     const x = LCRON.get(id);
@@ -16091,8 +16096,20 @@
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || LT_LOOKING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
   function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
+  // (THE COMPUTER IS IN ANOTHER TIME ZONE, OR ITS CLOCK WAS PUT BACK, with the app open: a repeating prompt's next time was the old clock's, so "every day
+  // at 9" came at 6, or not for hours. Worked out anew, as desktop/scheduled.js does; one that is due already stays due. 2027-01-01.)
+  let lcSeen = null;
+  function lcClockMoved(now) {
+    const was = lcSeen, zone = lcZone(); lcSeen = { now, zone };
+    if (!was || (was.zone === zone && now > was.now - 60000)) return;
+    for (const x of LCRON.values()) {
+      if (x.wake) x.wake.at = Math.min(x.wake.at, now + 3600000);
+      for (const c of x.crons) if (c.recurring && !c.held && Math.min(c.next, c.fire) > now) { const nx = lcNext(c.cron, now); if (nx !== null) { c.next = nx; c.fire = lcFire(c); } }
+    }
+  }
   function lcTick() {
     const now = Date.now();
+    lcClockMoved(now);
     for (const [id, x] of [...LCRON.entries()]) {
       if (x.off || x.firing || lcBusy(id)) continue;
       let text = '', shown = '', undo = null;
@@ -16132,7 +16149,7 @@
     const c = x.crons.find((k) => k.loop);
     if (!x.wake && !c) return '';
     const does = loopDoes(x.wake ? x.wake.loop : c.loop);
-    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWords(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
+    const says = 'Loop is on · ' + (x.wake ? 'next at ' + lcClock(x.wake.at) : lcWordsShown(c) + ', next at ' + lcClock(Math.max(Date.now(), c.fire))) + (does ? ': ' + does : '');
     return '<div class="cd-loopline" role="status"><span class="cd-loopline-t" data-tip="' + esc(says) + '">' + esc(says) + '</span><button type="button" class="gls-pill is-sm" data-loop-off="1" aria-label="Stop the loop">Stop</button></div>';
   }
   // (/loop off: the loop's tasks and its wake-up end. Other scheduled tasks stay; Coder cancels those with cron_delete.)
@@ -16153,7 +16170,7 @@
   // (/tasks rows: each task with its next run, and the pending wake-up; Stop ends it.)
   const lcRows = (id) => {
     const x = LCRON.get(id); if (!x) return [];
-    const out = x.crons.map((c) => ({ id: 'cron:' + c.id, sched: 'cron', local: true, cronId: c.id, desc: c.prompt.replace(/\s+/g, ' ').slice(0, 120), when: lcWords(c) + (c.recurring ? '' : ', once') + ' · next run ' + lcClock(Math.max(Date.now(), c.fire)) + (x.off ? ' · off' : '') }));
+    const out = x.crons.map((c) => ({ id: 'cron:' + c.id, sched: 'cron', local: true, cronId: c.id, desc: c.prompt.replace(/\s+/g, ' ').slice(0, 120), when: lcWordsShown(c) + (c.recurring ? '' : ', once') + ' · next run ' + lcClock(Math.max(Date.now(), c.fire)) + (x.off ? ' · off' : '') }));
     if (x.wake) out.push({ id: 'wake', sched: 'wake', local: true, desc: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at) });
     return out;
   };
@@ -16173,7 +16190,9 @@
   // (ONE TIME, IN THIS COMPUTER'S CLOCK (2026-12-15, owner: a card read "Dec 15 at 14:30, once · next 2:29 PM"): a one-time
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
   // when that is not today. The time is when it really fires: a one-time timer set on :00, :15, :30 or :45 goes up to 5 minutes early.)
-  const lcWordsShown = (c) => lcWords(c).replace(/ at (\d{2}):(\d{2})$/, (m, h, mi) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()));
+  // (A cloud chat's words come with their zone: said only when it isn't the one here. "Every day at 09:30 America/New_York · next 9:30 AM" had two clocks. 2027-01-01.)
+  const ctClock = (w) => String(w || '').replace(/ at (\d{2}):(\d{2})(?: (\S+))?$/, (m, h, mi, z) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()) + (z && z !== lcZone() ? ' (' + z.split('/').pop().replace(/_/g, ' ') + ' time)' : ''));
+  const lcWordsShown = (c) => ctClock(lcWords(c));
   const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
   const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
   function chatTimerGroups(server, names, now) {
@@ -16188,7 +16207,7 @@
       if (!c || !c.id || seen.has(c.id)) continue;
       seen.add(c.id);
       const g = grp(c.id, c.title || (c.folder ? String(c.folder).split(/[\\/]/).filter(Boolean).pop() : '') || (c.repo ? String(c.repo).split('/').pop() : ''));
-      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push({ key: c.id + '|cron:' + x.id, chat: c.id, kind: 'Timed prompt', text: String(x.prompt || 'Scheduled prompt').slice(0, 200), when: x.recurring === false ? ctWhen('', false, Number(x.next) || 0, now) || ctUpper(x.when || 'once') : ctWhen(String(x.when || ''), true, Number(x.next) || 0, now), stop: { how: 'cron', cronId: String(x.id) } });
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push({ key: c.id + '|cron:' + x.id, chat: c.id, kind: 'Timed prompt', text: String(x.prompt || 'Scheduled prompt').slice(0, 200), when: x.recurring === false ? ctWhen('', false, Number(x.next) || 0, now) || ctUpper(ctClock(x.when) || 'once') : ctWhen(ctClock(x.when), true, Number(x.next) || 0, now), stop: { how: 'cron', cronId: String(x.id) } });
       if (c.wake && c.wake.at) g.rows.push({ key: c.id + '|wake', chat: c.id, kind: 'Loop', text: '/loop' + (c.wake.reason ? ' · ' + c.wake.reason : ''), when: 'wakes ' + lcClock(Number(c.wake.at)), stop: { how: 'wake' } });
       g.rows.push(...local(c.id));
       if (c.goal && c.goal.condition) g.rows.push({ key: c.id + '|goal', chat: c.id, kind: 'Goal', text: String(c.goal.condition).slice(0, 200), when: ctSoFar(c.goal.at, now), stop: { how: 'goal' } });
@@ -16567,7 +16586,7 @@
     const on = ltOn(me.id) && !me.away;
     const evs = [...me.head, ...(me.parts ? me.parts.map((x, k) => ({ at: me.at, type: 'user', text: x, ...(k ? { queued: true } : {}) })) : [{ at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }]), ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
-    schedOver(me.id);
+    schedOver(me.id, '', null, true);
     // (The conversation the send began with, `me.msgs`: this chat's own, whichever chat is on screen now. 2026-12-13.)
     // (WHAT WAS STOPPED STAYS IN CODER'S CONVERSATION, 2026-12-22, with the mark a turn stopped in the runner gets: the chat showed the
     // message, yet Coder never knew of it, and "go on" after a quick Stop meant nothing. Not a command: nothing of it had begun.)
@@ -17273,7 +17292,7 @@
     // (A run set to "Skip that step and keep going": what it skipped goes to its History. 2026-12-19.)
     // (A Mate that said it couldn't do its job, could_not_do: failed too, with its reason.)
     const notDone = result && result.notDone && typeof result.notDone === 'object' ? (result.notDone.why === 'blocked' ? 'The website blocked it.' : 'The website signed it out.') : '';
-    schedOver(run.id, run.stopping ? '' : ltBroke(run, result) || notDone, result && result.skippedAsks);
+    schedOver(run.id, run.stopping ? '' : ltBroke(run, result) || notDone, result && result.skippedAsks, run.stopping || (run.evs || []).some((e) => e && e.type === 'interrupted'));
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];

@@ -10,7 +10,7 @@
 // let nothing start twice in coder/gloopy-once/. A watch of a Mate on the person's own computer (chat "local-…") is looked at only while
 // the app is open: the page asks (`look`), and what is new waits in the item (`ready`) until that computer takes it.
 import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
-import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo } from "./alerts-db.mjs";
+import { alertsDb, NotIn, readAlerts, changeAlerts, moveIn, readPageLines, claimAlerts, finishLook, takeOne, giveBack, dropNews, alertsForRepo, stampMarks, marksAt } from "./alerts-db.mjs";
 import { tellAlert, devicesOf } from "./alert-tell.mjs";
 import { accountForTask, connectorsNow, callTool, permOf, asksAlways, badgeOf, offWords } from "./coder-mcp.mjs";
 import { toolTitle, appTitle } from "../container/connector-input.mjs";
@@ -25,7 +25,7 @@ import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent,
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
 import { keysUnder, some } from "./host-cloud.mjs";
 import { seesRepo } from "./coder-ghcloud.mjs";
-import { isOwnText } from "./coder-github.mjs";
+import { isOwnText, githubOffNow } from "./coder-github.mjs";
 import { alertsClock } from "./alerts-clock.mjs";
 import { alertEnded } from "./signin-ended.mjs";
 import { codesMode, blankCodes, isMail } from "../container/gloopy-codes.mjs";
@@ -369,6 +369,19 @@ function githubData(event, p) {
   const i = p.pull_request || p.issue || {}, run = p.check_run || p.check_suite || p.workflow_run, words = (p.comment && p.comment.body) || (p.review && p.review.body) || (p.issue && !p.comment && p.issue.body) || (["opened", "reopened"].includes(p.action) && i.body) || "";
   return ["repository: " + p.repository.full_name, "event: " + event + "." + String(p.action || ""), i.number ? "number: " + i.number : "", i.title ? "title: " + String(i.title).slice(0, 300) : "", p.review && p.review.state ? "review: " + p.review.state : "", run ? "check: " + String(run.name || (run.app && run.app.name) || "checks").slice(0, 200) + " " + run.conclusion + "\nbranch: " + String(run.head_branch || (run.check_suite && run.check_suite.head_branch) || "") : "", p.sender ? "by: " + p.sender.login : "", "link: " + String((p.comment && p.comment.html_url) || (p.review && p.review.html_url) || i.html_url || (run && run.html_url) || ""), words ? "\n" + String(words).slice(0, 4000) : ""].filter(Boolean).join("\n");
 }
+// ── NEVER BY ITSELF ── (What its own job wrote there through a connected app came back as news and started it again, and again. Coder's alerts leave
+// their own out too: coder-alerts.mjs. 2027-01-01.)
+const OWN_MS = 60 * MIN, ownKey = async (id, text) => "own " + id + " " + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text).replace(/\s+/g, " ").trim())))].slice(0, 10).map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Before an app is called in an alert's job: a mark for each text it is given. */
+export async function markOwn(env, meta, args, now = Date.now()) {
+  const id = meta && meta.run && meta.run.al ? String(meta.run.id || "") : "", said = Object.entries(args && typeof args === "object" ? args : {}).filter(([k, v]) => /body|title|text|comment|message|content|summary/i.test(k) && typeof v === "string" && v.trim()).slice(0, 10);
+  if (WATCH_ID.test(id) && said.length && alertsDb(env)) await stampMarks(env, await Promise.all(said.map(([, v]) => ownKey(id, v))), now).catch(() => {});
+}
+async function itsOwn(env, id, event, p, now) {
+  const said = p.comment ? p.comment.body : p.review ? p.review.body : event === "issues" ? p.issue && p.issue.title : event === "pull_request" && p.action === "opened" ? p.pull_request && p.pull_request.title : "";
+  if (!String(said || "").trim() || !alertsDb(env)) return false;
+  const k = await ownKey(id, said); return now - ((await marksAt(env, [k])).get(k) ?? -Infinity) < OWN_MS;
+}
 /** A delivery GitHub signed (src/coder-mentions.mjs checked it): each watch of that repository it fits starts its job, once. */
 export async function githubForMate(env, { coder, fetchFn = fetch, allowed, delivery = "" }, event, p, now = Date.now()) {
   const bucket = env.CODER_BUCKET, repo = String((p && p.repository && p.repository.full_name) || ""), news = bucket && repo ? githubNews(event, p) : [], out = [];
@@ -391,7 +404,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
       if (!n || w.paused || (paused && !w.again) || w.until <= now || !(isLocalChat(w.chat) || allowed(email))) continue;
       // (Whoever may no longer see the repository hears nothing of it.)
       if (sees === null) sees = await seesRepo(env, bucket, uid, repo, fetchFn);
-      if (!sees) continue;
+      if (!sees || (await itsOwn(env, w.id, event, p, now))) continue;
       if (paused) { await changeSchedules(bucket, uid, email, (d) => logRun(d, { id: w.id, name: w.name, event: { hook: w.id } }, "skipped", "Mate was paused", now)); out.push("paused"); continue; }
       let ev = null;
       // (The same thing told twice, or the same delivery sent again: once. One that starts once: whichever news came first has ended it.)
@@ -406,7 +419,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
 /** What a delivery said, in a few words, for the notification and the Recents. */
 function githubSaid(n, p) {
   const at = p.repository.full_name + (n.number ? " #" + n.number : "");
-  return ({ pr_opened: "Pull request opened", pr_updated: "Pull request updated", pr_merged: "Pull request merged", pr_closed: "Pull request closed", review: "New review", comment: "New comment", issue: "Issue opened", ci_failed: "Checks failed", ci_passed: "Checks passed" }[n.on] || "News") + " in " + at;
+  return ({ pr_opened: "Pull request opened", pr_updated: "Pull request updated", pr_merged: "Pull request merged", pr_closed: "Pull request closed", review: p.action === "review_requested" ? "Review asked for" : "New review", comment: "New comment", issue: "Issue opened", ci_failed: "Checks failed", ci_passed: "Checks passed" }[n.on] || "News") + " in " + at;
 }
 
 // ── SET, CHANGED, STOPPED ──
@@ -415,7 +428,8 @@ function githubSaid(n, p) {
  * WHY A CONNECTOR'S ONE CAN'T BE LOOKED AT NOW, as the connector is at this moment (`cs`), or "": a permission given or a sign-in made shows at
  * once, as in Coder's alerts, not at the next look, which may be a day off. 2026-12-29. What only a look can tell (`trouble`) stays till then.
  */
-function troubleNow(w, cs) {
+function troubleNow(w, cs, hub = "") {
+  if (w.kind === "github" && !w.ended && hub) return hub;
   if (!cs || ["page", "github"].includes(w.kind) || w.ended) return w.trouble || "";
   const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "");
   const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? offWords(c) : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
@@ -424,19 +438,21 @@ function troubleNow(w, cs) {
   const one = c && w.account ? (c.every || []).find((a) => a.id === w.account) : null, still = c && (c.needScope || (one ? one.status === "auth" || !one.on : (c.every || []).some((a) => a.on && a.status === "auth")) || (w.account && c.every && !one));
   return why || (state && !still ? "" : w.trouble || "");
 }
-/** (`cs`: the Mates' connectors as they are now, where they are at hand.) */
-export const shownWatch = (w0, cs = null) => { const w = { ...w0, trouble: troubleNow(w0, cs) || undefined }; return ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" }); };
+/** Why GitHub's news reaches no alert now, or "": signed out or turned off since, one on a repository said nothing at all, and heard nothing. 2027-01-01. */
+const hubWhy = async (bucket, uid) => { if (await githubOffNow(bucket, uid)) return "GitHub is turned off in Plugins."; const g = await getJson(bucket, "coder/" + uid + "/github.json", null); return g && g.login ? "" : "Connect GitHub in Plugins first."; };
+/** (`cs`: the Mates' connectors as they are now, where they are at hand; `hub`: hubWhy.) */
+export const shownWatch = (w0, cs = null, hub = "") => { const w = { ...w0, trouble: troubleNow(w0, cs, hub) || undefined }; return ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" }); };
 /** One from before "What to do", as those words: when it starts, and what to do then. */
 const saidOf = (w) => [watchWords(w).replace(/[.\s]*$/, "."), w.task || ""].filter(Boolean).join(" ");
 /** And for the page: the times it alerted, newest last. */
-const onPage = (w, cs) => ({ ...shownWatch(w, cs), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
+const onPage = (w, cs, hub) => ({ ...shownWatch(w, cs, hub), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
 /** The Mates' connectors for the page's form. One that works but has no list on Allow is there too, with why it can't be picked (as Coder's alerts show theirs). */
 const listsOf = (cs, uid) => cs.filter((c) => !c.disabled && (c.status || "ok") === "ok").map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), ...(canWatch(c) ? {} : canWatch(c, (k, t) => !!t.readOnly && !asksAlways(k, t)) ? { why: "Set one of its reading tools to Always allow in Permissions first." } : { none: true }) })).filter((c) => !c.none);
 /** Which of the older kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
-async function appsReady(bucket, uid, cs) {
+async function appsReady(bucket, uid, cs, hub) {
   const out = {};
   for (const k of ["mail", "calendar", "linear", "sentry", "pagerduty"]) { const f = appFor({ kind: k, on: ["new"] }, cs); out[k] = f.error ? { ok: false, why: f.error } : { ok: true, name: f.c.name }; }
-  const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = g && g.login ? { ok: true, name: String(g.login) } : { ok: false, why: "Connect GitHub in Plugins first." };
+  const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = hub ? { ok: false, why: hub } : { ok: true, name: String(g.login) };
   return out;
 }
 /** Why one more doesn't fit, or "". */
@@ -455,7 +471,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   const b = body && typeof body === "object" ? { ...body } : {}, no = (error) => ({ ok: false, error });
   if (!page) for (const k of ["task", "when"]) if (typeof b[k] === "string") b[k] = inTheirWords(b[k]);
   const all = await readWatches(env, uid, now), about = (w) => page || chatOf(w) === chat;
-  if (!b.action || b.action === "list") { const cs = await connectorsNow(bucket, uid, "mates").catch(() => null); return { ok: true, watches: all.filter(about).map((w) => (page ? onPage : shownWatch)(w, cs)), ...(page ? { apps: await appsReady(bucket, uid, cs || []), connectors: listsOf(cs || [], uid), devices: await devicesOf(env, uid) } : {}) }; }
+  if (!b.action || b.action === "list") { const cs = await connectorsNow(bucket, uid, "mates").catch(() => null), hub = await hubWhy(bucket, uid); return { ok: true, watches: all.filter(about).map((w) => (page ? onPage : shownWatch)(w, cs, hub)), ...(page ? { apps: await appsReady(bucket, uid, cs || [], hub), connectors: listsOf(cs || [], uid), devices: await devicesOf(env, uid) } : {}) }; }
   const was = b.action === "add" ? null : all.find((w) => w.id === String(b.id || "") && about(w));
   if (b.action !== "add" && !was) return no("Nothing here has that id.");
   if (b.action === "remove") {

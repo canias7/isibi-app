@@ -527,16 +527,25 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     /** The page started a run's chat, or could not. */
     started(id, chat) { for (const [name, r] of running) if (r.id === id) { r.chat = String(chat || ""); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.chat = r.chat; h.status = "started"; save(); } return true; } return false; },
     // (`id`: the run's, or its chat's: a run whose turn broke off is told by its chat. 2026-12-22.)
-    failed(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) return close(name, r, fail(why)); return false; },
+    // (By the run's own id it never began: told, as one the app itself could not start; a turn that broke off is told by its chat. 2027-01-01.)
+    failed(id, why) {
+      for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) {
+        const t = find(name), l = (t && t.history) || [], i = l.findIndex((x) => x.id === r.id);
+        close(name, r, fail(why));
+        if (r.id === id && i >= 0) notRun(t, l[i].why, l[i].via, l[i + 1]);
+        return true;
+      }
+      return false;
+    },
     /**
      * THE RUN WAITED ON AN ANSWER NOBODY GAVE (2026-12-04): the page stopped it. It is in the History as "Needs your answer",
      * with what it asked, and the task is free for its next run (before, it counted as running for six hours).
      */
     needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) return close(name, r, (h) => { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); }); return false; },
-    /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History. */
-    ended(chat, skipped = []) {
+    /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History; `stopped`: by the person. */
+    ended(chat, skipped = [], stopped = false) {
       const list = cleanSkipped(skipped);
-      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) return close(name, r, list.length ? (h) => { h.skippedAsks = list; } : null);
+      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) return close(name, r, (h) => { if (list.length) h.skippedAsks = list; if (stopped === true) h.status = "cancelled"; });
       return false;
     },
     tick,
@@ -558,6 +567,12 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     woke: () => tick({ wake: true }),
   };
 
+  /** A run that could not start, and nobody was there to see it: told once, until the reason is another. `before`: its entry in the history before this one. */
+  function notRun(t, why, via, before) {
+    if (via === "run" || (before && before.status === "failed" && before.why === why)) return;
+    try { notify("A scheduled task could not run", "“" + titleOf(t) + "”: " + why); } catch { /* no notification */ }
+  }
+
   function start(t, { via, scheduledFor = now(), catchUp = false }) {
     if (held(t)) return { error: held(t) };
     if (isRunning(t.name)) { log(t, { status: "skipped", why: SKIP_WHY.busy, scheduledFor, via }); save(); return { skipped: SKIP_WHY.busy }; }
@@ -568,9 +583,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     // and said only that it could not be started; with its instructions file gone, a chat was sent nothing.
     const prompt0 = promptOf(t), bad = !isTrusted(t.folder) ? FAIL_WHY.folder(t.folder) : !prompt0 ? FAIL_WHY.prompt(skillFile(t)) : "";
     if (bad) {
-      const told = (t.history || [])[0], again = told && told.status === "failed" && told.why === bad;
-      log(t, { status: "failed", why: bad, scheduledFor, via }); save();
-      if (via !== "run" && !again) { try { notify("A scheduled task could not run", "“" + t.name + "”: " + bad); } catch { /* no notification */ } }
+      const told = (t.history || [])[0];
+      log(t, { status: "failed", why: bad, scheduledFor, via }); save(); notRun(t, bad, via, told);
       return { error: bad };
     }
     const id = crypto.randomBytes(8).toString("hex");
@@ -581,7 +595,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     let took = false;
     try { took = deliver(run) !== false; } catch { took = false; }
     if (!took) { running.delete(t.name); const h = t.history[0]; delete h.open; h.status = "skipped"; h.why = SKIP_WHY.page; save(); return { skipped: SKIP_WHY.page }; }
-    if (catchUp) { try { notify("Catch-up run started", "“" + t.name + "” missed its run at " + new Date(scheduledFor).toLocaleString() + " and is running now."); } catch { /* no notification */ } }
+    if (catchUp) { try { notify("Catch-up run started", "“" + titleOf(t) + "” missed its run at " + new Date(scheduledFor).toLocaleString() + " and is running now."); } catch { /* no notification */ } }
     save();
     return { ok: true, id };
   }
@@ -607,7 +621,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
         const r = start(t, { via: "schedule", scheduledFor: t.schedule.at, catchUp: n - due > 2 * MIN });
         // NOT TAKEN, NOT LOST (2026-12-18): the window could not take it (on a Mac, the app open with its window closed) or
         // other tasks filled every place: it stays on and is tried at the next check, noted once in its history.
-        if (r && (r.skipped === SKIP_WHY.page || r.skipped === SKIP_WHY.full)) {
+        // (Nor while its own Run now is still going: there is no next time for it. 2027-01-01.)
+        if (r && r.skipped) {
           t.fired = false; t.enabled = true; t.ended = ""; t.lastFor = before.lastFor;
           const [last, prev] = t.history || [];
           if (last && prev && prev.status === "skipped" && prev.why === last.why && prev.scheduledFor === last.scheduledFor) t.history.shift();

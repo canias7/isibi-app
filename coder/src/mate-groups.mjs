@@ -161,15 +161,18 @@ export async function mateGone(bucket, uid, id, name, look = null) {
  * /gloopy/groups: GET lists them; POST { name, members } makes one. …/<id>: GET it; POST { name?, members? } changes it; DELETE.
  * …/<id>/message { text, mid?, reply?, files? } · …/<id>/stop · …/<id>/react { at, emoji }. `filesOf()`: the account's files.
  */
-export async function groupRoutes({ request, parts, bucket, user, coder, mates, goOn, filesOf }) {
+export async function groupRoutes({ request, parts, bucket, user, coder, mates, matesNow, goOn, filesOf }) {
   const uid = user.id, id = parts[2] || "", method = request.method, what = parts[3] || "";
   const b = method === "POST" ? await request.json().then((x) => (x && typeof x === "object" ? x : {})).catch(() => ({})) : {};
   const nameOf = (x) => (mates.find((m) => m.id === x) || { name: "A Mate" }).name;
   const gone = () => json({ error: "That group was deleted." }, 404);
   // (A member whose turn goes on while an app asks the person something in its own chat, 2026-12-30: the group says so and points there, as on a computer.)
-  const asked = (g) => { const m = g.now ? mates.find((x) => x.id === g.now.to && x.asking) : null, at = Math.max(((g.events.at(-1) || {}).at || 0) + 1, m ? g.now.at + 1 : 0); return m ? { ...g, waits: { ...(g.waits || {}), [m.id]: "approval" }, events: [...g.events, { at, type: "need", by: m.id, kind: "approval", text: M.needWords(m.name, "approval") }] } : g; };
+  // (WHO STILL WAITS, as each one's own chat is now, 2027-01-01: a card closed there another way, by a new message, a scheduled run or its time, went on
+  // as "needs your OK" here.)
+  const waits = (g) => Object.fromEntries(Object.entries(g.waits || {}).filter(([m]) => mates.some((x) => x.id === m && x.waitsIn === g.id)));
+  const asked = (g0) => { const g = { ...g0, waits: waits(g0) }, m = g.now ? mates.find((x) => x.id === g.now.to && x.asking) : null, at = Math.max(((g.events.at(-1) || {}).at || 0) + 1, m ? g.now.at + 1 : 0); return m ? { ...g, waits: { ...(g.waits || {}), [m.id]: "approval" }, events: [...g.events, { at, type: "need", by: m.id, kind: "approval", text: M.needWords(m.name, "approval") }] } : g; };
   const view = (g0, held = "", g = g0 && asked(g0)) => (g ? json({ ok: true, group: { ...M.groupEntry(g, mates), events: g.events, queue: g.queue.map((q) => q.to), now: g.now ? { to: g.now.to, by: g.now.by || "", at: g.now.at, on: !!g.now.turn } : null, waits: g.waits || {}, held } }) : gone());
-  const move = async (gid) => { const r = await moveGroup(bucket, coder, user, gid, mates); return view(r.group, r.held); };
+  const move = async (gid) => { const r = await moveGroup(bucket, coder, user, gid, mates); if (r.group && Object.keys(r.group.waits || {}).length) mates = await matesNow(); return view(r.group, r.held); };
   if (!id) {
     const all = await readGroups(bucket, uid);
     if (method === "GET") return json({ ok: true, groups: all.map((g) => M.groupEntry(asked(g), mates)) });

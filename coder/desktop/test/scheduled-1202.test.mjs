@@ -19,7 +19,7 @@ test("DS1 a daily task runs once at its time plus its delay; a missed day is cau
     assert.equal(s.create({ name: "Review", prompt: "Look at the commits.", folder, schedule: { kind: "daily", time: "09:00" } }).ok, true);
     clock.t = new Date(2026, 11, 2, 9, 0).getTime() + jitterMs("review") + 1000; s.tick();
     assert.equal(runs.length, 1); assert.equal(runs[0].prompt, "Look at the commits.");
-    s.ended(""); s.failed(runs[0].id, "test");
+    s.ended(""); s.started(runs[0].id, "local-1"); s.failed("local-1", "test");
     clock.t = new Date(2026, 11, 5, 12, 0).getTime(); s.woke();
     assert.equal(runs.length, 2); assert.equal(runs[1].catchUp, true); assert.equal(notes.length, 1);
   } finally { rmSync(d, { recursive: true, force: true }); }

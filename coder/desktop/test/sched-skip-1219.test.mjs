@@ -74,5 +74,5 @@ test("SK3 a Skip task's run carries onAsk; when it ends, what it skipped is kept
 
 test("SK4 the app hands the list from the page to the task: preload sends `skipped`, main passes it to ended", () => {
   assert.match(read("preload.js"), /ended: \(o\) => ipcRenderer\.invoke\("sched:ended", \{ chat: String\(\(o && o\.chat\) \|\| ""\), skipped: Array\.isArray\(o && o\.skipped\) \? o\.skipped\.slice\(0, 50\)/);
-  assert.match(read("main.js"), /sc\(\)\.ended\(String\(\(o && o\.chat\) \|\| ""\), Array\.isArray\(o && o\.skipped\) \? o\.skipped : \[\]\)/);
+  assert.match(read("main.js"), /sc\(\)\.ended\(String\(\(o && o\.chat\) \|\| ""\), Array\.isArray\(o && o\.skipped\) \? o\.skipped : \[\], !!o && o\.stopped === true\)/);
 });

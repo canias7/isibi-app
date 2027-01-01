@@ -1465,6 +1465,9 @@ Schedule page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail
   codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and set to Always allow;
   `findTool` and `argsFor` pick it from the connector's own list. **GitHub** comes from Coder's signed webhook (`githubForMate`, called by `coder-mentions.mjs`), for a
   repository the person's own sign-in can see. The App must be subscribed to: pull requests, reviews, review comments, issue comments, issues, check runs, check suites.
+- **On GitHub it never starts itself** (2027-01-01): what its job writes through a connected app (a comment, a review, an issue, a pull request) leaves a mark first (`markOwn` in
+  `gloopy-watches.mjs`), and that news is passed over for an hour. Signed out of GitHub, or GitHub turned off in Plugins, is said on the alert (`hubWhy`), as on Coder's.
+  Tests: `mate-watch-own-0101`, `mate-watch-hub-0101`.
 - **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).
 - **Limits:** 8 a Mate, 5 pages in all, 30 days unless said (90 at most). Schedules: 50 a Mate, 20 runs kept of each, 20 runs an hour and 100 a
   day for everything that starts by itself (`container/gloopy-schedule.mjs`). A webhook call with the same delivery id starts nothing again.

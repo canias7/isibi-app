@@ -2933,6 +2933,8 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   const extraHeaders = helperHeadersIn(body.headers);
   // (A schedule's own run: that it uses this connector is kept, for the day its sign-in ends. signin-ended.mjs.)
   const went = async (r) => { if (used && r && !r.isError) await used(env, bucket, uid, id, meta, which, args, oneOf(which), now); return yes ? yes.over(r) : r; };
+  // (An alert's job: what it writes there doesn't start that alert again. gloopy-watches.mjs, 2027-01-01.)
+  if (side === "mates" && meta.run && meta.run.al) await (await import("./gloopy-watches.mjs")).markOwn(env, meta, args, now);
   // (STOP, 2026-12-30: the machine drops this request (`signal`), and the app is told the call is cancelled; the Worker is kept for that moment only.)
   const call = (...a) => { const p = callTool(...a); if (signal && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.then(() => {}, () => {})); return p; };
   if (body.ask === true) return streamedCall((send) => call(env, bucket, uid, which.id, which.tool, args, { ...(yes ? { money: yes.money } : {}), fetchFn, now, roots, side, chat: id, one: oneOf(which), ...(signal ? { stop: signal } : {}), ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(went).then(withBlocks));

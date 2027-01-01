@@ -401,7 +401,7 @@ export function startText(x, n, note = "") {
 /** A chat's turn that an alert, or a task with a notification of its own, started has ended: kept on the alert, and told as the person wants. */
 export async function coderOver(env, { uid, email, chat, al, ok, text, stopped = false }, { fetchFn = fetch, ctx, now = Date.now() } = {}) {
   const a = cleanAl(al); if (!a) return;
-  if (a.from && alertsDb(env)) await onRun(env, uid, email, a.from, a.id, { state: ok ? "done" : "failed" });
-  // (Stopped by the person: they know.)
+  if (a.from && alertsDb(env)) await onRun(env, uid, email, a.from, a.id, { state: ok ? "done" : stopped ? "cancelled" : "failed" });
+  // (Stopped by the person: they know. Its row says Cancelled, as a task's: 2027-01-01.)
   if (!stopped) await jobOver(env, { uid, email, side: SIDE, chat, title: a.name, al: a, ok, text }, { fetchFn, ctx, now, then: a.from && alertsDb(env) ? () => onRun(env, uid, email, a.from, a.id, { told: true }) : undefined });
 }
