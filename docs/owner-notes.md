@@ -14,6 +14,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Signing in to Excel on the test site came back to "Needs sign-in" without a reason. Our key at Microsoft is right: Microsoft takes it.
 - When a connector's sign-in does not finish, the message now ends with a short code, like "Code: AADSTS70000". It says which step failed. It works for every connector, for Coder and Mates.
 - A new check button, "check connector keys", asks Microsoft if our two keys are right. It shows no key and signs nobody in.
+- **The next try worked:** Excel is connected on the test site with a real Microsoft account. Why the first try failed is not known; nothing in the sign-in itself was changed between the two. If it happens again, the code will say.
+- Not tried yet: the other five Microsoft apps with a real account, and using Excel in a chat.
 
 ## Waiting on you (noted 2026-11-06, your word: "Note it, i will do it later")
 
