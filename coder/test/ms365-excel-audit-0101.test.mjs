@@ -116,6 +116,7 @@ test("XA9 a work account: words stay words, a table and a chart are made on the 
   // A number is the number, however it is shown; a day isn't one.
   S().cells.C2 = { v: 1234, t: "5/18/1903" }; assert.match(ok(await x.call("excel_replace", { find: "1234", replace_with: "00456" })), /in 1 cell.*“Plan \(2026\)” B2/); assert.equal(S().cells.B2, "00456");
   const f = x.w.fetchFn; x.w.fetchFn = async (u, i) => (/setPosition/.test(String(u)) ? new Response(JSON.stringify({ error: { code: "InvalidArgument", message: "no" } }), { status: 400 }) : f(u, i)); const call = toolsOf(x.w); assert.match((await call("excel_add_chart", { path: P, sheet: "First", range: "A1:B3", kind: "line", title: "T" })).text, /^The chart was made, and is called “Chart 1”\. Then it stopped: /);
+  const y = await rig({ kind: "work", book: { Sales: { cells: { A1: "N", A2: "a", A3: "b" }, tables: [{ id: "{t}", name: "T", ref: "A1:A3" }] } } }), h = y.w.fetchFn; y.w.fetchFn = async (u, i) => (/filter\/apply/.test(String(u)) ? new Response(JSON.stringify({ error: { code: "InvalidArgument", message: "no" } }), { status: 400 }) : h(u, i)); assert.match((await toolsOf(y.w)("excel_filter", { path: P, where: [{ column: "A", contains: "a" }] })).text, /^The filter that was there is off now\. Then it stopped: /);
 });
 
 test("XA10 a chart is where it was asked to be, whatever it hangs on, and made only of the cells that have something", async () => {
