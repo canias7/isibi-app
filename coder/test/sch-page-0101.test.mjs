@@ -26,3 +26,13 @@ test("SP2 a new cloud task without a name, with too many words or with times tha
   assert.equal((await go(cron("0 25 * * *")))[0], "Hour must be 0-23"); assert.match((await go(cron("0 9 * *")))[0], /^Give 5 fields /); assert.match((await go(cron("*/5 * * * *")))[0], /^A cloud scheduled task runs at most once every hour/); assert.equal((await go(() => p.fill("#cdsName", "\u200b")))[0], "Give the task a short name");
   assert.equal((await r.sched()).triggers.length, 0);
 }));
+
+test("SP3 on a phone, where one day is shown, a search also finds what is on the week's other days", async () => {
+  const at = (n) => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n, 23, 59); }, mon = (new Date().getDay() + 6) % 7, other = mon === 6 ? -1 : 1, tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const T = (id, n) => ({ view: "task", id, name: id, prompt: "Do " + id, cron_expression: "59 23 * * " + at(n).getDay(), run_once_at: null, timezone: tz, has_schedule: true, enabled: true, effort: "low", connectors: "all", created_at: new Date(Date.now() - 864e6).toISOString(), next_run_at: at(n < 0 ? n + 7 : n).toISOString(), hooks: [], runs: [] });
+  const x = await open({ at: "/schedule", wait: false, phone: true, answer: (k, b, u) => (/coder\/schedules$/.test(u.pathname) ? { ok: true, cloud: true, trigger_max: 50, triggers: [T("Invoices", other), T("Briefing", 0)], alerts: [], alert_connectors: [], crons: [], wake: null } : undefined) }), { p } = x;
+  try {
+    await ready(p); const rows = () => p.$$eval("li[data-id] b", (l) => l.map((b) => b.textContent)); assert.deepEqual(await rows(), ["Briefing"]);
+    await p.fill("#cdsFind", "invoi"); assert.deepEqual(await rows(), ["Invoices"]); assert.match(await p.innerText(".cds"), /On other days/); await p.fill("#cdsFind", "brief"); assert.deepEqual(await rows(), ["Briefing"]); assert.doesNotMatch(await p.innerText(".cds"), /On other days/); await p.fill("#cdsFind", ""); assert.deepEqual(await rows(), ["Briefing"]);
+  } finally { await x.end(); }
+});
