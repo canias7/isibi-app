@@ -1327,6 +1327,22 @@
   // app's own sentences that say Mate. What is in quotes is somebody's words and stays, and so does "a Mate", "your Mate" or "Mate settings".
   const me = () => (GLS() ? GL.name() : 'Mate'), meH = () => esc(me());
   const meSay = (t) => (GLS() ? String(t == null ? '' : t).replace(/“[^”]*”|"[^"\n]*"|`[^`]*`|(\b(?:an?|your|this|that|the|other|another|which|no|new|first|main|each|every|one)\s+)?\bMate\b(?!\s+settings\b)/gi, (x, a) => (/^Mate$/.test(x) && !a ? me() : x)) : t);
+  // THE GRAY LINES' WORDS (2027-01-01): the same small thing says the same plain words in Coder's chat and in a Mate's, also in an older chat and from a
+  // computer whose app is older. What the line no longer spells out (the exit code, what it goes on from) is on it with the mouse.
+  const BG_ENDS = [[/^completed \(exit code (.+)\)$/, 'finished'], [/^failed with exit code (-?\d+)$/, 'ended, but it didn’t work'], [/^was stopped after reaching its background time limit$/, 'reached its time limit and was stopped'], [/^was stopped: its output passed (5 GB)$/, 'was stopped: it wrote too much'], [/^was stopped because the system is running low on memory$/, 'was stopped: the computer was running out of memory'], [/^appears to be waiting for interactive input$/, 'looks stuck, waiting for an answer to be typed'], [/^(?:was stopped|ended)$/, '']];
+  function lineWords(e) {
+    const t = noColor(e && e.text), who = GLOOPY ? me() : 'Coder'; let m;
+    if (/^\/clear · Started a new conversation with empty context\./.test(t)) return { text: t.replace(/^\/clear · Started a new conversation with empty context\. /, 'New start. ').replace('Coder\'s machine, its files and the branch stay as they are, and so does the memory.', 'Your files, the branch and the memory stay as they are.') };
+    const goesOn = who + ' goes on from a summary of what came before.';
+    if (t === 'Conversation compacted') return { text: 'This chat was made shorter' + (e.compacted && e.compacted.trigger === 'auto' ? ', to make room' : '') + '. You still see all of it.', tip: goesOn };
+    if ((m = /^Compacted: the (conversation so far|earlier part of this chat|earlier steps of this job) (?:is|are) now a summary for .+?( \(kept in focus: [\s\S]*\))?(, to make room)?\.(?: The chat still shows (?:it|them) all\.)?$/.exec(t))) {
+      const steps = /steps/.test(m[1]); return { text: (steps ? 'The earlier steps were made shorter' : 'This chat was made shorter') + (m[2] ? m[2].replace('kept in focus', 'kept in mind') : '') + (m[3] || '') + '. You still see all of ' + (steps ? 'them' : 'it') + '.', tip: goesOn };
+    }
+    if ((m = /^Background command "([\s\S]+)" ([^"]+)$/.exec(t))) for (const [re, say] of BG_ENDS) { const x = re.exec(m[2]); if (x) return { text: '“' + m[1] + '” ' + (say || m[2]), tip: !x[1] || x[1] === '0' ? '' : x[1] === '5 GB' ? 'It wrote more than 5 GB.' : 'Exit code ' + x[1] }; }
+    const end = e && e.end && /^exit (-?\d+)$/.exec(String(e.end.label || '')); return { text: t, tip: end ? 'Exit code ' + end[1] : '' };
+  }
+  /** One of them drawn. */
+  const lineHTML = (e, cls = '') => { const w = lineWords(e), h = esc(meSay(w.text)); return '<div class="cd-localnote' + cls + '"' + (w.tip ? ' data-tip="' + esc(w.tip) + '"' : '') + '>' + h + '</div>'; };
   // (Replies, reactions, hand-overs and suggested routines in a Mate's chat: mate-touch.js, 2026-12-25.)
   const MM = () => (GLS() ? GL.marks : null), userPut = (out, e, i, h) => (MM() ? MM().user(out, e, i, h) : out.push(h));
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw(), askX: () => ({ ...askX(), mate: false, who: () => 'Coder' }) }) : { html: () => '', outcome: () => '' };
@@ -2879,7 +2895,7 @@
       else if ((e.type === 'text' || e.type === 'done') && typeof e.text === 'string' && e.text.trim() && e.quiet !== true) out.push('<div class="cd-ai">' + prose(e.text) + '</div>');
       else if (e.type === 'chatmsg') out.push(chatMsgHTML(e, true));
       else if (e.type === 'bash') { if (!(ends[e.id] && ends[e.id].ran === false)) out.push('<div class="cd-shared-step">' + seeAll(stepWords(e).slice(0, 200)) + '</div>'); }
-      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push(lineHTML(e, e.warn === true ? ' cd-note-warn' : ''));
     }
     return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (!c.repo && c.project ? 'Project: ' + esc(c.project) : c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span>' + (c.guide && c.mine ? '<button type="button" class="cd-btn-2" data-cpx="guide-stop" data-cpx-guide="' + esc(c.id) + '">Stop sharing</button>' : '') + '<a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
@@ -7411,7 +7427,7 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
       else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(meSay(noColor(e.text))) + '</div>');
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : lineHTML(e, e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : ''));
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
       else if (e.type === 'startup') return;

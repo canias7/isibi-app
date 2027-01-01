@@ -28,7 +28,7 @@ test("AS1 past the limit: summarized in the middle of a turn's tools; the rules,
     const after = words(reqs[at + 1]);
     for (const t of ["THE SUMMARY: fixing the cart.", "RULE-ONE: always use tabs.", "RULE-TWO: no semicolons.", "export const total", "the notes"]) assert.ok(after.includes(t), "after it: " + t);
     assert.ok(words(reqs[at + 2]).includes("Write the tests"), "the task list is as it was");
-    assert.match(await chatText(p), /Conversation compacted/);
+    assert.match(await chatText(p), /This chat was made shorter/);
     assert.deepEqual(await mine(p), ["Fix the cart", "Fix the total and write notes"]);
     await send(p, "and now?"); await quiet(p, "Still here.");
     assert.ok(words(reqs.at(-1)).includes("THE SUMMARY: fixing the cart."), "the next message goes on from it");
@@ -71,7 +71,7 @@ test("AS3 several in a row, in one chat: each summary holds the one before, and 
     assert.equal(sums, 3);
     assert.ok(seen[1].includes("SUMMARY 1.") && seen[2].includes("SUMMARY 2."));
     assert.deepEqual(await mine(p), ["Fix the cart", "message 1", "message 2", "message 3", "message 4"]);
-    assert.equal((await chatText(p)).match(/Conversation compacted/g).length, 3);
+    assert.equal((await chatText(p)).match(/This chat was made shorter/g).length, 3);
     assert.deepEqual(errors, []);
   });
 });

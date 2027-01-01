@@ -221,7 +221,7 @@ test("LC8 in the browser: /context, /compact, /context again, /status and /clear
     await send(p, "/context");
     await p.waitForFunction(() => document.body.textContent.includes("No context usage yet"));
     await send(p, "/compact keep the cart work");
-    await p.waitForFunction(() => document.body.textContent.includes("Compacted: the conversation so far"));
+    await p.waitForFunction(() => document.body.textContent.includes("This chat was made shorter"));
     const turn = (await calls(p)).find((c) => c[2] === "/turn")[3];
     assert.deepEqual(turn.compact, { focus: "keep the cart work" });
     assert.equal(turn.cpUsers, 2);
@@ -239,7 +239,7 @@ test("LC8 in the browser: /context, /compact, /context again, /status and /clear
     await send(p, "/status");
     await p.waitForFunction(() => document.body.textContent.includes("Folder: Ana’s MacBook: /Users/ana/projects/shop"));
     await send(p, "/clear");
-    await p.waitForFunction(() => document.body.textContent.includes("Started a new conversation with empty context"));
+    await p.waitForFunction(() => document.body.textContent.includes("New start. Your files"));
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/rewind" && c[3] && c[3].clear === true));
     const save = JSON.parse(api.filter((x) => x[1].endsWith("/local-save")).pop()[2]);
     assert.deepEqual([save.messages, save.context], [[], null]);
