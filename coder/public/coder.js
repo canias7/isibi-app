@@ -2829,7 +2829,7 @@
         '<p class="cd-sure-text cd-share-warn">' + esc(SHARE_WARN) + '</p>' +
         (vis === 'public' ? '<div class="cd-share-link"><input readonly id="cdShareLink" aria-label="Link" value="' + esc(shareLink(id)) + '"><button type="button" id="cdShareCopy">' + (copied ? 'Copied' : 'Copy link') + '</button></div><p class="cd-share-note">' + (mine ? 'People who open the link see the chat as it was when you shared it. What came after is not in it. Your GitHub name shows on it.' : 'People who open the link see the chat as it is then; it doesn’t update as they watch. Your GitHub name shows on it.') + '</p>' + (mine && localHere(p) ? '<button type="button" class="cd-btn-2" id="cdShareAgain"' + (busy ? ' disabled' : '') + '>' + (fresh ? 'Updated' : 'Update the shared copy') + '</button>' : '') : '') +
         (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdShareDone">Done</button></div>';
+        '<div class="cd-sure-row"><button type="button" class="cd-am-done" id="cdShareDone">Done</button></div>';
     };
     const end = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') end(); };
@@ -10167,7 +10167,7 @@
     };
     window.addEventListener('keydown', key, true);
   }
-  /** "Add local connector" (owner-approved mockup, 2026-12-14): Web address or Command, one field; name, keys and save for under
+  /** "Add local connector" (owner-approved mockup, 2026-12-14; its words, 2026-12-31): Web address or Program, one field; name, keys and save for under
    * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
     if (!p) return;
@@ -10175,9 +10175,9 @@
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add local connector');
     const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
     box.innerHTML = '<div class="cd-sure-title">Add local connector</div><div class="cd-sure-text">Runs on this computer, for chats in <b>' + esc(folder) + '</b>.</div>' +
-      '<div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Kind"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web address</button><button type="button" data-kind="computer" role="radio" aria-checked="false">Command</button></div>' +
-      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Server URL</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
-      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
+      '<div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Kind"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web address</button><button type="button" data-kind="computer" role="radio" aria-checked="false">Program</button></div>' +
+      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Its address</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
+      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">The line that starts it</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
       CX_TRUST +
       '<details class="cx-adv2"><summary>Advanced: name, keys, sign-in, save for ' + CX_CHEV + '</summary>' +
       '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" maxlength="48" autocomplete="off">' +
@@ -10196,7 +10196,7 @@
     const help = () => {
       const oa = box.querySelector('.cx-lm-oauth'); if (oa) oa.hidden = kind !== 'web';
       const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.';
-      const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the command if left empty';
+      const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the program if left empty';
     };
     box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); field().focus(); }; });
     help();
@@ -10210,7 +10210,7 @@
       e.preventDefault();
       const note = box.querySelector('.cx-addnote');
       const value = field().value.trim();
-      if (!value) { note.textContent = kind === 'web' ? 'Type the server’s address.' : 'Type the command that starts the server.'; field().focus(); return; }
+      if (!value) { note.textContent = kind === 'web' ? 'Type its address.' : 'Type the line that starts it.'; field().focus(); return; }
       const name = box.querySelector('#lmName').value.trim() || mcpGuessName(kind, value);
       // (Words that are no address gave no name, and the answer was about the name. 2026-12-22.)
       if (kind === 'web' && !name) { note.textContent = 'The web address must start with https:// (or http:// for one on this computer).'; field().focus(); return; }
