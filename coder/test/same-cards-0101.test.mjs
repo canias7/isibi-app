@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { chromium } from "./phone-site.mjs";
 import { open as coderPage, done as done1 } from "./fixtures/mate-skills-open.mjs";
 import { open as matePage, done as done2 } from "./fixtures/mate-more-open.mjs";
+import { connectors, rec, done as done3 } from "./fixtures/connectors-page.mjs";
 
-const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2]) await d(); });
+const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2, done3]) await d(); });
 const DARK = { dark: true, init: "try { localStorage.setItem('gf_theme','dark'); } catch (e) { /* a page's own frame */ }" }, VIEWS = [["computer", {}], ["phone", { phone: true, width: 390, height: 844 }], ["small phone", { phone: true, width: 320, height: 640 }], ["dark", DARK]];
 /** Each row of `sel`: what it is and says, where it stands in the first one, its size, letters and colours. */
 const calm = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => 1)); // (a phone's window comes up from the bottom)
@@ -63,4 +64,19 @@ test("SC4 with the question before a Restore open, Esc closes that question and 
       await p.click('[data-pg-restore="2"]'); await p.waitForSelector(".cd-sure-ask"); await p.keyboard.press("Escape"); await p.waitForSelector(".cd-sure-ask", { state: "detached" }); assert.equal(await p.locator(".mm-vers").count(), 1, who + ": the window stays"); assert.ok(!k.posts.some((b) => b.restore));
     } finally { await x.end(); }
   }
+});
+
+// ── 202: what to know of a connector ──
+for (const [at, o] of VIEWS) test("SC3 what to know of a connector is the gray card, in Coder and in the Mates (" + at + "): not one of ours, and its tools changed", { skip, timeout: 120e3 }, async () => {
+  const got = [], have = () => [rec("c9", "Shop orders", { custom: true, changes: { added: ["create_table"], changed: ["search"], removed: ["old_tool"] } })];
+  for (const who of ["coder", "mate"]) {
+    const x = await connectors({ ...o, ...(who === "coder" ? { gh: "on" } : {}), have: have() }), { p } = x; try {
+      await x.row("Shop orders").locator("button").first().click(); await p.waitForSelector(".mcx-say [data-cx=seen]"); const t = await p.$$eval(".mcx-say", (l) => l.map((e) => e.innerText));
+      assert.match(t[0], /^Custom connector\. It isn’t one of the connectors Go Farther checked\. Only connect servers you trust/); assert.match(t[1], /^Its tools changed since you last looked\.\nNew: Create table\nChanged: Search\nRemoved: Old tool\s+Mark as seen$/);
+      const css = await p.$eval(".mcx-say", (e) => { const s = getComputedStyle(e), b = getComputedStyle(document.querySelector(".mcx-say button")), r = getComputedStyle(document.documentElement), c = (n) => { const i = document.createElement("i"); i.style.color = r.getPropertyValue(n); e.append(i); const v = getComputedStyle(i).color; i.remove(); return v; }; return [s.backgroundColor === c("--ga-bg"), s.borderTopWidth, s.borderRadius, b.backgroundColor === c("--ga-k"), b.borderRadius, b.fontFamily === s.fontFamily]; }); assert.deepEqual(css, [true, "0px", "22px", true, "19px", true], who + ": as an ask's card");
+      got.push([(await rows(p, ".mcx-say")).map((r) => r.replace(/^DIV \|.*?\d+ \| \d+ \| (\d+) \| \d+ \|/, "$1 wide")), await rows(p, ".mcx-say + .mcx-say, .mcx-say + .mcx-say *")]); assert.equal(await fits(p), true);
+      await p.evaluate(() => document.querySelector(".mcx-say [data-cx=seen]").click()); await p.waitForFunction(() => document.querySelectorAll(".mcx-say").length === 1); assert.match(await p.innerText(".mcx-say"), /^Custom connector/); assert.deepEqual(x.errors, []);
+    } finally { await x.end(); }
+  }
+  assert.deepEqual(got[1], got[0], at);
 });
