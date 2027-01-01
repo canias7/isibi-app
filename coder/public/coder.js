@@ -9043,7 +9043,7 @@
   /** A Coder chat that runs in the cloud: it can be archived from its menus (a chat on a computer can't: owner, 2026-12-11). */
   const isCloudChat = (x) => !GLOOPY && !!x && x.where !== 'local' && !isPrivateId(x.id);
   /** A row's small sign in a chat's ⋯ menu: the ones a phone's panel has for the same rows (phone-view.js). */
-  const menuSign = (n) => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.ic ? window.gfPhoneUI.ic(n, 16) : '');
+  const menuSign = (n) => (typeof window !== 'undefined' && window.gfIcon ? window.gfIcon(n, 16) : '');
   const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + menuSign('box') + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
   /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
   const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));

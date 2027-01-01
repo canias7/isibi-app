@@ -11,6 +11,8 @@ test("CR1 archive from the chat's own menu and from its row; the Archived list; 
   // From the open chat's ⋯, while it works: it stops, and a new chat opens.
   r.hold = () => true; await r.send(ids[0], "more"); await r.gate(1);
   await o.openChat(ids[0]); await p.click(o.phone ? "#gfApp #cdPhMore" : "#cdChatMore"); assert.match(await o.text(o.phone ? ".ph-sheet" : ".cd-title-menu"), /Rename[\s\S]*Archive[\s\S]*Delete/); await shot(o, "archive-1-chat-menu");
+  // (Each row has its small sign, in the desktop app too, where the phone's own code isn't. 2027-01-01.)
+  if (!o.phone) assert.deepEqual(await p.$$eval(".cd-title-menu [role=menuitem]", (l) => l.filter((b) => !b.querySelector("svg")).map((b) => b.textContent)), []);
   setTimeout(() => r.open(), 300); if (o.phone) { await o.line("Archive"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); } else { await p.click(".cd-title-menu [data-archive]"); await p.waitForSelector("#cdNlIn"); }
   await p.waitForFunction(() => /Archived \(1\)/.test((document.querySelector("#cdSideArchived") || {}).textContent || ""));
   assert.ok(r.meta(ids[0]).archived); assert.notEqual(r.meta(ids[0]).status, "running", "its work is stopped");

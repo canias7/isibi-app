@@ -55,7 +55,7 @@
   }
   function shut(focus) { if (!open) return; open = false; tell(); if (focus) { const b = document.querySelector('[data-ce-btn]'); if (b) b.focus(); } }
   /** "Edit environment", for a cloud chat's ⋯ menu: `chat` is its row in the list. */
-  const menuItem = (chat) => (!chat || chat.where === 'local' || chat.kind === 'gloopy' || chat.agent === 'gloopy' || off ? '' : '<button type="button" role="menuitem" data-ce-chat="' + esc(chat.id) + '">' + window.gfPhoneUI.ic('gear', 16) + 'Edit environment</button>');
+  const menuItem = (chat) => (!chat || chat.where === 'local' || chat.kind === 'gloopy' || chat.agent === 'gloopy' || off ? '' : '<button type="button" role="menuitem" data-ce-chat="' + esc(chat.id) + '">' + (window.gfIcon ? window.gfIcon('gear', 16) : '') + 'Edit environment</button>');
 
   document.addEventListener('click', (e) => {
     const at = e.target && e.target.closest ? e.target : null; if (!at) return;

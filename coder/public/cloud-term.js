@@ -37,7 +37,7 @@
   new MutationObserver(() => { for (const x of T.tabs) if (x.xt) x.xt.options.theme = theme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   const button = (p) => { if (!cloud(p) || !H) return ''; const on = T.open && T.id === p.id; return '<button type="button" class="cd-hbtn cd-term-btn ct-btn' + (on ? ' is-sel' : '') + '" id="ctBtn" data-ct="toggle" aria-label="Terminal" data-tip="Terminal (Ctrl+`)" aria-pressed="' + on + '">' + H.icon + '</button>'; };
-  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="ct-item" data-ct="toggle">' + window.gfPhoneUI.ic('term', 16) + 'Terminal</button>');
+  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="ct-item" data-ct="toggle">' + (window.gfIcon ? window.gfIcon('term', 16) : '') + 'Terminal</button>');
   const cur = () => T.tabs.find((x) => x.id === T.cur) || null;
 
   let lib = null;

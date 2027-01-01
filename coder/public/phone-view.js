@@ -15,9 +15,6 @@
 (function () {
   'use strict';
   const D = document, R = D.documentElement;
-  if (/GoFartherDesktop\//.test(navigator.userAgent) || window.gofartherDesktop || location.pathname === '/pane' || !window.matchMedia) return;
-  const mq = window.matchMedia('(max-width: 760px)'), $ = (id) => D.getElementById(id);
-  const on = () => mq.matches, listOpen = () => on() && D.body.classList.contains('gf-side-open');
   const svg = (d, s, w) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const IC = {
     menu: '<path d="M4 9h16M4 15h10"/>', plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -33,6 +30,10 @@
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', box: '<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>', diff: '<path d="M12 4v10M7 9h10M7 19h10"/>', cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.6a5 5 0 0 1-.5 9.9z"/>',
   };
   const ic = (n, s, w) => svg(IC[n], s || 22, w);
+  window.gfIcon = ic; // (the small menus' signs too, in the desktop app as well, where nothing below is: coder.js menuSign, 2027-01-01)
+  if (/GoFartherDesktop\//.test(navigator.userAgent) || window.gofartherDesktop || location.pathname === '/pane' || !window.matchMedia) return;
+  const mq = window.matchMedia('(max-width: 760px)'), $ = (id) => D.getElementById(id);
+  const on = () => mq.matches, listOpen = () => on() && D.body.classList.contains('gf-side-open');
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const agent = () => (R.classList.contains('gf-msg') ? 'messages' : /^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
 
