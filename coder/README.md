@@ -3898,6 +3898,38 @@ the machine's calls go by whose chat the pass is for. A connector of the other s
 - Mates never ask for a client ID or a secret: a server that gives no codes itself is refused (`CANT_LINK` in `src/mate-connectors.mjs`) and
   leaves nothing behind.
 
+**Connectors of our own** (2026-12-31; `src/own-connectors.mjs`, `src/own-servers.mjs`): for a service with no MCP server that everybody can use, or one
+that takes only an app registered with it by hand. Go Farther has its own app there, whose id and secret are two of the Worker's settings.
+- While either setting is missing the connector is nowhere: not in Discover, suggestions or a team's list, and not by its address. Whoever needs the
+  directory asks `catalogFor(env)`, never `CATALOG`. The deploy sends the settings when GitHub has them, and works without them.
+- An entry of `OWN` says the two settings, the service's sign-in (addresses, what is asked for, how it names itself, where it says who signed in), and
+  how a company approves it. The next ones are an entry here, their two settings (in `deploy-coder.yml`, the table of secrets below and
+  `test/plan-paths.test.mjs`) and, where needed, a server.
+- Our secret is read from the settings at each token call. A kept sign-in has only the app's id and whose it is (`client.own`). Trouble with the app
+  itself, like a secret that ran out, ends nobody's sign-in: they are told to try later.
+- A server of ours is answered inside the Worker (`httpSession` asks `ownServer(url)`): its address is only a name, nothing is sent there and no
+  route leads to it. Each request brings the one account's sign-in, and the tools have nothing else. To all other code it is a connector like any other.
+- A company that has to approve first: the page says so in one sentence, with a link for its administrator (`/api/coder/connectors/approve/<name>`),
+  which goes on to the service's own page for that. What the service wrote is never shown.
+
+*Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts: 45 tools for Outlook mail, calendar
+and contacts, OneDrive, Excel, Word and PowerPoint files, OneNote and To Do. Its app needs `offline_access`, `User.Read`, `Mail.ReadWrite`, `Mail.Send`,
+`Calendars.ReadWrite`, `Contacts.ReadWrite`, `Files.ReadWrite`, `Notes.ReadWrite` and `Tasks.ReadWrite` (delegated; none needs an admin by itself),
+and the return address `/api/coder/connectors/callback` of each copy of the site that uses it.
+- A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).
+- A tool that acts on something by its id is given its title or subject too, which is on the card and is checked first. A mail goes to exactly the people
+  given, with no more. Nothing is deleted for good, and nothing is asked for twice when its answer was lost.
+- A file is saved through an upload session, with the mark of the version that was seen, so nobody's change is written over. A Word or PowerPoint file
+  goes to the computer as it is, is changed there and comes back through `start_upload`, an address of Microsoft's for that one file.
+- Excel: a work account's workbook is changed by Excel at Microsoft. Microsoft has that for work and school accounts only. In a personal account's,
+  `ms365-xlsx.mjs` writes only the cells asked for and leaves every other part byte for byte; what can't be done so (a merged cell, a protected
+  sheet, a signed workbook, a table with totals) is refused, and it says to take the file to the computer.
+- Work and school accounts only: Excel's own functions at Microsoft, when others are free, and links for the company.
+- Teams, SharePoint and Planner would each be another list of tools in `ms365.mjs`, with what they ask for added to the entry.
+
+Tests, all with a made-up Microsoft (`test/fixtures/graph-rig.mjs`): `own-connectors-1231`, `ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`,
+and the page in `ms365-page-1231`.
+
 **Several accounts** (2026-12-27; `container/connector-accounts.mjs`, `viewOf` in `src/coder-mcp.mjs`): one connector, one row, one switch and one
 set of tool permissions, with up to `ACCOUNTS_MAX` (5) sign-ins behind it.
 - The record's own sign-in is the first account and its id is the connector's, so what was there before is not rewritten. The others are in
