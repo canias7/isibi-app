@@ -1,6 +1,6 @@
 // ONENOTE (2026-12-31): notebooks and sections, pages found by their title, read, made and added to. Needs Notes.ReadWrite. Microsoft has no search in
 // what pages say, so there is none here; and nothing in a page is changed or deleted, only added at its end.
-import { Say, cutText } from "./own-words.mjs";
+import { Say, cutText, called } from "./own-words.mjs";
 import { part } from "./ms365-graph.mjs";
 import { sameTitle, titled } from "./ms365-mail.mjs";
 import { unesc, attr } from "./ms365-office.mjs";
@@ -14,7 +14,7 @@ async function sections(g) {
   for (const b of books) { out.push(...(b.sections || []).map((s) => ({ id: s.id, path: b.displayName + "/" + s.displayName, book: b.id }))); for (const k of b.sectionGroups || []) await inner(k, b.displayName + "/" + k.displayName, 1, b.id); } return { books, all: out, more };
 }
 async function sectionOf(g, name) {
-  const { all, more } = await sections(g), low = String(name).trim().replace(/^\/+|\/+$/g, "").toLowerCase(), hit = all.filter((s) => s.path.toLowerCase() === low), some = hit.length ? hit : all.filter((s) => s.path.toLowerCase().endsWith("/" + low));
+  const { all, more } = await sections(g), n = String(name).replace(/^\s*\/+|\/+\s*$/g, ""), hit = called(all, (s) => s.path, n), low = "/" + n.trim().toLowerCase(), some = hit.length ? hit : all.filter((s) => s.path.trim().toLowerCase().endsWith(low));
   if (some.length !== 1) throw new Say("Not done: there " + (some.length ? "are several sections" : "is no section") + " called “" + String(name).slice(0, 100) + "” in OneNote. There are: " + (some.length ? some : all).slice(0, 80).map((s) => "“" + s.path + "”").join(", ") + "." + (more ? " " + NOT_ALL : "")); return some[0];
 }
 async function books(g) { const { books: b, all, more } = await sections(g); return !b.length ? "There are no notebooks in OneNote." : b.length + (b.length === 1 ? " notebook" : " notebooks") + ", with their sections:\n" + b.map((x) => { const own = all.filter((s) => s.book === x.id); return own.map((s) => "- " + s.path).join("\n") || "- " + x.displayName + " (no sections)"; }).join("\n") + (more ? "\n" + NOT_ALL : ""); }

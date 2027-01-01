@@ -5,8 +5,8 @@
 // acts on it by its id is given the mail's subject too, which is checked before anything is done or anything of it is said. Nothing is ever deleted for
 // good: "delete" moves to Deleted Items.
 // Ids are asked for as ones that stay when a mail moves to another folder (Prefer: IdType="ImmutableId").
-import { Say, cutText } from "./own-words.mjs";
-import { part, each } from "./ms365-graph.mjs";
+import { Say, cutText, called } from "./own-words.mjs";
+import { part, each, outcome } from "./ms365-graph.mjs";
 import { zoneOf, when, dayOf, said, saidDay, dueDay, msOf, iso } from "./ms365-time.mjs";
 import { showFile, ownFile, isShared, fileBytes, b64of, mb } from "./ms365-files.mjs";
 
@@ -16,7 +16,7 @@ export const NO_SUBJECT = "(no subject)", BODY_MAX = 200_000, TO_MAX = 100;
 const SEEN = 1000, ATTACH_ONE = 2_900_000, ATTACH_ALL = 25_000_000, PIECE = 3_200_000;
 
 /** A subject or a title as it is said, and asked for again: one of nothing but spaces is none. */
-export const titled = (s, none = NO_SUBJECT) => (String(s || "").trim() ? String(s) : none);
+export const titled = (s, none = NO_SUBJECT) => (flat(s) ? String(s) : none);
 
 // ── PEOPLE ──
 export const person = (x) => { const e = (x && x.emailAddress) || {}, n = String(e.name || "").trim(), a = String(e.address || "").trim(); return n && n.toLowerCase() !== a.toLowerCase() ? n + (a ? " <" + a + ">" : "") : a || "(nobody)"; };
@@ -55,7 +55,7 @@ export async function folderOf(g, name) {
     if (own && own.id !== await idAt(g, k)) return { at: own.id, name: own.displayName };
     return { at: k, name: { inbox: "Inbox", drafts: "Drafts", sentitems: "Sent Items", deleteditems: "Deleted Items", junkemail: "Junk Email", archive: "Archive", outbox: "Outbox" }[k] };
   }
-  const all = await folders(g), hit = all.filter((f) => f.path.toLowerCase() === low), some = hit.length ? hit : all.filter((f) => f.name.toLowerCase() === low);
+  const all = await folders(g), whole = String(name).replace(/^\s*\/+|\/+\s*$/g, ""), hit = called(all, (f) => f.path, whole), some = hit.length ? hit : called(all, (f) => f.name, whole);
   if (some.length === 1) return { at: some[0].id, name: some[0].path };
   throw new Say(some.length ? "Not done: there are several folders called “" + n + "”: " + some.map((f) => "“" + f.path + "”").join(", ") + ". Say which, with its whole path." : "Not done: there is no mail folder called “" + n + "”. There are: " + all.slice(0, 60).map((f) => "“" + f.path + "”").join(", ") + (all.length > 60 ? " and " + (all.length - 60) + " more" : "") + "." + (all.cut ? " " + NOT_ALL : ""));
 }
@@ -108,7 +108,7 @@ const FILE_OF = "\"id\", \"subject\" and \"attachment\"";
 const cardOf = (x) => [x.displayName, x.jobTitle, x.companyName, ...(x.emailAddresses || []).map((e) => e.address), x.mobilePhone, ...(x.businessPhones || []), ...(x.homePhones || []), x.personalNotes].filter(Boolean).join("\n");
 /** One attachment: { name, type, bytes } , or { text } for a mail, an invite or a contact inside a mail (`from`: on from there), or a link. */
 export async function attachment(g, id, which, max, from = 0) {
-  const all = await attachmentsOf(g, id), low = String(which).trim().toLowerCase(), hit = all.filter((f) => f.id === which), some = hit.length ? hit : all.filter((f) => String(f.name || "").toLowerCase() === low);
+  const all = await attachmentsOf(g, id), low = String(which).trim().toLowerCase(), hit = all.filter((f) => f.id === which), same = hit.length ? hit : all.filter((f) => String(f.name || "").toLowerCase() === low), some = same.length ? same : all.filter((f) => flat(f.name) === flat(which));
   if (some.length !== 1) throw new Say(some.length ? "Not done: that mail has several attachments called “" + which + "”. Give the attachment’s id, as read_mail says it when it is given that mail’s id and subject." : "That mail has no attachment “" + String(which).slice(0, 100) + "”." + (all.length ? " It has: " + all.map((f) => "“" + f.name + "”").join(", ") + "." : ""));
   const f = some[0], at = "/me/messages/" + part(id) + "/attachments/" + part(f.id), kind = String(f["@odata.type"] || "");
   if (/itemAttachment/i.test(kind)) {
@@ -207,7 +207,7 @@ const toWhom = (a) => [...(a.to || []), ...(a.cc || []), ...(a.bcc || [])].join(
 const someone = (a) => { if (![a.to, a.cc, a.bcc].some((l) => l && l.length)) throw new Say("Not done: say whom it goes to, in \"to\"."); };
 async function draft(g, a) {
   if (a.reply_to && a.forward_of) throw new Say("Not done: a draft is either a reply or a forward, not both.");
-  const d = await ifLost(DRAFT_LOST, () => draftOf(g, a)); return "The draft is in Drafts, not sent. Subject: “" + titled(d.subject) + "”" + (people(d.toRecipients) ? ", to " + people(d.toRecipients) : ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
+  const d = await ifLost(DRAFT_LOST, () => draftOf(g, a)); return "The draft is in Drafts, not sent. Subject: “" + titled(d.subject) + "”" + ([["to", d.toRecipients], ["cc", d.ccRecipients], ["bcc", d.bccRecipients]].map(([k, l]) => people(l) && ", " + k + " " + people(l)).join("") || ", to nobody yet") + withThem(d.files) + ".\nId: " + d.id + "\nTo send it use send_draft; the person can also change and send it in Outlook.";
 }
 async function send(g, a) {
   someone(a); let files = [];
@@ -220,13 +220,16 @@ async function reply(g, a) { someone(a); await one(g, a); const d = await sendNe
 async function forward(g, a) { someone(a); await one(g, a); const d = await sendNew(g, { ...a, subject: "", forward_of: a.id }); return "Forwarded to " + toWhom(a) + ": “" + (d.subject || NO_SUBJECT) + "”" + withThem(d.files) + "."; }
 
 // ── BY ITS ID, AND CHECKED ──
-const flat = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+/** A mail's words, to hold what was said of them against them: the same whatever the lines, the spaces, the kind of quotes and dashes, and signs nobody sees. */
+const wordsOf = (t) => String(t || "").normalize("NFKC").replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "").replace(/[“”„«»]/g, "\"").replace(/[‘’‚`´]/g, "'").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, " ").trim();
+// (A title the same way, since an AI gives one back as it would write it: “Here’s” with a straight apostrophe. Of one the marks for the reading direction don't count either.)
+const flat = (s) => wordsOf(String(s || "").replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufe0e\ufe0f]/g, "")).toLowerCase();
 // (A Mate reads mail without its sign-in codes: each stands there as these five points, container/gloopy-codes.mjs HIDDEN, and so it is in the subject it gives
 // back. They count for one short thing that looks like a code, and for nothing else.)
 const CODE = "(?:\\d(?:[ -]?\\d){3,7}|[a-z0-9]{3,4}-[a-z0-9]{3,4}|(?=[a-z]*\\d)[a-z0-9]{5,10})", HID = "•••••";
 /** Whether a title that was given is this one: the same words; a long one may have been cut, with "…" at its end, and a sign-in code may be hidden. */
 export const sameTitle = (given, real, none = NO_SUBJECT) => {
-  const a = flat(given), b = flat(real) || flat(none), cut = /(?:…|\.\.\.)$/.test(a) ? a.replace(/(?:…|\.\.\.)$/, "").trim() : ""; if (a === b || (cut.length >= 12 && b.startsWith(cut))) return true;
+  const a = flat(given) || flat(none), b = flat(real) || flat(none), cut = /(?:…|\.\.\.)$/.test(a) ? a.replace(/(?:…|\.\.\.)$/, "").trim() : ""; if (a === b || (cut.length >= 12 && b.startsWith(cut))) return true;
   const n = a.split(HID).length - 1; if (!n || n > 5) return false; const like = (t) => t.split(HID).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(CODE);
   return new RegExp("^" + like(a) + "$").test(b) || (cut.length >= 12 && new RegExp("^" + like(cut)).test(b));
 };
@@ -235,8 +238,7 @@ const itsSubject = (x, m) => { if (!sameTitle(x.subject, m.subject)) throw new S
 export const checked = async (g, x) => itsSubject(x, await g.get("/me/messages/" + part(x.id), { $select: "id,subject,isDraft,toRecipients,ccRecipients,bccRecipients,categories" }, ID));
 /** The same for a tool that is about one mail: its no is a sentence by itself. */
 const alone = (m) => m.catch((e) => { if (e instanceof Say && e.message.startsWith("not done")) throw new Say("N" + e.message.slice(1) + "."); throw e; }), one = (g, a) => alone(checked(g, a));
-/** A mail's words, to hold what was said of them against them: the same whatever the lines, the spaces and the kind of quotes and dashes. */
-const wordsOf = (t) => String(t || "").normalize("NFKC").replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "").replace(/[“”„«»]/g, "\"").replace(/[‘’‚`´]/g, "'").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, " ").trim(), WHOLE = 1500, START = 1000;
+const WHOLE = 1500, START = 1000;
 /** Whether these are its words: all of them, or of a long mail its beginning with … after it. */
 const itsWords = (said, real) => { const s = wordsOf(said), r = wordsOf(real), b = s.replace(/\s?\.{3}$/, ""); return s === r || (r.length > WHOLE && b !== s && b.length >= START && r.startsWith(b)); };
 async function sendIt(g, a) {
@@ -254,7 +256,7 @@ async function sendIt(g, a) {
 }
 export async function acted(list, done, fn) {
   const r = await each(list, fn), bad = r.map((x, i) => [x, list[i]]).filter(([x]) => x.no), n = list.length - bad.length;
-  const words = (n ? done(n) : "Nothing was changed.") + (bad.length ? "\nNot these:\n" + bad.map(([x, m]) => "- “" + m.subject + "”: " + x.no).join("\n") : "");
+  const words = outcome(n ? done(n) : "", bad.map(([x, m]) => [m.subject, x.no]));
   if (!n) throw new Say(words); return words;
 }
 export const mails = (n) => n + (n === 1 ? " mail" : " mails");

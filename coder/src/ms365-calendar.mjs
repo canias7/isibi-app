@@ -36,6 +36,8 @@ async function calendarOf(g, name, edit = false) {
 async function listCalendars(g) {
   const l = await calendars(g); return l.map((c) => "- " + c.label + ": " + [c.isDefaultCalendar ? "the main one" : c.shared ? "shared by " + c.by : "their own", c.canEdit === false ? "can only be looked at" : "can be changed"].join(", ")).join("\n") || "There are no calendars.";
 }
+/** An event that is asked for by its id. (One of somebody else's calendar is found only through that calendar: looking for it again would give the same id again.) */
+const found = (a, e) => e.catch((x) => { throw x instanceof Say && !a.calendar && /^That isn’t there any more/.test(x.message) ? new Say("That event isn’t there in the person’s own calendars. If its id came from a list of somebody else’s calendar, give that one’s name in \"calendar\" too; otherwise look for it again.") : x; });
 /** The event `e`, if it has the title that was given. */
 const itsTitle = (a, e) => { if (!sameTitle(a.title, e.subject, NO_TITLE)) throw new Say("Not done: the event with that id is “" + titled(e.subject, NO_TITLE) + "”, not “" + String(a.title).slice(0, 100) + "”."); return e; };
 /** When an event is: "Mon 2026-12-28 10:05 to 11:00", "Mon 2026-12-28, all day". (A whole day has no zone: its date is as it is written.) */
@@ -58,11 +60,11 @@ async function list(g, a) {
   return r.items.length + (r.items.length === 1 ? " event" : " events") + (c.name ? " in “" + c.name + "”" : "") + ". Times are in " + tz + ".\n\n" + r.items.map((e, i) => {
     const mine = (e.responseStatus || {}).response, n = others(e).length;
     return (i + 1) + ". " + whenSaid(e, tz) + ": “" + titled(e.subject, NO_TITLE) + "”" + (placeSaid(e) ? ", at " + placeSaid(e) : "") + (e.isCancelled ? ", cancelled" : "") + (e.type && e.type !== "singleInstance" ? ", repeats" : "") + (e.showAs === "free" ? ", shown as free" : "") + (e.isOrganizer === false ? ", from " + person(e.organizer) + " (" + (answers[mine] || "no answer yet") + ")" : n ? ", with " + n + (n === 1 ? " other" : " others") : "") + "\n   id: " + e.id;
-  }).join("\n") + (r.more ? "\n\nThere are more. Ask again from a later day, or for fewer days." : "") + tail;
+  }).join("\n") + (r.more ? "\n\nThere are more. Ask again from a later day, or for fewer days." : "") + (c.shared ? "\nTo read or change one of these give \"calendar\": \"" + c.name + "\" too." : "") + tail;
 }
 const repeatSaid = (p) => { const x = p.pattern || {}, r = p.range || {}, n = x.interval || 1, unit = { daily: "day", weekly: "week", absoluteMonthly: "month", relativeMonthly: "month", absoluteYearly: "year", relativeYearly: "year" }[x.type] || "time"; return "every " + (n > 1 ? n + " " + unit + "s" : unit) + ((x.daysOfWeek || []).length ? " on " + (/^relative/.test(x.type) ? "the " + x.index + " " : "") + x.daysOfWeek.join(", ") : "") + (r.type === "endDate" ? ", until " + r.endDate : r.type === "numbered" ? ", " + r.numberOfOccurrences + " times" : ""); };
 async function read(g, a) {
-  const tz = zoneOf(a.time_zone), e = itsTitle(a, await g.get((await calendarOf(g, a.calendar)).one(a.id), { $select: LIST + ",body,recurrence,onlineMeeting,onlineMeetingUrl,reminderMinutesBeforeStart,isReminderOn" }, TEXT)), join = (e.onlineMeeting && e.onlineMeeting.joinUrl) || e.onlineMeetingUrl || "", o = others(e);
+  const tz = zoneOf(a.time_zone), e = itsTitle(a, await found(a, g.get((await calendarOf(g, a.calendar)).one(a.id), { $select: LIST + ",body,recurrence,onlineMeeting,onlineMeetingUrl,reminderMinutesBeforeStart,isReminderOn" }, TEXT))), join = (e.onlineMeeting && e.onlineMeeting.joinUrl) || e.onlineMeetingUrl || "", o = others(e);
   return "“" + titled(e.subject, NO_TITLE) + "”" + (e.isCancelled ? " (cancelled)" : "") + "\nWhen: " + whenSaid(e, tz) + " (" + tz + ")" + (e.recurrence ? "\nRepeats: " + repeatSaid(e.recurrence) : e.seriesMasterId ? "\nOne of a series that repeats." : "") + (placeSaid(e) ? "\nWhere: " + placeSaid(e) : "") + (join ? "\nOnline: " + join : "") +
     "\nOrganizer: " + (e.isOrganizer ? "this account" : person(e.organizer) + "\nThis account’s answer: " + (answers[(e.responseStatus || {}).response] || "no answer yet")) + (o.length ? "\nInvited:\n" + o.map((x) => "- " + person(x) + ": " + (answers[(x.status || {}).response] || "no answer yet") + (x.type === "optional" ? " (optional)" : "")).join("\n") : "") +
     (e.isReminderOn ? "\nReminder: " + e.reminderMinutesBeforeStart + " minutes before" : "") + "\nId: " + e.id + "\n\n" + cutText((e.body && e.body.content) || "", a.from_character || 0, a.calendar ? "\"id\", \"title\" and \"calendar\"" : "\"id\" and \"title\"");
@@ -87,7 +89,7 @@ async function free(g, a) {
     for (const [s, e] of busy) { if (e <= t) continue; if (s >= end) break; if (s - t >= need) gaps.push([t, s]); t = Math.max(t, e); } if (end - t >= need) gaps.push([t, end]);
     if (gaps.length) { n += gaps.length; out.push("- " + saidDay(d) + ": " + gaps.map(([x, y]) => wall(x, tz).slice(11) + "–" + (y === nextDay(day, tz) ? "24:00" : wall(y, tz).slice(11))).join(", ")); }
   }
-  return (out.length ? "Free for at least " + need / 60_000 + " minutes" + (a.with && a.with.length ? ", for everybody" : "") + ", between " + (a.day_start || "09:00") + " and " + (a.day_end || "18:00") + (a.weekends ? "" : ", Monday to Friday") + " (" + tz + "):\n" + out.join("\n") : "There is no time of " + need / 60_000 + " minutes free then. Look at other days, or for a shorter time.") + (blind.length ? "\nTheir calendar can’t be seen, so they are not counted: " + blind.join(", ") + "." : "") + (own.more ? "\nThere are very many events, and not all were counted." : "");
+  return (out.length ? "Free for at least " + need / 60_000 + " minutes" + (a.with && a.with.length ? (!blind.length ? ", for everybody" : a.with.length > blind.length ? ", for everybody whose calendar can be seen" : ", in this account’s own calendar") : "") + ", between " + (a.day_start || "09:00") + " and " + (a.day_end || "18:00") + (a.weekends ? "" : ", Monday to Friday") + " (" + tz + "):\n" + out.join("\n") : "There is no time of " + need / 60_000 + " minutes free then. Look at other days, or for a shorter time.") + (blind.length ? "\nTheir calendar can’t be seen, so they are not counted: " + blind.join(", ") + "." : "") + (own.more ? "\nThere are very many events, and not all were counted." : "");
 }
 
 // ── MADE ──
@@ -122,10 +124,15 @@ async function invite(g, a) { if (!(a.people || []).length && !(a.optional_peopl
 // ── BY ITS ID, AND CHECKED ──
 /** The event with this id, or with `whole_series` the series it is one of, its title checked; `at`: its address, `cal`: its calendar. */
 async function event(g, a, edit = true) {
-  const q = { $select: "id,subject,start,end,isAllDay,organizer,isOrganizer,attendees,seriesMasterId,type,isCancelled,isOnlineMeeting,body,recurrence" }, cal = await calendarOf(g, a.calendar, edit); let e = itsTitle(a, await g.get(cal.one(a.id), q, ID));
+  const q = { $select: "id,subject,start,end,isAllDay,organizer,isOrganizer,attendees,seriesMasterId,type,isCancelled,isOnlineMeeting,body,recurrence" }, cal = await calendarOf(g, a.calendar, edit); let e = itsTitle(a, await found(a, g.get(cal.one(a.id), q, ID)));
   // (The id of a whole series, as create_event gives it: only when that is said, so the card says it too.)
   if (!a.whole_series && (e.type === "seriesMaster" || e.recurrence)) throw new Say("Not done: that id is the whole series. For all of it give \"whole_series\": true; for one of them take its id from list_events.");
   if (a.whole_series && e.seriesMasterId) e = await g.get(cal.one(e.seriesMasterId), q, ID); return { ...e, at: cal.one(e.id), cal };
+}
+/** Whether an event that repeats like this (`p`, its pattern) can fall on the day of `ms`. */
+function falls(p, ms, tz) {
+  const day = dayOf(ms, tz), [y, m, d] = day.split("-").map(Number), on = !(p.daysOfWeek || []).length || p.daysOfWeek.some((x) => small(x) === WEEK[new Date(day + "T00:00:00Z").getUTCDay()]), type = small(p.type);
+  if (/yearly$/.test(type) && p.month && p.month !== m) return false; return /^absolute/.test(type) ? !p.dayOfMonth || p.dayOfMonth === d || (p.dayOfMonth > d && d === new Date(Date.UTC(y, m, 0)).getUTCDate()) : on;
 }
 async function change(g, a) {
   const tz = zoneOf(a.time_zone), e = await event(g, a), out = {}, had = others(e); if (e.isOrganizer === false) throw new Say("Not done: only " + person(e.organizer) + ", who organizes it, can change it. Write to them, or answer the invite with answer_invite.");
@@ -141,6 +148,8 @@ async function change(g, a) {
       const long = !a.end ? e0 - s0 : a.start ? n.ms - s.ms : on(n.ms, over ? nextDay(s0, tz) : s0) - s0; s = { ms: a.start ? on(s.ms) : s0 }; n = { ms: s.ms + long };
       // (Looked at from far away it may be another day there: then it would be moved to a day it doesn't repeat on.)
       const p = e.recurrence.pattern || {}, wd = WEEK[new Date(dayOf(s.ms, tz) + "T00:00:00Z").getUTCDay()]; if (p.type === "weekly" && (p.daysOfWeek || []).length && !p.daysOfWeek.some((d) => small(d) === wd)) throw new Say("Not done: in the time zone " + tz + " this series falls on a " + wd[0].toUpperCase() + wd.slice(1) + ", but it repeats on " + p.daysOfWeek.join(", ") + ". Give its times in the time zone it was made in.");
+      // (A day it doesn't fall on is asked for because the days are meant to change, and the card says that day. Only the time would have: so nothing is done.)
+      if (a.start ? !falls(p, when(a.start, tz, "start").ms, tz) : !falls(p, when(a.end, tz, "end").ms - 1, tz) && !falls(p, when(a.end, tz, "end").ms - DAY, tz)) throw new Say("Not done: that isn’t a day of this series, and the days of a whole series can’t be changed here, only its time. Repeats: " + repeatSaid(e.recurrence) + ". For another time give one of its own days with the new time; for other days cancel it and make a new one.");
     }
     const end = n ? (all ? nextDay(n.ms, tz) : n.ms) : all ? (e.isAllDay ? when(new Date(Date.parse(dayOf(s.ms, tz) + "T00:00:00Z") + Math.round((e0 - s0) / DAY) * DAY).toISOString().slice(0, 10), tz, "end").ms : nextDay(s.ms, tz)) : s.ms + (e0 - s0); if (end <= s.ms) throw new Say("Not done: it ends before it begins.");
     Object.assign(out, stamped(s.ms, end, all, tz, e.recurrence));

@@ -70,14 +70,16 @@
     'Mark mail as read or unread': { q: (a) => (typeof a.read === 'boolean' ? 'Mark ' + some(a.mails, 'mail') + ' as ' + (a.read ? 'read' : 'unread') + ' in %?' : 'Mark ' + some(a.mails, 'mail') + ' in %?'), no: (a) => (typeof a.read === 'boolean' ? ['read'] : []) },
     'Delete mail': mail('Delete @ from %?', { l: (a) => [(them(a) ? 'They go' : 'It goes') + ' to Deleted Items.'], bin: true }),
     'See whether out of office is on': { q: 'Check your out of office in %?' },
-    'Turn the out of office reply on or off': { q: (a) => (typeof a.on === 'boolean' ? 'Turn ' + (a.on ? 'on' : 'off') + ' your out of office reply in %?' : 'Change your out of office reply in %?'), no: (a) => (typeof a.on === 'boolean' ? ['on'] : []), names: { text: 'People in your company get' } },
+    'Turn the out of office reply on or off': { q: (a) => (typeof a.on === 'boolean' ? 'Turn ' + (a.on ? 'on' : 'off') + ' your out of office reply in %?' : 'Change your out of office reply in %?'), no: (a) => (typeof a.on === 'boolean' ? ['on'] : []), 
+      // (One text alone is taken only where nobody is in a company, a personal account (src/ms365-mail-more.mjs setAway), or when nobody outside it is answered.)
+      names: (a) => (a.outside === 'nobody' || (has(a.text) && has(a.text_outside)) ? { text: 'People in your company get' } : { text: 'People who write get', text_outside: 'People who write get', outside: 'It answers' }) },
     'List the Inbox rules': { q: 'List your Inbox rules in %?' }, 'Make an Inbox rule': { q: 'Make this Inbox rule in %?' }, 'Change an Inbox rule': { q: 'Change this Inbox rule in %?' }, 'Delete an Inbox rule': { q: 'Delete this Inbox rule from %?', lost: true },
     'Flag mail or mark it as important': {
       q: (a) => { const m = some(a.mails, 'mail'), i = typeof a.important === 'boolean'; return a.flag === 'on' ? 'Flag ' + m + ' in %?' : a.flag === 'done' ? 'Mark ' + m + ' as followed up in %?' : a.flag === 'off' ? 'Take the flag off ' + m + ' in %?' : i && !a.flag ? 'Mark ' + m + ' as ' + (a.important ? '' : 'not ') + 'important in %?' : 'Change the flag of ' + m + ' in %?'; },
       no: (a) => (['on', 'done', 'off'].includes(a.flag) ? ['flag'] : !a.flag && typeof a.important === 'boolean' ? ['important'] : []),
     },
-    'List colour categories': { q: 'List your color categories in %?' },
-    'Put colour categories on mail, or take them off': { q: (a) => { const m = some(a.mails, 'mail'), on = count(a.add), off = count(a.remove); return on && off ? 'Change the categories of ' + m + ' in %?' : off ? 'Take categories off ' + m + ' in %?' : 'Put categories on ' + m + ' in %?'; } },
+    'List color categories': { q: 'List your color categories in %?' },
+    'Put color categories on mail, or take them off': { q: (a) => { const m = some(a.mails, 'mail'), on = count(a.add), off = count(a.remove); return on && off ? 'Change the categories of ' + m + ' in %?' : off ? 'Take categories off ' + m + ' in %?' : 'Put categories on ' + m + ' in %?'; } },
     'Make a mail folder': { q: 'Make this mail folder in %?' }, 'Rename or move a mail folder': { q: (a) => { const to = has(a.inside) || a.top === true; return (has(a.new_name) ? (to ? 'Rename and move' : 'Rename') : to ? 'Move' : 'Change') + ' this mail folder in %?'; } },
     'Delete a mail folder': { q: 'Delete this mail folder from %?', l: () => ['It goes to Deleted Items, with the mails in it.'], bin: true },
     'Delete a contact': { q: 'Delete this contact from %?', lost: true },
@@ -103,7 +105,7 @@
     'Freeze rows or columns': x((a) => ({ both: 'Keep the first rows and columns in sight in %?', rows: 'Keep the first rows in sight in %?', columns: 'Keep the first columns in sight in %?' })[lines(a)] || 'Let all rows and columns scroll again in %?', { names: { rows: 'Rows that stay', columns: 'Columns that stay' } }),
     'Make a table': x('Make a table of these cells in %?'),
     'Add a chart': x('Add this chart in %?', { vals: { kind: { column: 'Columns', bar: 'Bars', line: 'Lines', pie: 'Pie', area: 'Areas', scatter: 'Dots' } } }), 'Change a chart': x('Change this chart in %?', { names: { title: 'New title' }, plain: true }), 'Delete a chart': x('Delete this chart in %?', { l: () => ['The cells it shows stay.'] }),
-    'Add a colour rule': x('Add this color rule in %?'), 'Limit what cells take': x('Limit what goes in these cells in %?', { names: { kind: 'They take' }, vals: { kind: { list: 'One from a list', whole: 'Whole numbers', number: 'Numbers', day: 'Days', length: 'Text of a length' } } }),
+    'Add a color rule': x('Add this color rule in %?'), 'Limit what cells take': x('Limit what goes in these cells in %?', { names: { kind: 'They take' }, vals: { kind: { list: 'One from a list', whole: 'Whole numbers', number: 'Numbers', day: 'Days', length: 'Text of a length' } } }),
     'Delete rules of cells': x((a) => (a.what === 'colours' ? 'Take the color rules off these cells in %?' : a.what === 'limits' ? 'Take the limits off these cells in %?' : 'Take the rules off these cells in %?'), { no: (a) => (['colours', 'limits'].includes(a.what) ? ['what'] : []) }),
     'Write a note on a cell': x('Write this note on a cell in %?', { last: 'text' }), 'Delete a note': x('Delete this note in %?'), 'Protect or unprotect a sheet': x((a) => (typeof a.on === 'boolean' ? (a.on ? 'Protect' : 'Unprotect') + ' this sheet in %?' : 'Change the protection of this sheet in %?'), { no: (a) => (typeof a.on === 'boolean' ? ['on'] : []) }),
     // OneDrive
@@ -143,8 +145,10 @@
   }
   const bytes = (n) => (n < 1024 ? plural(n, 'byte') : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB');
 
+  // (Which sheet it is when none was named: in a workbook with several that decides what is changed. src/ms365-excel.mjs SHEET, src/ms365-excel-more.mjs)
+  const ALL_SHEETS = ['Replace in a workbook'], FIRST_SHEET = ['Write cells of a workbook', 'Add rows to a workbook', 'Empty cells of a workbook', 'Insert rows or columns', 'Delete rows or columns', 'Sort rows', 'Filter rows', 'Change how cells look', 'Set widths and heights', 'Merge or split cells', 'Freeze rows or columns', 'Make a table', 'Add a chart', 'Change a chart', 'Delete a chart', 'Add a color rule', 'Limit what cells take', 'Delete rules of cells', 'Write a note on a cell', 'Delete a note', 'Protect or unprotect a sheet'];
   function rowsOf(a, tool, T, say) {
-    const out = [], no = new Set(T.no ? T.no(a) : []), names = T.names || {}, name = (k) => (own(names, k) ? names[k] : own(NAMES, k) ? NAMES[k] : label(k)), val = (k, v) => value(k, v, say, T.vals), put = (k, v) => out.push({ k, v });
+    const out = [], no = new Set(T.no ? T.no(a) : []), names = (typeof T.names === 'function' ? T.names(a) : T.names) || {}, name = (k) => (own(names, k) ? names[k] : own(NAMES, k) ? NAMES[k] : label(k)), val = (k, v) => value(k, v, say, T.vals), put = (k, v) => out.push({ k, v });
     const every = (l) => l.map((y) => (more(y) ? y : say(y))).join(', ') || '(none)';
     /** Anything not known here: each value with the way to it, none left out. */
     const walk = (k, v, way) => {
@@ -174,7 +178,8 @@
       const cell = (c) => (c === null ? (write ? '(as it is)' : '(empty)') : c === '' ? '(empty)' : c === true ? 'TRUE' : c === false ? 'FALSE' : typeof c === 'object' ? JSON.stringify(c) : String(c));
       l.forEach((r, i) => (Array.isArray(r) ? put(from ? 'Row ' + (from + i) : l.length > 1 ? 'New row ' + (i + 1) : 'New row', r.map((c) => (more(c) ? c : cell(c))).join(' | ') || '(empty)') : out.push({ t: say(r) })));
     };
-    const rulesay = tool === 'Add a colour rule' ? colors(a, say) : null; if (rulesay) rulesay[1].forEach((k) => no.add(k));
+    const rulesay = tool === 'Add a color rule' ? colors(a, say) : null; if (rulesay) rulesay[1].forEach((k) => no.add(k));
+    const sheet = has(a.sheet) ? '' : ALL_SHEETS.includes(tool) ? 'All of them' : FIRST_SHEET.includes(tool) ? 'The first one' : ''; if (sheet) no.add('sheet');
     let end = null;
     for (const [k, v] of Object.entries(a)) {
       if (no.has(k)) { if (k === 'when') put('Colors cells', rulesay[0]); continue; }
@@ -191,13 +196,17 @@
       else if (k === 'size' && typeof v === 'number' && tool === 'Save a file from the computer in OneDrive' && Number.isInteger(v) && v >= 0) put(name(k), bytes(v));
       else if (/^(?:rows|columns)$/.test(k) && v === 0) put(name(k), 'None');
       else walk(k, v, name(k));
+      if (k === 'path' && sheet) put(name('sheet'), sheet);
     }
     if (end !== null) out.push({ t: end });
     return out;
   }
 
+  // (A field given as null is one left out: the tool leaves that as it is (src/own-servers.mjs `given`), so the card must not say "(none)", which is what it says
+  // of something that is taken away. In a row null is a cell, and stays.)
+  const sent = (v) => (Array.isArray(v) ? v.map(sent) : obj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, sent(x)])) : v);
   window.gfAskWords = function (logo, app, tool, args, say) {
-    if (!LOGOS.includes(logo)) return null; const T = own(TOOLS, tool) ? TOOLS[tool] : {}, a = obj(args) ? args : null;
+    if (!LOGOS.includes(logo)) return null; const T = own(TOOLS, tool) ? TOOLS[tool] : {}, a = obj(args) ? sent(args) : null;
     try {
       const q = (typeof T.q === 'function' ? T.q(a || {}) : T.q || '').replace('%', () => app);
       return { q, l: a && T.l ? T.l(a) : [], rows: a && Object.keys(a).length ? rowsOf(a, tool, T, say) : null, bin: !!T.bin, lost: !!T.lost, known: own(TOOLS, tool) };

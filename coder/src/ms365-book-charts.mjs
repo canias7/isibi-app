@@ -1,7 +1,7 @@
 // A WORKBOOK'S CHARTS, IN THE FILE (2027-01-01): made from a range of cells, listed, given another title, place or range, deleted. A chart is a part of its own
 // that hangs on the sheet's drawing. What a chart made elsewhere looks like stays: only its title, its place or the cells it shows are written anew.
 // And what a sheet has besides its cells, as words, for the tool that only looks.
-import { Say } from "./own-words.mjs";
+import { Say, called } from "./own-words.mjs";
 import { colName, rangeOf, rangeName, dateSaid, ROWS_MAX, COLS_MAX } from "./ms365-office.mjs";
 import { cant } from "./ms365-xlsx.mjs";
 import { parse, write, el, kid, kidsOf, nodes, deep, get, set, drop, textOf, setText, escXml, escAttr } from "./ms365-xml.mjs";
@@ -68,7 +68,7 @@ export async function makeChart(bytes, { sheet: which = "", range: all, kind, ti
   return { bytes: await e.save(), sheet: sheet.name, name, range: rangeName(r), place: rangeName(at), series: series.length };
 }
 /** The chart a tool means, by its name. */
-function named(l, name, sheet) { const x = l.filter((c) => c.name.toLowerCase() === String(name).trim().toLowerCase()); if (!x.length) throw new Say("There is no chart called “" + name + "” on “" + sheet + "”." + (l.length ? " There are: " + l.map((c) => "“" + c.name + "”").join(", ") + "." : " It has none.")); if (x.length > 1) throw cant("two charts of that sheet are called “" + name + "”"); return x[0]; }
+function named(l, name, sheet) { const x = called(l, (c) => c.name, name); if (!x.length) throw new Say("There is no chart called “" + name + "” on “" + sheet + "”." + (l.length ? " There are: " + l.map((c) => "“" + c.name + "”").join(", ") + "." : " It has none.")); if (x.length > 1) throw cant("two charts of that sheet are called “" + name + "”"); return x[0]; }
 /** Its title ("" takes it off), its place, or the cells it shows. */
 export async function changeChart(bytes, { sheet: which = "", chart, title = null, place = "", range = null, along = "" }) {
   const e = await edit(bytes), { s, sheet } = await pick(e, which), c = named(await chartsOf(e, sheet), chart, sheet.name); if (!c.ch || !c.plot) throw cant("“" + c.name + "” is a kind of chart that isn’t known here");

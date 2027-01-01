@@ -38,7 +38,7 @@ export async function answer(server, { method = "GET", headers = {}, body = "", 
     if (m.method !== "tools/call") return no(-32601, "Method not found");
     const t = server.tools.find((x) => x.name === p.name);
     if (!t) return no(-32602, "Unknown tool: " + String(p.name || "").slice(0, 100));
-    const args = p.arguments && typeof p.arguments === "object" && !Array.isArray(p.arguments) ? p.arguments : {}, wrong = wrongIn(t.input, args);
+    const args = p.arguments && typeof p.arguments === "object" && !Array.isArray(p.arguments) ? given(t.input, p.arguments) : {}, wrong = wrongIn(t.input, args);
     if (wrong) throw new Say("Not done: " + wrong + ".");
     const r = await t.run(server.open(token, net), args), out = typeof r === "string" ? { text: r } : r;
     return ok({ content: [{ type: "text", text: out.text }, ...(out.content || [])] });
@@ -56,6 +56,8 @@ const toolOut = (t) => ({ name: t.name, title: t.title, description: t.descripti
 
 const kindOf = (v) => (Array.isArray(v) ? "array" : v === null ? "null" : Number.isInteger(v) ? "integer" : typeof v);
 const fits = (want, v) => { const k = kindOf(v); return [].concat(want).some((w) => w === k || (w === "number" && k === "integer")); };
+/** What a tool was given, without what is null there: many AIs write null for what they leave out, and to a tool that is the same as left out. (Cells aren't asked about: null is one that stays.) */
+const given = (schema, v) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => { const s = Object.hasOwn(schema.properties || {}, k) ? schema.properties[k] : {}, is = (y) => y && typeof y === "object" && !Array.isArray(y); return [k, s.type === "object" && s.properties && is(x) ? given(s, x) : Array.isArray(x) && s.items && s.items.properties ? x.map((y) => (is(y) ? given(s.items, y) : y)) : x]; }));
 /** What is wrong with what a tool was given, by its own description of it, in words; "" when nothing is. A name it doesn't know is said, never left out. */
 export function wrongIn(schema, v, at = "") {
   const here = (k) => (at ? at + "." : "") + k, props = schema.properties || {};
@@ -71,7 +73,7 @@ export function wrongIn(schema, v, at = "") {
     if (Array.isArray(x)) {
       if (s.maxItems && x.length > s.maxItems) return "\"" + here(k) + "\" has too many: at most " + s.maxItems;
       if (s.minItems && x.length < s.minItems) return "\"" + here(k) + "\" is empty";
-      for (const [i, y] of s.items ? x.entries() : []) { const n = here(k) + "[" + i + "]"; if (s.items.type && !fits(s.items.type, y)) return "\"" + n + "\" is not right: it has to be " + [].concat(s.items.type).join(" or "); if (s.items.type === "object") { const w = wrongIn(s.items, y, n); if (w) return w; } }
+      for (const [i, y] of s.items ? x.entries() : []) { const n = here(k) + "[" + i + "]"; if (s.items.type && !fits(s.items.type, y)) return "\"" + n + "\" is not right: it has to be " + [].concat(s.items.type).join(" or "); if (s.items.enum && !s.items.enum.includes(y)) return "\"" + n + "\" has to be one of " + s.items.enum.map((w) => "\"" + w + "\"").join(", "); if (s.items.type === "object") { const w = wrongIn(s.items, y, n); if (w) return w; } }
     } else if (s.type === "object" && s.properties) { const w = wrongIn(s, x, here(k)); if (w) return w; }
   }
   return "";
