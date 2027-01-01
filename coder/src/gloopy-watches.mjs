@@ -406,7 +406,7 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
 /** What a delivery said, in a few words, for the notification and the Recents. */
 function githubSaid(n, p) {
   const at = p.repository.full_name + (n.number ? " #" + n.number : "");
-  return ({ pr_opened: "Pull request opened", pr_updated: "Pull request updated", pr_merged: "Pull request merged", pr_closed: "Pull request closed", review: "New review", comment: "New comment", issue: "Issue opened", ci_failed: "Checks failed", ci_passed: "Checks passed" }[n.on] || "News") + " in " + at;
+  return ({ pr_opened: "Pull request opened", pr_updated: "Pull request updated", pr_merged: "Pull request merged", pr_closed: "Pull request closed", review: p.action === "review_requested" ? "Review asked for" : "New review", comment: "New comment", issue: "Issue opened", ci_failed: "Checks failed", ci_passed: "Checks passed" }[n.on] || "News") + " in " + at;
 }
 
 // ── SET, CHANGED, STOPPED ──
