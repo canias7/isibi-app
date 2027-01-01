@@ -22,12 +22,11 @@ test("QC1 source: no link, no Notes field, boxes with counts, the card's look", 
   assert.match(ui, /const ASK_BOX_MAX = 32768;/);
   assert.match(ui, /placeholder="Type your own answer"[^\n]*<span class="cd-ask-cnt">' \+ askCnt\(a\.other\)/);
   assert.match(ui, /class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note"/);
-  // (Floating since 2026-12-16, floatcards-1216: no box round the card, no lines between its choices; the whole chat's width,
-  // so Skip and Submit end on the chat's right edge with the other floating items.)
+  // (No lines between its choices. Its size, its gray and its two round buttons are the ask card’s: cards-chat-1231.)
   assert.match(css, /\.cd-ask\{margin:8px 0;max-width:none\}/);
   assert.doesNotMatch(css.match(/\.cd-ask-row\{[^}]*\}/)[0], /border/);
   assert.match(css, /\.cd-ask-t small\{font-size:13px;color:#666/);
-  assert.match(css, /\.cd-ask-cnt\{position:absolute;right:10px;top:11px/);
+  assert.match(css, /\.cd-ask-cnt\{position:absolute;right:14px;top:14px/);
   assert.match(css, /\.cd-ask-in,\.cd-ask-note\{[^}]*resize:none;overflow:hidden/);
   assert.doesNotMatch(css, /\.cd-ask-own/);
 });
