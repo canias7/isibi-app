@@ -78,3 +78,13 @@ test("U6 a step's answer: a long list kept in part is not counted as if it were 
   const cut = answer(capStep(people(100).map((x) => JSON.stringify(x)).join("\n")), "contacts", true); assert.match(cut.head, /^Found \d\d contacts and more$/); assert.ok(cut.text.startsWith("Ana 0\nAna 1\n"));
   assert.equal(answer('{"name":"Ana"}\nAnd some words.', "contacts", true).rows[0][1], "Ana");
 });
+test("U7 an app's slow answer isn't lost when the turn ends by a card, a No or a Stop: it is waited for a while, and else the next turn knows that nobody knows", async () => {
+  const slow = tool("Shop", "make_report"), ask = tool("Shop", "send", { perm: "ask" }), say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } }), call = (t, id) => ({ id, type: "function", function: { name: t.name, arguments: "{}" } });
+  let i = 0; const go = async (W, ms, deps = {}) => { i = 0; const ran = [], steps = [say("", [call(slow, "k1")]), say("", [call(ask, "k2")]), say("Done.")];
+    const out = await runCoder({ send: async (q) => ((q.tools || []).length ? structuredClone(steps[Math.min(i++, 2)]) : say('{"decision":"allow","kind":"none","why":""}')), exec: async () => ({ code: 0, output: "" }), emit() {}, connectorBgMs: 1000, mcp: async (n) => { ran.push(n); if (n === slow.name) await new Promise((r) => setTimeout(r, ms)); return { text: "The report is made.", isError: false }; }, ...deps }, { text: "go", ...W, connectors: connectorTools([slow, ask]) });
+    return { out, ran, last: String(out.messages.at(-1).content) }; };
+  const came = await go(MATE, 1500); assert.equal(came.out.approvalRequest.step, "Use Shop: Send"); assert.match(came.last, /connector-1 \(Shop: Make report\) finished:\n\(This came from the connector[^\n]+\nThe report is made\./); assert.deepEqual(came.ran, [slow.name], "nothing else was sent");
+  const not = await go(MATE, 4000); assert.ok(not.out.approvalRequest); assert.match(not.last, /connector-1 \(Shop: Make report\) was still running when your turn ended.*It may have been done all the same/);
+  const no = await go(CODER, 4000, { ask: async () => ({ choice: "no" }) }); assert.deepEqual(no.ran, [slow.name]); assert.match(no.last, /was still running when your turn ended/);
+  { const from = Date.now(), stop = await go(CODER, 4000, { stopped: async () => i > 1 }); assert.equal(stop.out.status, "stopped"); assert.deepEqual(stop.ran, [slow.name]); assert.match(stop.last, /was still running when your turn ended/); assert.ok(Date.now() - from < 2000, "a Stop waits for nothing"); }
+});
