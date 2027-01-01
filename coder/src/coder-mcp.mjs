@@ -2136,9 +2136,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   if (k.length > KEY_MAX) throw new Error("that key is " + k.length.toLocaleString("en-US") + " characters; a key can have at most " + KEY_MAX.toLocaleString("en-US"));
   if (/[^\x20-\x7e\x80-\xff]/.test(k)) throw new Error("that key holds a line break or a character a key can't have: copy it again");
   // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
-  let kept = !!id;
+  let kept = !!id, since = false;
   const store = async () => {
-    const put0 = kept && (await changeConnector(bucket, uid, c.id, (mine) => putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])])));
+    // (`since`: signed in again in another tab, or by a second press, while this one's server took its time: what it said of the sign-in before is not
+    // said of the new one, which read "Needs sign-in" a moment after it was connected. 2027-01-01.)
+    const put0 = kept && (await changeConnector(bucket, uid, c.id, (mine) => { const at = accountIn(mine, c.aid); since = !k && c.status !== "ok" && !!(at && at.box) && !sameBox(at, c); return since ? false : putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])]); }));
     if (put0) { if (side !== "mates" && put0.asks) c.asks = put0.asks; return; } // (the answer says what is kept)
     if (kept) return;
     // (A new one is this side's alone. The ones the Mates share with Coder are on Coder's list, so they are counted with theirs here.)
@@ -2155,6 +2157,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     kept = true;
   };
   const save = async () => { await store(); if (endOld) { const end = endOld; endOld = null; await end(); } };
+  const asNow = async () => (await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || c;
   let endOld = k && id ? await openSessions(env, bucket, uid, { fetchFn, id: c.id, aid: c.aid }) : null; // (a new key: the chats' sessions of the old one end once it is saved)
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k }); }
   let token = "";
@@ -2187,6 +2190,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       // (A new one of the Mates' whose sign-in can't be started is not kept: they have no page that asks for an app's own codes.)
       if (side === "mates" && !id && !later) { const signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: e.header, nonce, side, said, fetchFn, now }).catch(noSignIn); await save(); return { connector: c, signIn }; }
       await save();
+      if (since) return { connector: await asNow() };
       // "SIGN IN WHEN NEEDED" (Claude's custom connector choice): kept on the list, signed in from its page or when a chat
       // needs it.
       if (later) return { connector: c };
@@ -2198,7 +2202,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
     c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
     await save();
-    return { connector: c };
+    return { connector: since ? await asNow() : c };
   }
 }
 
