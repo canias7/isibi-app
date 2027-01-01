@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the card before something is read says what it is (your pick)
+
+- Four cards still showed nothing but Microsoft's long code: reading a mail, getting a file out of a mail, reading an event, and reading a OneNote page. They now show the subject or the title in bold, like the other Microsoft cards.
+- The name is checked first. If it is not the right one, Coder or the Mate gets nothing of what is in there, only the real name.
+- A mail without a subject says "(no subject)", and an event or a page without a title says "(no title)".
+- A Mate doesn't see sign-in codes in mail, so it gives such a subject back with the code hidden ("••••• is your verification code"). That counts as the right name, for reading and for everything else done with a mail. Before, a Mate couldn't even delete such a mail.
+- In Mates and Coder, on a computer and a phone. Not live yet.
+
 ## 2027-01-01: one Microsoft tool that repeated another is gone (your pick)
 
 - OneDrive had two searches: one for your own files, one for files others shared with you. They are one tool now, "Search OneDrive", that does both. Microsoft 365 has 90 tools (OneDrive 10).

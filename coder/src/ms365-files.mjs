@@ -78,12 +78,12 @@ async function pathOf(g, x) {
 }
 
 // ── A FILE, SHOWN ──
-/** A file's words, a picture, or the file itself for the computer. `how`: what is said beside a file. */
-export async function showFile(name, b, { type = "", from = 0, as = "", how = "" } = {}) {
+/** A file's words, a picture, or the file itself for the computer. `how`: what is said beside a file, `same`: what its rest is asked for with (cutText). */
+export async function showFile(name, b, { type = "", from = 0, as = "", how = "", same = "" } = {}) {
   const e = extOf(name), whole = () => ({ text: "“" + name + "” (" + mb(b.length) + ") is given as a file. " + how, content: [{ type: "resource", resource: { uri: "file:///" + part(name), mimeType: type || PICTURES[e] || "application/octet-stream", blob: b64of(b) } }] });
   if (as === "file") return whole();
   const text = OFFICE.test(e) ? await officeText(name, b) : PICTURES[e] || NOT_TEXT.test(e) || b.length > TEXT_MAX * 4 ? null : plain(b);
-  if (text !== null) return "“" + name + "”:\n\n" + cutText(text, from);
+  if (text !== null) return "“" + name + "”:\n\n" + cutText(text, from, same);
   if (PICTURES[e] && b.length <= PICTURE_MAX) return { text: "“" + name + "” (" + mb(b.length) + "):", content: [{ type: "image", mimeType: PICTURES[e], data: b64of(b) }] };
   return whole();
 }
