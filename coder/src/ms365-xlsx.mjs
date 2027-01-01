@@ -8,18 +8,19 @@ import { Say } from "./own-words.mjs";
 import { attr, colName, rangeOf, rangeName, openBook, sheetOf, relsOf } from "./ms365-office.mjs";
 
 const TO_COMPUTER = " Take the file to the computer (read_file with as “file”), change it there, and save it back with start_upload and \"replace\": true.";
-const cant = (why) => new Say("Not done: " + why + "." + TO_COMPUTER);
+export const cant = (why) => new Say("Not done: " + why + "." + TO_COMPUTER);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // eslint-disable-next-line no-control-regex
-const textXml = (s) => esc(String(s).replace(/\r\n?/g, "\n").replace(/_x([0-9A-F]{4})_/g, "_x005F_x$1_").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, ""));
+export const textXml = (s) => esc(String(s).replace(/\r\n?/g, "\n").replace(/_x([0-9A-F]{4})_/g, "_x005F_x$1_").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, ""));
 const enc = new TextEncoder(), meets = (a, b) => a.c1 <= b.c2 && b.c1 <= a.c2 && a.r1 <= b.r2 && b.r1 <= a.r2;
 export const CELL_TEXT_MAX = 32_767;
 
-/** A zip with the same parts in the same order; `changed`: name → new bytes, or null for one that goes. Every other part's packed bytes are copied. */
+/** A zip with the same parts in the same order; `changed`: name → new bytes, or null for one that goes; one that wasn't there comes last. Every other part's packed bytes are copied. */
 export async function rezip({ zip, all }, changed) {
   const dv = new DataView(all.buffer, all.byteOffset, all.byteLength), out = [], head = []; let at = 0, n = 0;
   const put = (b) => { out.push(b); at += b.length; };
-  for (const e of zip) {
+  const there = new Set(zip.map((e) => e.name)), more = [...changed].filter(([k, v]) => v && !there.has(k)).map(([name]) => ({ name }));
+  for (const e of [...zip, ...more]) {
     const now = changed.get(e.name); if (now === null) continue;
     let data, { method, crc, usize } = e;
     if (now) { data = new Uint8Array(await new Response(new Blob([now]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()); method = 8; crc = crc32(now); usize = now.length; }
@@ -36,9 +37,9 @@ export async function rezip({ zip, all }, changed) {
 }
 
 /** The days since Excel's first, for "2026-12-28" or "2026-12-28 10:05"; null for what is no day. */
-function dayNumber(v, day0) { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(v); if (!m) return null; const ms = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); return new Date(ms).toISOString().slice(0, 10) === v.slice(0, 10) ? (ms - day0) / 86_400_000 : null; }
+export function dayNumber(v, day0) { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?$/.exec(v); if (!m) return null; const ms = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); return new Date(ms).toISOString().slice(0, 10) === v.slice(0, 10) ? (ms - day0) / 86_400_000 : null; }
 /** One cell's XML: its address and look, and what is now in it. */
-function cellXml(ref, style, v, { kind, day0 }) {
+export function cellXml(ref, style, v, { kind, day0 }) {
   const c = "<c r=\"" + ref + "\"" + (style ? " s=\"" + style + "\"" : "");
   if (v === "") return style ? c + "/>" : "";
   if (typeof v === "number") return c + "><v>" + v + "</v></c>";

@@ -9,17 +9,17 @@ import { fileAt, fileBytes, isWork, saveBytes } from "./ms365-files.mjs";
 import { openBook, sheetOf, cellsOf, tableText, rangeOf, rangeName, colName } from "./ms365-office.mjs";
 import { writeCells, CELL_TEXT_MAX } from "./ms365-xlsx.mjs";
 
-const BOOK_MAX = 15_000_000, CELLS = 10_000, WRITE = 20_000;
+export const BOOK_MAX = 15_000_000; const CELLS = 10_000, WRITE = 20_000;
 /** The workbook at a path: { f, api } (`api`: asked through Excel at Microsoft). */
-async function bookAt(g, path) {
+export async function bookAt(g, path) {
   const f = await fileAt(g, path); if (f.folder) throw new Say("“" + f.path + "” is a folder."); if (!/\.(?:xlsx|xlsm|xltx)$/i.test(f.name)) throw new Say("“" + f.path + "” is no Excel workbook that can be read here (.xlsx)." + (/\.csv$/i.test(f.name) ? " Read it with read_file." : ""));
   return { f, api: /\.xlsx$/i.test(f.name) && (await isWork(g)) ? "/me/drive/items/" + part(f.id) + "/workbook" : "" };
 }
-const at = (api, sheet) => api + "/worksheets/" + part(sheet);
-const sheetsOf = async (g, api) => (await g.list(api + "/worksheets", { $select: "id,name,visibility" }, 300)).items.map((s) => ({ name: s.name, hidden: s.visibility !== "Visible" }));
-const bare = (address) => String(address || "").slice(String(address || "").lastIndexOf("!") + 1);
+export const at = (api, sheet) => api + "/worksheets/" + part(sheet);
+export const sheetsOf = async (g, api) => (await g.list(api + "/worksheets", { $select: "id,name,visibility" }, 300)).items.map((s) => ({ name: s.name, hidden: s.visibility !== "Visible" }));
+export const bare = (address) => String(address || "").slice(String(address || "").lastIndexOf("!") + 1);
 /** What is used of a sheet, as a range, or null when it is empty. */
-async function usedOf(g, api, sheet) { const u = await g.get(at(api, sheet) + "/usedRange(valuesOnly=true)", { $select: "address,rowCount,columnCount,values" }, { soft: [404] }), r = u && u.status !== 404 ? rangeOf(bare(u.address)) : null; return r && !(r.c1 === r.c2 && r.r1 === r.r2 && (!u.values || u.values[0][0] === "")) ? r : null; }
+export async function usedOf(g, api, sheet) { const u = await g.get(at(api, sheet) + "/usedRange(valuesOnly=true)", { $select: "address,rowCount,columnCount,values" }, { soft: [404] }), r = u && u.status !== 404 ? rangeOf(bare(u.address)) : null; return r && !(r.c1 === r.c2 && r.r1 === r.r2 && (!u.values || u.values[0][0] === "")) ? r : null; }
 const sizeSaid = (r) => (r ? "used from " + rangeName({ ...r, c2: r.c1, r2: r.r1 }) + " to " + colName(r.c2) + r.r2 : "empty");
 async function sheets(g, a) {
   const { f, api } = await bookAt(g, a.path), out = []; if (api) for (const s of await sheetsOf(g, api)) out.push([s, sizeSaid(out.length < 20 ? await usedOf(g, api, s.name) : null), out.length < 20]);
@@ -41,12 +41,18 @@ async function read(g, a) {
   }
   return "“" + f.path + "”, sheet “" + name + "”, " + rangeName(r) + ":\n\n" + tableText(rows, r.r1, r.c1) + formulasSaid(forms) + (r.r2 < all.r2 ? "\n\nThere is more: rows " + (r.r2 + 1) + " to " + all.r2 + ". Ask for them with \"range\"." : "") + (old && forms.length ? "\n\n(It was changed here since Excel last opened it, so what its formulas give may be old until then.)" : "");
 }
-function rowsOf(a) {
+export function rowsOf(a) {
   const n = a.rows.reduce((x, r) => x + r.length, 0); if (!n) throw new Say("Not done: \"rows\" has nothing in it."); if (n > WRITE) throw new Say("Not done: that is " + n.toLocaleString("en-US") + " cells, at most " + WRITE.toLocaleString("en-US") + " at once."); for (const r of a.rows) for (const v of r) { if (v !== null && !["string", "number", "boolean"].includes(typeof v)) throw new Say("Not done: a cell is text, a number, true, false or null."); if (typeof v === "string" && v.length > CELL_TEXT_MAX) throw new Say("Not done: a cell takes at most 32,767 characters."); }
   const w = Math.max(...a.rows.map((r) => r.length)); return a.rows.map((r) => [...r, ...Array.from({ length: w - r.length }, () => null)]);
 }
-const AFTER = " Formulas are worked out again when it is opened in Excel. The one from before is in OneDrive’s version history.";
-async function patched(g, f, how) { const r = await writeCells(await fileBytes(g, f, BOOK_MAX), how); await saveBytes(g, null, { id: f.id, eTag: f.eTag }, r.bytes); return r; }
+export const KEPT = " The one from before is in OneDrive’s version history.", AFTER = " Formulas are worked out again when it is opened in Excel." + KEPT;
+/** The workbook changed in the file itself by `how(bytes, o)`, and saved in its place. → what `how` gave */
+export async function changed(g, f, how, o) {
+  const r = await how(await fileBytes(g, f, BOOK_MAX), o);
+  // (Excel at Microsoft holds a work account's workbook for some minutes after somebody, or a tool here, changed it there.)
+  await saveBytes(g, null, { id: f.id, eTag: f.eTag }, r.bytes).catch((e) => { if (e.status === 423) throw new Say("Not done: that workbook is open at Microsoft, because somebody is in it or it was changed here a moment ago. Try again in a few minutes."); throw e; }); return r;
+}
+const patched = (g, f, how) => changed(g, f, writeCells, how);
 async function write(g, a) {
   const rows = rowsOf(a), { f, api } = await bookAt(g, a.path), s = rangeOf(a.start); if (!s || s.c1 !== s.c2 || s.r1 !== s.r2) throw new Say("Not done: \"start\" is one cell, like B2.");
   if (!api) { const r = await patched(g, f, { sheet: a.sheet, start: a.start, rows }); return "Written: " + r.range + " of the sheet “" + r.sheet + "” in “" + f.path + "”." + AFTER; }
@@ -66,7 +72,7 @@ async function add(g, a) {
 }
 
 // ── THE TOOLS ──
-const str = (description, more = {}) => ({ type: "string", description, ...more }), PATH = str("The workbook, like /Invoices/2026.xlsx."), SHEET = str("The sheet's name. Left out: the first."), ROWS = { type: "array", minItems: 1, maxItems: 10_000, items: { type: "array", items: { type: ["string", "number", "boolean", "null"] } }, description: "Rows of cells. A cell is text, a number, true or false; a day like 2026-12-28; a formula like \"=SUM(B2:B9)\"; null leaves it as it is, \"\" empties it." };
+export const str = (description, more = {}) => ({ type: "string", description, ...more }), PATH = str("The workbook, like /Invoices/2026.xlsx."), SHEET = str("The sheet's name. Left out: the first."), ROWS = { type: "array", minItems: 1, maxItems: 10_000, items: { type: "array", items: { type: ["string", "number", "boolean", "null"] } }, description: "Rows of cells. A cell is text, a number, true or false; a day like 2026-12-28; a formula like \"=SUM(B2:B9)\"; null leaves it as it is, \"\" empties it." };
 export const EXCEL = [
   { name: "excel_sheets", title: "List the sheets of a workbook", read: true, run: sheets, description: "The sheets of an Excel workbook in OneDrive, and how much of each is used.", input: { properties: { path: PATH }, required: ["path"] } },
   { name: "excel_read", title: "Read cells of a workbook", read: true, run: read, description: "Cells of an Excel workbook in OneDrive, with their formulas.", input: { properties: { path: PATH, sheet: SHEET, range: str("Like A1:D20. Left out: everything that is used.") }, required: ["path"] } },

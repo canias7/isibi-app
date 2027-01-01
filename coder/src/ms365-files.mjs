@@ -64,7 +64,7 @@ const plain = (b) => { const t = decodeText(b); return t === null || (t.slice(0,
 
 // ── SAVED ──
 /** Where a file can be saved: { p, old }: its path, and what is there now. Its folder has to be there. */
-async function placeFor(g, path, replace) {
+export async function placeFor(g, path, replace) {
   const p = pathParts(path); if (!p.length) throw new Say("Not done: say the file’s name too, like /Notes/Plan.txt.");
   const old = await itemAt(g, p); if (old && (old.folder || old.package)) throw new Say("Not done: “" + shown(p) + "” is a folder.");
   if (old && !replace) throw new Say("Not done: “" + shown(p) + "” is already there. To replace it say so, with \"replace\": true, or give another name.");
