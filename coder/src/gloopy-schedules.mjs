@@ -179,7 +179,7 @@ export function setPaused(data, id, paused, now = Date.now()) {
   if (!(it.next > now)) {
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) { data.items = data.items.filter((x) => x !== it); logRun(data, it, "skipped", "its time passed while it was paused", now); return { ...it, gone: true }; }
-    it.next = n;
+    it.next = n; delete it.held;
   }
   return it;
 }
@@ -204,7 +204,7 @@ function passOver(data, why, now) {
     skipped.push(it.name);
     logRun(data, it, "skipped", why, now);
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
-    if (n === null) data.items = data.items.filter((x) => x !== it); else it.next = n;
+    if (n === null) data.items = data.items.filter((x) => x !== it); else { it.next = n; delete it.held; } // (`held`: the run it waited with is over)
   }
   return skipped;
 }
@@ -239,7 +239,7 @@ export function editSchedule(data, id, { name = "", task = "", spec = null } = {
   if (next === null) throw new Error("that schedule's time has passed");
   for (const k of ["name", "task", "tz", "once", "every", "hours", "anchor", "time", "days", "day", "until"]) delete it[k];
   freshCount(it, now);
-  Object.assign(it, merged, { next }); if (spec) it.since = now;
+  Object.assign(it, merged, { next }); if (spec) { it.since = now; delete it.held; }
   if (!Number.isFinite(merged.once)) delete it.self;
   return it;
 }
@@ -390,7 +390,7 @@ async function runDue(env, deps, rec, now, { back = 0, once = false } = {}) {
   // Its next time (a run that was once is then gone).
   // (Each change is made to the schedules as they are then: a start can take a while, and the person may have changed them meanwhile.)
   const time = due.next, keep = (fn) => changeSchedules(bucket, rec.uid, rec.email, (d) => fn(d, d.items.find((x) => x.id === due.id && x.next === time)));
-  const onward = (d, it) => { it.next = nextRun(it, Math.max(now, time)); if (it.next === null) d.items = d.items.filter((x) => x !== it); };
+  const onward = (d, it) => { delete it.held; it.next = nextRun(it, Math.max(now, time)); if (it.next === null) d.items = d.items.filter((x) => x !== it); };
   // (An alert's news whose job can't start now, or not at all: the person is told what happened all the same, once. alert-tell.mjs.)
   const tell = async (more) => {
     const al = due.event && due.event.al; if (!al || al.told || !al.on) return;
