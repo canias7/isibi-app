@@ -1181,7 +1181,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - At most three tasks run at once on this computer. When more are due, the others wait and start as places come free.
 
-- A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. Recents says so, and the app shows one notification. Press Change to put it right.
+- A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. Recents says so, and the app shows one notification. Press Change to put it right. A run that couldn't be started for another reason is told too, once.
 
 - A run that broke off (an error, no connection, out of time) or was cut off because the app closed is a failed one, not a finished one.
 
