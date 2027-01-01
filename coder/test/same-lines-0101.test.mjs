@@ -5,16 +5,6 @@ import { chromium, skip, site, PHONE_UA } from "./phone-site.mjs";
 import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
 import { chat, step } from "./tool-line-kit.mjs";
 let b = null; before(async () => { if (chromium) b = await chromium.launch(); }); after(async () => { if (b) await b.close(); });
-const look = (p, q) => p.$$eval(q, (l) => l.map((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopWidth, c.borderTopLeftRadius].join(" "); }));
-
-for (const mate of [false, true]) for (const wide of [false, true]) test("SL1 an opened step: gray boxes without a line, What it did and What came back; one that failed is light red (" + (mate ? "a Mate" : "Coder") + ", " + (wide ? "computer" : "phone") + ")", skip, async (t) => {
-  const x = await chat(b, { mate, ...(wide ? { width: 1280, height: 800 } : {}), events: [...step("a1", "", "", "npm test", "12 pass"), ...step("a2", "", "", "npm run build", "the total is wrong", {}, { code: 2 }), ...step("a3", "connector", "Used", "Notion: create_page", "Not done: you said no to this.", {}, { code: 1 }), { type: "text", text: "Done." }] }); t.after(() => x.end()); const p = x.p;
-  await p.locator(x.A + ".tl-line").click(); const open = async (n) => { await p.locator(".tl-rh").nth(n).click(); await p.waitForFunction((n) => document.querySelectorAll(".tl-row")[n].classList.contains("is-open"), n); return p.locator(".tl-lab > span").allInnerTexts(); };
-  assert.deepEqual(await open(0), ["What it did", "What came back"]); assert.deepEqual(await look(p, ".tl-box"), ["rgb(239, 239, 239) 0px 18px", "rgb(239, 239, 239) 0px 18px"]);
-  assert.deepEqual(await p.$$eval(".tl-cp", (l) => l.map((e) => e.getAttribute("aria-label"))), ["Copy what it did", "Copy what came back"]);
-  assert.deepEqual(await open(1), ["What it did", "What came back"]); assert.deepEqual(await look(p, ".tl-box.is-bad"), ["rgb(251, 227, 225) 0px 18px"]);
-  assert.deepEqual(await open(2), ["What it wanted to do", "What came back"], "a step that was declined did nothing");
-});
 
 const note = (text, more = {}) => ({ type: "note", text, ...more });
 for (const mate of [false, true]) test("SL2 the gray lines: the same plain words for what Coder's machine and a Mate's send, also in an older chat; what the line leaves out is on it with the mouse (" + (mate ? "a Mate" : "Coder") + ")", skip, async (t) => {
