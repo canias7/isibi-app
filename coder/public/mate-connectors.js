@@ -271,7 +271,7 @@
     async function cameBack(x) {
       let name = x.name || '', ok = x.how === 'connected' || x.how === 'unread', id = x.id || '', t = unfinished(x.no), is = ' is connected.';
       toList();
-      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || (r && r.data && r.data.code ? unfinished(r.data.code) : why(r, FAILED)); }
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await W.SigninAgain.finish((path, init) => X.call(path + S.q, init), x); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || (r && r.data && r.data.code ? unfinished(r.data.code) : why(r, FAILED)); }
       V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + (x.how === 'unread' || (c && c.status === 'error') ? ' is signed in, but its tools could not be read. Press Reconnect in a minute.' : is) : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 

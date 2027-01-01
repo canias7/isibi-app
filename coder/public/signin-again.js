@@ -15,6 +15,19 @@
   // (`code`: why not, in short, as the Connectors page says it. 2027-01-01.)
   const wrong = (how, w, code) => (window.MateConnectors && (window.MateConnectors.wrongOne({ how, account: w.account }, w.app).replace(/, or open .*$/, '.') || window.MateConnectors.unfinished(code))) || FAILED;
 
+  /**
+   * A SIGN-IN THAT CAME BACK TO AN APP, FINISHED (`call`: the page's own; `q`: what came with it). A phone that has just come back from its browser often has
+   * no line for a moment, and the sign-in was lost with that one call. Asked again then: the server finishes each once, and says so the next time. 2027-01-01.
+   */
+  async function finishIt(call, q) {
+    const body = JSON.stringify({ code: q.code || '', state: q.state || '', iss: q.iss || '' });
+    for (let i = 0; ; i++) {
+      const r = await Promise.resolve(call('/connectors/finish', { method: 'POST', body, limit: 90000 })).catch(() => null);
+      if ((r && r.status && r.status < 500) || i > 2) return r || { status: 0, data: {} };
+      await new Promise((ok) => setTimeout(ok, [1000, 3000, 6000][i]));
+    }
+  }
+
   // ── BACK FROM A SIGN-IN ── the address is the chat's from the start, so that chat opens.
   let come = null;
   try {
@@ -29,7 +42,7 @@
     const V = { chat: '', card: null, busy: false, note: '', err: '', n: 0 };
     const shown = () => !!X.S.root && X.S.root.isConnected && !!X.S.root.getClientRects().length && !document.hidden;
     const post = (path, b) => Promise.resolve(X.call(path, { method: 'POST', body: JSON.stringify(b) })).catch(() => null);
-    const finish = (q) => post('/connectors/finish', { code: q.code || '', state: q.state || '', iss: q.iss || '' });
+    const finish = (q) => finishIt(X.call, q);
     async function look() {
       const chat = X.chat(); if (V.chat !== chat) { V.chat = chat; V.card = null; V.busy = false; V.note = V.err = ''; } if (!chat) return;
       if (come && come.w.mates === !!X.mates && come.w.chat === chat) {
@@ -75,7 +88,7 @@
     const me = { html, look, mates: !!X.mates, finish, say: (t) => { V.err = t; } }; all.push(me); return me;
   }
   window.SigninAgain = {
-    make,
+    make, finish: finishIt,
     /** Another sign-in is beginning: its return is its own. */
     forget: () => store.set(null),
     /** The desktop app's link back (coder.js signedBack): true when it was a card's; the page is still on its chat, and the card goes or says why not. */

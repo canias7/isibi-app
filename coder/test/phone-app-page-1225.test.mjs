@@ -82,6 +82,14 @@ test("PA3b the app closed by the phone during a connector's sign-in: the link op
   assert.equal(sent(), 1); assert.equal(new URL(q.url()).search, ""); assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 
+test("PA3c a phone with no line for a moment as it comes back from its browser: a connector's sign-in is finished when the line is there; a no from the server is said at once", skip, async () => {
+  const a = await app({ api: (k) => (k === "POST /api/coder/connectors/finish" ? { ok: true, for: "coder", id: "c1", name: "Linear" } : undefined) }); let tries = 0;
+  await a.ctx.route("**/api/coder/connectors/finish**", (r) => (++tries < 3 ? r.abort("connectionreset") : r.fallback()));
+  await a.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2" }); await a.p.waitForSelector("text=Linear is connected."); assert.equal(tries, 3); assert.equal(a.posts("/connectors/finish").length, 1, "it arrived once"); await a.ctx.close();
+  const b = await app(); let n = 0; await b.ctx.route("**/api/coder/connectors/finish**", (r) => { n++; return r.fulfill({ status: 400, json: { error: "The sign-in did not finish. Try again.", code: "ended" } }); });
+  await b.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2" }); await b.p.waitForFunction(() => /The sign-in did not finish/.test(document.body.innerText)); await b.p.waitForTimeout(1500); assert.equal(n, 1); await b.ctx.close();
+});
+
 test("PA4 a file a chat made: into Downloads on Android with Share beside it, the share sheet on an iPhone and an older Android", skip, async () => {
   const csv = "data:text/csv;base64," + Buffer.from("a,b\n1,é\n").toString("base64");
   const a = await app(); await link(a.p, { href: csv, download: "../re:port.csv" });

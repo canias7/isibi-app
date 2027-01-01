@@ -86,3 +86,12 @@ test("AG7 a service that doesn't know its own new sign-in for a moment: its tool
     assert.match((await go.back(href)).to, times === 1 ? /connector=connected/ : /connector=unread/); assert.match(await row(b, side), times === 1 ? /^ok$/ : /^error/); if (times > 1) assert.equal(n, 2, "once more, no oftener");
   }
 });
+
+test("AG8 an app's line that drops while its sign-in is being finished: the server finishes it all the same, and the app that asks again is told so", async () => {
+  for (const side of SIDES) {
+    const b = store(), w = service(), go = browser(b, w), app = { "x-gf-app": "1" }, href = (await go("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" }, app)).data.signIn, state = new URL(href).searchParams.get("state"); await wait(5); go.later.length = 0;
+    let free; const held = new Promise((ok) => { free = ok; }); w.hook = async (u) => { if (u.pathname === "/token") await held; return null; };
+    const first = go("POST", "/connectors/finish", { code: "k", state }, app); await wait(30); assert.ok(go.later.length, "the work goes on without the app"); free(); await Promise.all(go.later); assert.equal(await row(b, side), "ok"); await first;
+    const again = await go("POST", "/connectors/finish", { code: "k", state }, app); assert.equal(again.status, 200); assert.equal(again.data.again, true);
+  }
+});

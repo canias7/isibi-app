@@ -2528,7 +2528,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
-      try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
+      // (Finished also when the app's line drops meanwhile: it asks again, and is told.)
+      const work = finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }); if (behind(ctx)) behind(ctx)(work.catch(() => {}));
+      try { const d = done = await work.catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
       catch (e) { return json({ error: "The sign-in did not finish. Try again.", code: signInCode((e && e.code) || "save"), ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true } : {}) }); // (`again`: it was finished before)
     }
