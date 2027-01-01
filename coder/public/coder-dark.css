@@ -806,14 +806,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-fbox-row { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all:hover { background: rgba(237, 237, 237, 0.03) }
-#gfApp .cd-sg-err { color: #d86c64 }
-#gfApp .cd-sg-for { color: #a2a2a2 }
-#gfApp .cd-sg-btn { border: 1px solid #494949; background: #262626; color: #ebebeb }
-#gfApp .cd-sg-btn:hover { background: #2f2f2f }
-#gfApp .cd-sg-on { color: #a2a2a2 }
-#gfApp .cd-sg-wait, #gfApp .cd-sg-note { color: #a2a2a2 }
-#gfApp .cd-sg-more { color: #a2a2a2 }
-#gfApp .cd-sg-more:hover { color: #ebebeb }
 #gfApp .cd-rewind-line { color: #979797 }
 #gfApp .cd-findings-h span { color: #9d9d9d }
 #gfApp .cd-finding-s { color: #e0e0e0 }
@@ -1624,42 +1616,8 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-repo-err { color: #d86e64 }
 #gfApp .cd-cpr-repo { color: #ebebeb }
 #gfApp .cd-set-gcard .cd-set-row input[type="number"] { border: 1px solid #404040; background: #262626; color: #ebebeb }
-#gfApp .cpx-head b { color: #ebebeb }
-#gfApp .cpx-sub, #gfApp .cpx-why { color: #a2a2a2 }
-#gfApp .cpx-ic { background: #303030; color: #c2c2c2 }
-#gfApp .cpx-name b { color: #ebebeb }
-#gfApp .cpx-name span { color: #c2c2c2 }
-#gfApp .cpx-name small { color: #9d9d9d }
-#gfApp .cpx-btn { border: 1px solid #494949; background: #262626; color: #ebebeb }
-#gfApp .cpx-btn:hover { background: #2f2f2f }
-#gfApp .cpx-on { color: #91d6ae }
-#gfApp .cpx-note { color: #c2c2c2 }
 #gfApp .cpx-err { color: #d96e68 }
-#gfApp .cpx-later { color: #a2a2a2 }
-#gfApp .cpx-later:hover { background: #2f2f2f; color: #ebebeb }
-#gfApp .cpx-show { color: #a2a2a2 }
-#gfApp .cpx-body { background: #202020 }
-.skf-title { color: #ebebeb }
-.skf-f label { color: #ebebeb }
-.skf-hint { color: #9f9f9f }
-.skf-hint b { color: #cdcdcd }
-.skf .skf-in { border: 1px solid #484848; color: #ebebeb; background: #262626 }
-.skf-err { color: #da746c }
-.skf-link { color: #ebebeb }
-.skf-btn { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
-.skf-btn:hover { background: #303030 }
-.skf-go { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
-.skf-go:hover { background: #d7d7d7 }
-.skf-clash { color: #ebebeb }
-.skf-other { background: #202020 }
-#gfApp .cpx-prop-is { color: #c2c2c2 }
-#gfApp .cpx-prop-is.cpx-err { color: #d96e68 }
-#gfApp .cpx-prop .cpx-go { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
-#gfApp .cpx-prop .cpx-go:hover { background: #d7d7d7 }
-#gfApp .cpx-diff > .is-in { background: #303a33 }
-#gfApp .cpx-diff > .is-out { background: #372e2d }
-#gfApp .cpx-cardwarn { color: #beb9af }
-#gfApp .cpx-note .cpx-link { color: #c2c2c2 }
+.skf .skf-in:focus { box-shadow: 0 0 0 1px #828282 }
 .pgx-ok { color: #95e4b1 }
 .pgx-warn { color: #dda478 }
 .pgx-off { color: #9d9d9d }
@@ -1668,8 +1626,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 html:not(.ph) .gf-tab.on { background: #525252; }
 /* coder.css */
 .cx-badge.cx-logo { background: #efefef; border-color: #414141; }
-/* coder.css */
-#gfApp .cd-sg-btn { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
 /* coder.css */
 #gfApp .cd-tools-modal .cd-tools { background: #262626; color: #efefef; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 #gfApp .cd-tools-modal .cd-sure-title, #gfApp .cd-tools-modal .cd-tl-t b { color: #efefef; }
@@ -1754,11 +1710,3 @@ html:not(.ph) .gf-tab.on { background: #525252; }
 #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 /* coder-logo.css */
 .cl-tile { stroke: rgba(255,255,255,.16); stroke-width: 2; }
-/* coder-plugins.css */
-#gfApp .cpx-diff > .is-in { background: #1f3a2a; }
-#gfApp .cpx-diff > .is-out { background: #47241f; }
-#gfApp .cpx-head b, #gfApp .cpx-name b { color: #efefef; }
-#gfApp .cpx-name span { color: #c6c6c6; }
-#gfApp .cpx-ic { background: #2b2b2b; color: #d5d5d5; }
-#gfApp .cpx-btn { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
-#gfApp .cpx-body { background: #1b1b1b; color: #d5d5d5; }

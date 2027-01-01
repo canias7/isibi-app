@@ -3787,6 +3787,9 @@ gray card for both. A yes or no in a window over the page is one look wherever i
 both, beside the ask card, on a computer, a phone, a 320px phone and in the dark, and presses every button.
 - A question with choices (`.cd-ask`): its size, its round answer field, and Skip and Submit as its two buttons (`gf-askc-b`); its keys and choices are its own, so it
   is never a `gf-askc` itself.
+- Something to add or save: connectors (`suggestHTML`), plugins, skills and a skill it wrote (`cardHTML` in `coder-plugins.js`). The title is what the card asks, with the
+  thing's name in everyday letters (`ToolWords.plainName`); its code name is the small line under it. One thing has its button beside Not now; several are rows in the
+  darker box (`.gf-askc-in.is-list`, a row `.gf-askc-it`, its small round button `.gf-askc-s`), and Not now stands under them.
 
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by

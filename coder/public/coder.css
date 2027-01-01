@@ -1529,26 +1529,10 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-fbox-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fbox-all { display: block; width: 100%; text-align: left; padding: 7px 12px; border: 0; border-top: 1px solid rgba(0,0,0,.08); background: transparent; font: inherit; color: inherit; opacity: .75; cursor: pointer; }
 #gfApp .cd-fbox-all:hover { opacity: 1; background: rgba(0,0,0,.03); }
-/* the reference app's "Suggested connectors" card (2026-11-16) */
-/* Floating in the chat, no white card (owner, 2026-12-16: "INSTEAD OF WHITE CARD THERE PLS JUST FLOATING"). */
-#gfApp .cd-sg { margin: 6px 0; padding: 0; max-width: 560px; }
-#gfApp .cd-sg-head { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
-#gfApp .cd-sg-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
-#gfApp .cd-sg-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-#gfApp .cd-sg-name b { font-weight: 500; }
-#gfApp .cd-sg-err { color: #c4362b; font-size: 12.5px; }
-#gfApp .cd-sg-for { color: #676767; font-size: 12.5px; }
-#gfApp .cd-sg-btn { flex: none; border: 1px solid #d8d8d8; background: #fff; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #1e1e1e; }
-#gfApp .cd-sg-btn:hover { background: #f5f5f5; }
-#gfApp .cd-sg-on { flex: none; font-size: 13px; color: #676767; padding: 5px 4px; }
-#gfApp .cd-sg-wait, #gfApp .cd-sg-note { padding: 6px 0; font-size: 13px; color: #676767; }
-#gfApp .cd-sg-more { display: block; width: 100%; text-align: left; border: 0; margin-top: 0; background: none; padding: 6px 0 2px; font: inherit; font-size: 13.5px; color: #676767; cursor: pointer; }
-#gfApp .cd-sg-more:hover { color: #1e1e1e; }
+/* The "Suggested connectors" card (2026-11-16): the gray card that asks since 2026-12-31. */
+#gfApp .cd-sg-on { flex: none; font-size: 14px; color: var(--ga-fk); } #gfApp .cd-sg-err { display: block; color: var(--ga-bad); } #gfApp .cd-sg-for { display: block; color: var(--ga-fk); } /* (the rest: ask-card.css, "A list in the darker box") */
 /* (Dark: a logo keeps a light tile, so a black logo stays visible. 2026-12-15.) */
 @media (--gf-dark) { .cx-badge.cx-logo { background: #efefef; border-color: #414141; } }
-@media (--gf-dark) {
-  #gfApp .cd-sg-btn { background: #2d2d2d; border-color: #3c3c3c; color: #efefef; }
-}
 #gfApp .cd-rewind-line { text-align: right; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #727272; margin: 4px 0 8px; }
 /* /btw, the side question's panel (round 6, 2026-11-21) */
 /* The gray panels over the message box (/btw, /agents, /output-style; 2026-12-31): as wide as it, the ask card's gray, corners, letters and round buttons

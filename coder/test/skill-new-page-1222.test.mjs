@@ -20,8 +20,8 @@ const act = (k, a) => '.cpx-card [data-cpx="' + a + '"][data-cpx-k="' + k + '"]'
 test("SNP6 a chat's proposed skill: the whole text is shown, it can be changed first, and exactly what is shown is saved; nothing without a press", skip, () => inBrowser(async (b) => {
   for (const [W, dark, newLook] of [[1300, false, false], [1300, true, true], [360, false, false]]) {
     const body = "Read the commits.\n" + "A longer line of the instructions. ".repeat(6) + "\nEND <b>x</b>", x = await open(b, { W, dark, newLook, events: [{ ...EV, skills: [{ name: "weekly-report", description: "When asked for the week's report", body }, { name: "second", description: "Two", body: "TWO" }] }] }), { p, s } = x;
-    await p.waitForSelector(".cpx-card"); assert.match(await text(p, ".cpx-head"), /^Proposed skills/); assert.equal(await p.evaluate(() => document.querySelector(".cpx-body").textContent), body, "all of it, without a press");
-    assert.match(await text(p, ".cpx-row"), /\/weekly-report.*When asked/); assert.ok(await wide(p)); await shot(p, "card-new-" + W + (dark ? "-dark" : "") + (newLook ? "-new" : ""));
+    await p.waitForSelector(".cpx-card"); assert.equal(await text(p, ".cpx-card .gf-askc-q"), "Save these skills?"); assert.equal(await p.evaluate(() => document.querySelector(".cpx-body").textContent), body, "all of it, without a press");
+    assert.match((await p.locator(".cpx-prop").first().innerText()).replace(/\n+/g, "\n"), /^Save Weekly report as a skill\?\nWhen asked[^\n]*\n\/weekly-report\n/); assert.ok(await wide(p)); await shot(p, "card-new-" + W + (dark ? "-dark" : "") + (newLook ? "-new" : ""));
     assert.deepEqual(await mine(x), []); assert.deepEqual(s.calls, []);
     await p.click(act(0, "edit-skill")); await p.waitForSelector(".skf-card"); assert.equal(await p.evaluate(() => document.activeElement.dataset.skf), "name"); assert.equal(await val(p, "text"), body);
     await fill(p, "text", "CHANGED"); await shot(p, "card-edit-" + W + (dark ? "-dark" : ""));
@@ -47,9 +47,9 @@ test("SNP7 a proposal for one they have: it says it replaces or renames it and m
     await put("weekly-report", "one\ntwo old\nthree"); await put("stale", "SAME", "d"); await put("goner", "G");
     await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector(".cpx-diff");
     const c = (i) => p.locator(".cpx-card").nth(i);
-    assert.match(await c(0).innerText(), /Change a skill[\s\S]*Replaces your skill \/weekly-report/); assert.match(await c(0).innerText(), /until now: Old when/);
+    assert.match(await c(0).innerText(), /^Change your skill Weekly report\?[\s\S]*Replaces your skill \/weekly-report/); assert.match(await c(0).innerText(), /until now: Old when/);
     assert.deepEqual(await c(0).locator(".cpx-diff > .is-out, .cpx-diff > .is-in").evaluateAll((n) => n.map((q) => q.textContent.trim())), ["Taken out: two old", "Put in: TWO new"]);
-    assert.match(await c(1).innerText(), /Renames your skill \/stale to \/fresh/); assert.match(await c(2).innerText(), /Delete a skill[\s\S]*<i>x<\/i>[\s\S]*can’t be brought back/);
+    assert.match(await c(1).innerText(), /Renames your skill \/stale to \/fresh/); assert.match(await c(2).innerText(), /^Delete your skill Goner\?[\s\S]*<i>x<\/i>[\s\S]*can’t be brought back/);
     assert.ok(await wide(p)); await shot(p, "card-change-" + W + (dark ? "-dark" : "")); assert.deepEqual(s.calls, []);
     // Changed somewhere else after the card was drawn: not replaced, what would change is shown anew.
     await put("weekly-report", "one\nsomeone's\nthree"); await c(0).locator('[data-cpx="save-skill"]').click(); await till(p, ".cpx-card", /changed somewhere else meanwhile/);

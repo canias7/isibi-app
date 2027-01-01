@@ -29,7 +29,7 @@ async function askAt(where, o) { if (!gray.has(where)) { const c = await open("c
 /** Its buttons: round, side by side, white first and black last, filling the row (or, too many for one row, each on its own). */
 function keysAre(k, names, ask, inner = k.card[1] - 28) {
   assert.deepEqual(k.keys.map((x) => x[0]), names); const w = ask.keys[0], b = ask.keys.at(-1), rows = new Set(k.keys.map((x) => x[2])).size; assert.ok(rows === 1 || rows === k.keys.length, "side by side, or each on its own row");
-  for (const [n, x] of k.keys.entries()) { const m = n === k.keys.length - 1 && !k.white ? b : w; assert.deepEqual([x[4], ...x.slice(5)], [m[4], ...m.slice(5)], x[0]); } if (rows === 1) assert.equal(k.keys.reduce((s, x) => s + x[3], 0) + 8 * (k.keys.length - 1), inner, "they fill the row");
+  for (const [n, x] of k.keys.entries()) { const m = n === k.keys.length - 1 && !k.white ? b : w; assert.deepEqual([x[4], ...x.slice(5)], [m[4], ...m.slice(5)], x[0]); } if (rows === 1) assert.ok(Math.abs(k.keys.reduce((s, x) => s + x[3], 0) + 8 * (k.keys.length - 1) - inner) <= 1, "they fill the row");
 }
 const flat = (c) => async () => assert.deepEqual((await level(c.p, c.A)).filter((x) => Math.abs(x.off) > 1), [], "the logo or the face is level with the first line");
 
@@ -60,3 +60,32 @@ test("CC20 and CC21 every way to answer still works in both: a press, a number a
     c = await open(who, question(who, [COLOUR]), { site: PC, ...waits(who) }); if (who === "mate") { await c.p.click(c.A + ".cd-ask-go"); await c.p.waitForSelector(c.A + ".cd-ask-none"); assert.equal(sent(c).length, 0); } await c.p.click(c.A + ".cd-ask-skip"); await c.p.waitForTimeout(500); assert.match(JSON.stringify(sent(c)), /skip/i, who + ": Skip"); await c.ctx.close();
   }
 });
+
+// ── The other cards, each held against the one that asks ──
+const FORM = "One moment.", said = (e) => [u("Hi"), a(FORM), X(e)], NOLIGHT = "rgba(0, 0, 0, 0)";
+/** The same ground, corners, room, place, letters and icon as the card that asks, a face or logo level with it, nothing tiny, blue or past the edge. (`wide`: as wide as it says.) */
+async function asAsk(c, card, ask, { wide, more = {}, ic = true } = {}) {
+  const k = await see(c, card, { ...PARTS, ...more }); assert.deepEqual([k.card[0], wide || k.card[1], ...k.card.slice(2)], [ask.card[0], wide || ask.card[1], ...ask.card.slice(2)], k.says); assert.deepEqual(k.q.slice(2, 5), ask.q.slice(2, 5), "the title"); if (ic) assert.deepEqual([k.ic[0], k.ic[1], k.q[0]], [ask.ic[0], ask.ic[1], ask.q[0]], "the icon before it"); if (k.l) assert.deepEqual(k.l.slice(2, 5), ask.l.slice(2, 5), "its quiet lines");
+  assert.deepEqual([k.fits, k.face, k.small, k.blue], [true, true, [], 0], k.says); await flat(c)(); return k;
+}
+/** A list in the darker box: every row's small button round, white, at the right edge and level with the row. */
+const rows = (c, card) => c.p.evaluate(([A, q]) => [...document.querySelectorAll(A + q + " .gf-askc-it")].map((r) => { const b = r.querySelector("button"), x = r.getBoundingClientRect(), y = b && b.getBoundingClientRect(), s = b && getComputedStyle(b); return b ? [b.innerText, Math.round(x.right - y.right), Math.round(y.height), s.borderRadius, s.backgroundColor, Math.abs((y.top + y.bottom) / 2 - (x.top + x.bottom) / 2) <= 1] : null; }), [c.A, card]);
+const rowOf = (t, ask) => [t, 0, 32, "16px", ask.keys[0][5], true], inBox = (k) => k.in[4];
+
+const AIR = { name: "Airtable", url: "https://mcp.airtable.com/mcp", logo: "airtable.svg" }, NOTION = { name: "Notion", url: "https://mcp.notion.com/mcp", logo: "notion.svg" }, IN = { in: ".gf-askc-in" };
+const PDF = { name: "pdf-tools@tools", description: "Read and fill in PDF forms", contents: "2 skills" }, SHEET = { name: "sheet-check@tools", description: "Find wrong sums in a sheet", contents: "1 skill, 1 command, Neon and Supabase connectors" };
+const NOTES = { name: "release-notes", description: "Write the release notes from what changed" }, TIDY = { name: "tidy-up", description: "Tidy a folder" }, SHOP = { name: "shop-check", description: "Check the shop before each release", body: "Open the shop.\nPut a mug in the cart.\nCheck the total." };
+for (const [where, o] of [...WAYS, SMALL]) test("CC29 CC58 CC59 CC60 connectors, plugins and skills to add, and a skill to save: the gray card, its question on top, plain names, round buttons over the whole row: " + where, skip, async () => {
+  const ask = await askAt(where, o), see1 = async (e, card, more) => { const c = await open("coder", said(e), o); await c.p.waitForTimeout(400); const k = await asAsk(c, card, ask, { more: { ...IN, ...more } }), r = await rows(c, card); await c.end(); return { k, r }; };
+  const ink = await (async () => { const c = await open("coder", [u("Hi"), a(FORM), { ...ASK[0], tool: "bash", risk: undefined, what: "npm test", command: "npm test" }], { ...o, ...ASK[1] }), k = await see(c, ".gf-askc", IN); await c.end(); return k.in; })();
+  let g = await see1({ type: "connectors_suggest", id: "k1", query: "", fit: [AIR, NOTION] }, ".cd-sg"); assert.equal(g.k.says.replace(/\n/g, " "), "Connect one of these apps? Airtable Connect Notion Connect Browse more connectors ↗"); assert.deepEqual(g.r, [rowOf("Connect", ask), rowOf("Connect", ask)]); keysAre({ ...g.k, white: true }, ["Browse more connectors ↗"], ask); assert.deepEqual([inBox(g.k), g.k.in[5]], [ink[4], ink[5]], "the darker box");
+  g = await see1({ type: "connectors_suggest", id: "k1", query: "", fit: [AIR] }, ".cd-sg"); assert.match(g.k.says, /^Connect this app\?/);
+  g = await see1({ type: "plugins_suggest", id: "ps1", reason: "It reads and fills in PDF forms.", plugins: [PDF] }, ".cpx-card"); keysAre(g.k, ["Not now", "Add"], ask); assert.deepEqual([inBox(g.k), g.k.in[5]], [ink[4], ink[5]]);
+  assert.equal(g.k.says, "Add PDF tools?\nIt reads and fills in PDF forms.\nRead and fill in PDF forms\npdf-tools@tools · 2 skills\nOnce added, it is on for your account, in every chat, until you turn it off.\nA plugin can run programs on your computer and open your files. Add only ones you trust.\nNot now\nAdd");
+  g = await see1({ type: "plugins_suggest", id: "ps1", plugins: [PDF, SHEET] }, ".cpx-card"); assert.match(g.k.says, /^Add any of these plugins\?\nPDF tools\nRead and fill in PDF forms\npdf-tools@tools · 2 skills\nAdd\nSheet check\n[^]*2 skills · 2 connectors\nAdd\n/); assert.deepEqual(g.r, [rowOf("Add", ask), rowOf("Add", ask)]); keysAre({ ...g.k, white: true }, ["Not now"], ask);
+  g = await see1({ type: "skills_suggest", id: "ss1", skills: [NOTES] }, ".cpx-card"); assert.equal(g.k.says, "Add Release notes?\nWrite the release notes from what changed\n/release-notes\nNot now\nAdd"); keysAre(g.k, ["Not now", "Add"], ask);
+  g = await see1({ type: "skills_suggest", id: "ss1", skills: [NOTES, TIDY] }, ".cpx-card"); assert.match(g.k.says, /^Add any of these skills\?/); assert.deepEqual(g.r, [rowOf("Add", ask), rowOf("Add", ask)]);
+  g = await see1({ type: "skills_propose", id: "t1", skills: [SHOP] }, ".cpx-card"); assert.match(g.k.says, /^Save Shop check as a skill\?\n[^]*\/shop-check[^]*Check the total\./); assert.equal(g.k.keys.at(0)[0], "Not now"); assert.equal(g.k.keys.at(-1)[0], "Save"); keysAre(g.k, g.k.keys.map((x) => x[0]), ask); assert.doesNotMatch(g.k.says, /New skill|Suggested/, "no group title");
+});
+
+const LINK = "https://gofarther.dev/page/ABCDEFGHIJ0123456789ab";

@@ -12735,8 +12735,8 @@
     const seen = s ? (s.shown = s.shown || {}) : {}, same = (k, c) => (k.id ? k.id === c.id : sgKey(k.name) === sgKey(c.name));
     let rows = [], none = '', wait = '';
     if (fit) rows = fit.map((k) => ({ k, c: (all || []).find((c) => same(k, c)) }));
-    else if (!all && s && s.err && (sg || !q)) wait = '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</div>';
-    else if (!all || !sg) wait = '<div class="cd-sg-wait">Loading your connectors…</div>';
+    else if (!all && s && s.err && (sg || !q)) wait = '<p class="gf-askc-l cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</p>';
+    else if (!all || !sg) wait = '<p class="gf-askc-l cd-sg-wait">Loading your connectors…</p>';
     else {
       // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
       const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
@@ -12749,14 +12749,16 @@
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
     const row = ({ k, c }) => {
       const st = c ? sgState(c) : 'connect', name = cxApp(c ? c.name : k.name);
-      const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
+      const small = st === 'reconnect' ? '<small class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</small>' : k && Array.isArray(k.for) && k.for.length ? '<small class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</small>' : '';
       const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
-        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>';
+      return { st, html: '<div class="gf-askc-it cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
+        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="gf-askc-s cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>' };
     };
-    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + (wait || (!rows.length && none ? '<div class="cd-sg-wait">' + none + '</div>' : '') + rows.map(row).join('')) +
-      (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
-      '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
+    // (The gray card of ask-card.js: what it asks on top, the apps in its darker box. 2026-12-31.)
+    const list = wait ? [] : rows.map(row), off = list.filter((x) => x.st !== 'on'), ask = !off.length ? 'Your connectors' : (off.every((x) => x.st === 'connect') ? 'Connect ' : 'Use ') + (off.length === 1 ? 'this app?' : 'one of these apps?');
+    return '<div class="gf-askc cd-sg"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + PL_ICON.plug + '</span><b class="gf-askc-q">' + ask + '</b></div>' + (wait || (list.length ? '<div class="gf-askc-in is-list">' + list.map((x) => x.html).join('') + '</div>' : none ? '<p class="gf-askc-l cd-sg-wait">' + none + '</p>' : '')) +
+      (s && s.note ? '<p class="gf-askc-l cd-sg-note" role="status">' + esc(s.note) + '</p>' : '') +
+      '<div class="gf-askc-b"><button type="button" class="gf-askc-no cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div></div>';
   }
   // (In an app the sign-in opens in the browser and this chat stays: the card said "Opening its sign-in…" for good, given up or signed in. Back here, it is
   // asked again how each connector stands. 2026-12-30.)

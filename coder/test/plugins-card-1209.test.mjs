@@ -161,8 +161,8 @@ test("PC5 page: Add then Manage; the card's words and warning; a marketplace plu
     await page.waitForSelector('[data-cpx-card="t1"]', { timeout: 10000 });
     if (SHOTS) mkdirSync(SHOTS, { recursive: true });
     const cardText = await page.textContent('[data-cpx-card="t1"]');
-    assert.match(cardText, /turns it on for your account, in every chat, and it stays on/);
-    assert.match(cardText, /run code on your computer, with access to your files and shell/);
+    assert.match(cardText, /Once added, it is on for your account, in every chat, until you turn it off\./);
+    assert.match(cardText, /can run programs on your computer and open your files\. Add only ones you trust\./);
     // (One of ours is a skill everybody has since 2026-12-27: the card says Added, plugins-limits-1222.)
     assert.equal(await page.textContent('[data-cpx="install"][data-cpx-name="change-check"]'), "Add");
     if (SHOTS) await page.locator('[data-cpx-card="t1"]').screenshot({ path: path.join(SHOTS, "plugins-card-1209-card.png") });
