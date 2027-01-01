@@ -92,7 +92,7 @@ const cellText = (n) => (x) => "<c r=\"" + colName(x.c) + n + "\"" + (x.head ? (
 function rowText(r) { if (r.raw !== null) return r.raw; const cells = r.cells ? r.cells.map(cellText(r.n)).join("") : r.body, head = r.head.replace(/\sspans="[^"]*"/, "").replace(/\/?\s*$/, ""); return cells ? "<row" + head + ">" + cells + "</row>" : "<row" + head + "/>"; }
 export const cellsText = (cells, n) => cells.map(cellText(n)).join("");
 /** A row that is done with becomes text again: the cells of a big sheet taken apart all at once don't fit in memory. (Its cells are asked for anew when they are needed again.) */
-export function settle(r) { if (r.cells && r.raw === null) { const t = rowText(r); r.body = cellsText(r.cells, r.n); r.raw = t; } r.cells = null; }
+export function settle(r) { if (r.cells && r.raw === null) { r.body = cellsText(r.cells, r.n); r.cells = null; const t = rowText(r), n = r.body.length; r.raw = t; r.body = n ? t.slice(t.length - 6 - n, t.length - 6) : ""; } r.cells = null; }
 /** A cell of a row, made when it isn't there. */
 export function cellAt(r, c, make = true) { const l = cellsIn(r, make), i = l.findIndex((x) => x.c >= c); if (i >= 0 && l[i].c === c) return l[i]; if (!make) return null; const x = { c, head: "", body: "" }; if (i < 0) l.push(x); else l.splice(i, 0, x); return x; }
 export const cellAttr = (x, k) => attr(x.head, k);
