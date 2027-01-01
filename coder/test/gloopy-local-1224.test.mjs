@@ -477,7 +477,7 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
   const tool = (t, more) => ({ name: "mcp__mail__" + t, label: "Mail: " + t, readOnly: false, perm: "allow", server: "c1", connector: "Mail", tool: t, description: t, parameters: { type: "object", properties: { to: { type: "string" }, path: { type: "string" } } }, ...more });
   const conn = async (url, init) => {
     const b = JSON.parse(init.body);
-    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { perm: "ask" }), ...more] });
+    if (b.list) return Response.json({ connectors: [tool("send"), tool("label", { perm: "ask" }), ...more], connectorsGone: { mcp__mail__wipe: "denied" } });
     if (b.plugins || b.skills || b.mateSkills) return Response.json({ ok: true, skills: [] });
     ran.push(b); return Response.json(nowAsk && b.free ? { text: "not done: set to Ask", isError: true, perm: "ask" } : { text: "SENT-IT", isError: false });
   };
@@ -487,6 +487,7 @@ test("GH30 its plugins: the account's only, not this computer's own servers; eac
     x = await go("send", { to: "a@b.c" }, { gloopy: { permissions: { send: "ask" } } }); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].perm, "send"); assert.equal(x.cards[0].why, "It sends an email."); assert.match(x.tools.at(-1), /SENT-IT/);
     x = await go("send", { to: "a@b.c" }, { gloopy: { permissions: { send: "ask" } }, answers: () => ({ choice: "no" }) }); assert.equal(ran.length, 0); assert.match(x.tools.at(-1), /said no/); assert.equal(x.st.result.status, "done");
     x = await go("send", { to: "a@b.c" }, { gloopy: { permissions: { send: "deny" } } }); assert.equal(x.cards.length, 0); assert.equal(ran.length, 0);
+    x = await go("wipe", {}, {}); assert.equal(x.cards.length + ran.length, 0); assert.match(x.tools.at(-1), /^not done: the owner has this tool on Never on the Permissions page/, "one it had before");
     x = await go("label", { to: "x" }, {}); assert.equal(x.cards.length, 1, "its own choice, Ask"); assert.equal(x.cards[0].perm, "plugin:c1:label"); assert.match(x.cards[0].why, /Permissions page/);
     // A file it sends: its own folder's goes, one outside asks, Never keeps it here, and a saved key never goes.
     x = await go("send", { path: join(c.dir, "own.txt") }, { gloopyCheck: free }); assert.equal(x.cards.length, 0); assert.equal(ran.length, 1);
