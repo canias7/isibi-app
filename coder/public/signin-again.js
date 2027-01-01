@@ -75,6 +75,8 @@
     // (Signed in, or put away, on another device or the Connectors page: looked at again often while a card shows, else now and then.)
     let beat = 0; setInterval(() => { beat++; if (shown() && (V.card || beat % 6 === 0)) look(); }, Number(window.__gfSignMs) || LOOK_MS);
     for (const [o, ev] of [[window, 'focus'], [document, 'visibilitychange'], [window, 'gf:signin-closed'], [window, 'gf:signin-done']]) o.addEventListener(ev, () => { if (shown() && X.chat()) look(); });
+    // (The browser's Back from the service's page shows this page as it was left, its Sign in waiting: it can be pressed again. 2027-01-01.)
+    window.addEventListener('pageshow', (e) => { if (!e.persisted || !V.busy) return; V.busy = false; X.draw(); look(); });
     const html = () => {
       const chat = X.chat(); if (chat !== V.chat) setTimeout(look, 0); // (another chat was opened: its own card is asked for)
       const c = chat && chat === V.chat ? V.card : null; if (!c) return '';
