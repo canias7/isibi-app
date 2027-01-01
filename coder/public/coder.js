@@ -507,6 +507,7 @@
   const askPreviewHTML = (q, picked) => { const pv = askPreview(q, picked); return '<pre class="cd-ask-pv"' + (pv === undefined ? ' hidden' : '') + '>' + (pv === null ? '<span class="cd-ask-pv-none">No preview available</span>' : pv && pv.line ? '<span class="cd-ask-pv-none">' + esc(pv.line) + '</span>' : esc(pv || '')) + '</pre>'; };
   /** How a waiting card ended, under it: answered (on the card, or by a message in the chat), skipped, stopped, or no answer. */
   // (Answered by one of your PermissionRequest hooks before you did: fix round 4, 2026-11-14.)
+  const SKIPPED = /^I skipped your questions?\. Decide for yourself and go on\.$/; // (what Skip sends to a Mate)
   const askDone = (ans) => (ans.hook === true ? (ans.choice === 'yes' ? '<span class="cd-perm-ok">✓ Answered</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : '✕ Not answered') + '</span>') + ' · by your PermissionRequest hook' : ans.afk ? '<span class="cd-perm-no">Continued without you</span> · no answer for ' + (ans.afk >= 60000 ? ans.afk / 60000 + ' min' : ans.afk / 1000 + 's') + (ans.choice === 'answers' ? ', your picks were sent' : '') : ans.choice === 'answers' ? '<span class="cd-perm-ok">✓ Answered</span>' : ans.choice === 'chat' ? '<span class="cd-perm-ok">✓ Answered in the chat</span>' : ans.choice === 'skip' ? '<span class="cd-perm-no">Declined</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : 'No answer') + '</span>');
 
   // THE SIGN-IN PROOF goes with the token on every call (the audit, 2026-11-06).
@@ -7056,7 +7057,7 @@
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns gf-askc-b">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip gf-askc-no" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go gf-askc-yes" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
-          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
+          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans || later ? '<div class="cd-perm-done">' + askDone(ans || { choice: SKIPPED.test(String(later.text || '').trim()) ? 'skip' : own || qs.length === 1 ? 'answers' : 'chat' }) + '</div>' : '')); // (A Mate's says how it was answered too. 2027-01-01.)
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
         // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
@@ -7065,7 +7066,7 @@
           const lineAns = (q, k) => {
             if (own) return own[k] && own[k] !== '(no answer)' ? { t: own[k], ok: true } : { t: 'No answer', ok: false };
             // (Skipped: the words Skip sends are no answer, and stood beside each question as one. A message to several stands under them once. 2026-12-28.)
-            if (later && /^I skipped your questions?\. Decide for yourself and go on\.$/.test(String(later.text || '').trim())) return { t: 'Declined', ok: false };
+            if (later && SKIPPED.test(String(later.text || '').trim())) return { t: 'Declined', ok: false };
             if (later) return { t: (qs.length === 1 && String(later.text || '').trim()) || 'Answered in the chat', ok: true };
             if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
             if (ans.choice === 'answers' && Array.isArray(ans.picks)) {

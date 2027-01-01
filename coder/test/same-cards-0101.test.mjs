@@ -6,6 +6,7 @@ import { chromium } from "./phone-site.mjs";
 import { open as coderPage, done as done1 } from "./fixtures/mate-skills-open.mjs";
 import { open as matePage, done as done2 } from "./fixtures/mate-more-open.mjs";
 import { connectors, rec, done as done3 } from "./fixtures/connectors-page.mjs";
+import { openChat, T } from "./fixtures/phone-chat.mjs";
 
 const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2, done3]) await d(); });
 const DARK = { dark: true, init: "try { localStorage.setItem('gf_theme','dark'); } catch (e) { /* a page's own frame */ }" }, VIEWS = [["computer", {}], ["phone", { phone: true, width: 390, height: 844 }], ["small phone", { phone: true, width: 320, height: 640 }], ["dark", DARK]];
@@ -79,4 +80,14 @@ for (const [at, o] of VIEWS) test("SC3 what to know of a connector is the gray c
     } finally { await x.end(); }
   }
   assert.deepEqual(got[1], got[0], at);
+});
+
+// ── 131 and 11: the chat's own cards ──
+const SITE = (o = {}) => ({ width: 1180, height: 800, touch: false, ua: undefined, ...o }), once = (() => { let b = null; after(async () => { if (b) await b.close(); }); return async () => (b = b || await chromium.launch()); })();
+test("SC5 a question you answered, behind Show: it says how it was answered with a Mate as in Coder; one you skipped says Declined", { skip, timeout: 90e3 }, async () => {
+  const b = await once(), Q = (o) => ({ type: "question", questions: [{ header: "Payment", text: "How should people pay?", options: [{ label: "By card", description: "Stripe takes it" }, { label: "By invoice", description: "You send a bill" }] }], at: T + 1000, turn: 2, ...o });
+  const say = async (who, end) => { const c = await openChat(b, who, [{ type: "user", text: "Make a buy button", at: T, turn: 2 }, Q(who === "coder" ? { pid: "q1" } : { id: "q1" }), end, { type: "done", text: "Good.", at: T + 9000, turn: 3 }], SITE()); await c.p.click(c.A + "[data-qline-show]"); await c.p.waitForSelector(".cd-qpop-box");
+    const r = await c.p.evaluate(() => { const k = document.querySelector(".cd-qpop-box"), o = k.getBoundingClientRect(); return [...k.querySelectorAll(".cd-perm-done, .cd-perm-done *, .cd-ask-row, h2")].map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.textContent.trim(), ...[r.left - o.left, r.top - o.top, r.width, r.height].map(Math.round), s.font, s.color].join(" | "); }); }); await c.end(); return r; };
+  const mate = (text) => ({ type: "user", text, at: T + 5000, turn: 3 }), coder = (x) => ({ type: "permanswer", pid: "q1", at: T + 5000, turn: 2, ...x });
+  for (const [m, c, word] of [[mate("By card"), coder({ choice: "answers", picks: [{ options: [0] }] }), "✓ Answered"], [mate("I skipped your question. Decide for yourself and go on."), coder({ choice: "skip" }), "Declined"]]) { const a = await say("coder", c), x = await say("mate", m); assert.deepEqual(x, a, word); assert.ok(a.some((l) => l.startsWith(word + " | ")), word + " in " + a.join("\n")); }
 });
