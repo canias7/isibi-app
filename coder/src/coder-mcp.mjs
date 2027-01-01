@@ -1563,7 +1563,11 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   u.searchParams.set("code_challenge_method", "S256");
   if (where.resource) u.searchParams.set("resource", where.resource);
   if (where.scopes) u.searchParams.set("scope", where.scopes);
-  if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) u.searchParams.set("prompt", p); else said.tell = true; }
+  // (OpenID Connect 1.0, 11: `offline_access` is ignored "unless the prompt parameter value contains consent". Without it a service that follows that gave a sign-in that can't be renewed,
+  // so it was asked for again each time it ran out, within hours. Every MCP client made with the official library asks so. Microsoft's, our own app, needs none. 2027-01-01.)
+  const prompt = !where.own && String(where.scopes || "").split(" ").includes("offline_access") && (!where.prompts || where.prompts.includes("consent")) ? ["consent"] : [];
+  if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) prompt.unshift(p); else said.tell = true; }
+  if (prompt.length) u.searchParams.set("prompt", prompt.join(" "));
   return u.href;
 }
 

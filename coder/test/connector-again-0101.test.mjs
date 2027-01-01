@@ -129,3 +129,19 @@ test("AG10 a service that keeps one sign-in for a person and an app id: signed i
   assert.equal((await go("GET", "/connectors/client.json")).data.client_id, M.clientDocUrl(envOf(b)), "the one the sign-ins from before have");
   const here = "/connectors/local-client/" + "a".repeat(22) + ".json", l = (await go("GET", here)).data; assert.match(l.client_id, /^https:\/\/gofarther\.test\/api\/coder\/connectors\/local-client\/a{22}\.json$/); assert.match(l.redirect_uris[0], /^http:\/\/localhost/);
 });
+
+test("AG11 a service that follows OpenID's rule for lasting sign-ins (none without the person's yes being asked for): its sign-in is renewed by itself, and nobody is asked again when it runs out; one that doesn't take that word isn't sent it", async () => {
+  const meta = { scopes_supported: ["read", "offline_access"] };
+  for (const side of SIDES) {
+    const b = store(), w = service({ meta, exp: 600 }), go = browser(b, w); let asked = null;
+    w.hook = async (u, init) => {
+      if (u.pathname.startsWith("/.well-known/oauth-protected-resource")) return Response.json({ resource: "https://notes.test/mcp", authorization_servers: ["https://id-notes.test"], scopes_supported: ["read"] });
+      if (u.pathname !== "/token" || !/authorization_code/.test(init.body)) return null;
+      w.n++; const a = "access-" + w.n, r = "refresh-" + w.n; w.valid.add(a); if (asked.get("prompt") !== "consent" || !/offline_access/.test(asked.get("scope"))) return Response.json({ access_token: a, expires_in: 600 }); w.live.add(r); return Response.json({ access_token: a, refresh_token: r, expires_in: 600 });
+    };
+    const r = await go("POST", "/connectors" + q(side), { name: "Notes", url: "https://notes.test/mcp" }), id = r.data.connector.id; asked = new URL(r.data.signIn).searchParams; await go.back(r.data.signIn); assert.equal(await row(b, side), "ok");
+    await later(2 * 3600e3, async () => { await go("POST", "/connectors/" + id + q(side), { later: true }); assert.equal(await row(b, side), "ok"); }); assert.equal(w.renewals, 1);
+  }
+  const prompt = async (m, more = {}) => { const b = store(), w = service({ meta: { ...meta, ...m } }); w.hook = async (u) => (u.pathname.startsWith("/.well-known/oauth-protected-resource") ? Response.json({ resource: "https://notes.test/mcp", authorization_servers: ["https://id-notes.test"], scopes_supported: ["read"] }) : null); return new URL(await M.startSignIn(envOf(b), b, { uid: UID, connector: { id: "c1", url: "https://notes.test/mcp" }, wwwAuth: "", nonce: "n".repeat(24), fetchFn: w.fetchFn, ...more })).searchParams.get("prompt"); };
+  assert.equal(await prompt({ prompt_values_supported: ["login"] }), null); assert.equal(await prompt({ prompt_values_supported: ["login", "consent", "select_account"] }, { add: true }), "select_account consent"); assert.equal(await prompt({ scopes_supported: ["read"] }), null, "nothing lasting is offered"); assert.equal(await prompt({}), "consent");
+});

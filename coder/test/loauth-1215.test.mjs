@@ -331,6 +331,7 @@ test("LO7d offline_access added when the sign-in server lists it: to the server'
     await mcp.sync();
     const r = await mcp.act({ action: "signin", server: "srv" });
     assert.equal(new URL(r.signIn).searchParams.get("scope"), "read offline_access");
+    assert.equal(new URL(r.signIn).searchParams.get("prompt"), "consent", "OpenID ignores it without");
   } finally { await mcp.close(); c.done(); }
 });
 
