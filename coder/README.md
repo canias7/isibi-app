@@ -3998,7 +3998,8 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 - Teams, SharePoint and Planner would each be another entry, with its own list of tools in `ms365.mjs`.
 
 Tests, all with a made-up Microsoft (`test/fixtures/graph-rig.mjs`, which refuses a sign-in what its connector didn't ask for): `own-connectors-1231`,
-`ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`, `ms365-excel-0101`, `ms365-more-0101`, and the page in `ms365-page-1231`.
+`ms365-mail-1231`, `ms365-calendar-1231`, `ms365-files-1231`, `ms365-excel-0101`, `ms365-more-0101`, `ms365-mail-audit-0101` (what an audit of
+mail, calendar and tasks found), and the page in `ms365-page-1231`.
 
 **Several accounts** (2026-12-27; `container/connector-accounts.mjs`, `viewOf` in `src/coder-mcp.mjs`): one connector, one row, one switch and one
 set of tool permissions, with up to `ACCOUNTS_MAX` (5) sign-ins behind it.
