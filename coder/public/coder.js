@@ -12835,7 +12835,7 @@
     } else if (names.length) body += '<div class="gf-askc-in cd-el-form">' + names.map((n, k) => elFieldHTML(n, elProps(e)[n], elRequired(e).has(n), String(i) + '_' + k)).join('') + '</div>';
     const no = '<button type="button" class="gf-askc-no" data-el-decline>Decline</button>';
     const btns = url
-      ? no + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-el-go" data-el-accept>I’m done, continue</button>' : '')
+      ? no + (link ? '<button type="button" class="gf-askc-no" data-el-accept>I’m done</button><a class="gf-askc-yes" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a>' : '') // (three as wide as each other, the black one last. 2026-12-31)
       : no + '<button type="button" class="gf-askc-yes" data-el-accept>' + (plain ? 'Allow' : 'Submit') + '</button>';
     return '<div class="gf-askc cd-perm cd-elicit is-live" data-elicit-pid="' + esc(e.pid) + '" data-elicit-at="' + i + '" role="group" aria-label="' + esc(own || cxApp(who) + (url ? ' asks you to open a page' : ' asks')) + '">' +
       '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + askLogo(cxApp(who), e.logo) + '</span><b class="gf-askc-q">' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub + from + body +
@@ -21048,7 +21048,6 @@
       if (got.bad) { const f = c.querySelector('.cd-el-f.is-bad input, .cd-el-f.is-bad select'); if (f) f.focus(); return; }
       elSend(c, 'accept', got.content);
     });
-    on('.cd-elicit [data-el-open]', 'click', (e) => { const c = elCard(e.currentTarget); if (c) c.classList.add('is-opened'); });
     on('.cd-elicit input, .cd-elicit select', 'input', (e) => { const f = e.currentTarget.closest('.cd-el-f'); if (f) elFieldSay(f, ''); });
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });

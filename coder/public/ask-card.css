@@ -30,22 +30,22 @@ html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(10
 .gf-askc-in .cd-perm-caps { margin: 4px 0 0; padding-left: 18px; white-space: normal; font: inherit; color: inherit; } .gf-askc-in .cd-perm-caps b { display: inline; }
 
 /* Its buttons, and the note. (Three, 2026-12-31: side by side, or, where one would stand alone, each on a row of its own.) */
-.gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3), .gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3) ~ button { flex-basis: calc((21.4em - 100%) * 999); }
+.gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3), .gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3) ~ :is(button, a) { flex-basis: calc((21.4em - 100%) * 999); }
 .gf-askc button { box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.gf-askc-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; } .gf-askc-b > button { position: relative; flex: 1 1 0; min-width: max-content; min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; white-space: nowrap; } /* (No fixed size: with a phone's text set bigger, two that don't fit side by side stand one under the other.) */
+.gf-askc-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; } .gf-askc-b > :is(button, a) { position: relative; flex: 1 1 0; min-width: max-content; min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; white-space: nowrap; } .gf-askc-b > a { box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; } /* (No fixed size: with a phone's text set bigger, two that don't fit side by side stand one under the other.) */
 .gf-askc .gf-askc-no { background: var(--ga-w); color: var(--ga-tx); } .gf-askc .gf-askc-yes { background: var(--ga-k); color: var(--ga-kx); }
-@media (hover: hover) { .gf-askc-b > button:not(:disabled):hover { opacity: .86; } .gf-askc .gf-askc-n:hover, .gf-askc .gf-askc-all:hover { color: var(--ga-tx); } }
+@media (hover: hover) { .gf-askc-b > :is(button, a):not(:disabled):hover { opacity: .86; } .gf-askc .gf-askc-n:hover, .gf-askc .gf-askc-all:hover { color: var(--ga-tx); } }
 .gf-askc-b > button:disabled { opacity: .5; cursor: default; } .gf-askc .gf-askc-yes[data-ask-send]:disabled { opacity: .35; } .gf-askc.is-note .gf-askc-b > button { padding: 4px 6px; } @media (max-width: 380px) { .gf-askc.is-note .gf-askc-b > button { font-size: 14px; } }
 .gf-askc :is(.gf-askc-n, .gf-askc-all) { display: block; width: fit-content; margin: 5px auto -6px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; font-size: 14px; line-height: 20px; color: var(--ga-dm); }
 .gf-askc .gf-askc-all { margin: 2px 0 -6px; padding: 6px 0; } .gf-askc .gf-askc-all[hidden] { display: none; }
-.gf-askc button:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
+.gf-askc :is(button, a.gf-askc-yes):focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
 .gf-askc-f { display: flex; align-items: flex-end; margin-top: 12px; min-height: 40px; border-radius: 19px; background: var(--ga-w); } .gf-askc-f:focus-within { box-shadow: 0 0 0 1px #8c8c8c; }
 .gf-askc .gf-askc-f textarea { box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: block; width: 100%; max-height: 132px; margin: 0; padding: 9px 0 9px 15px; border: 0; outline: 0; resize: none; background: none; color: var(--ga-tx); font: 15px/22px "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: none; }
 .gf-askc .gf-askc-f textarea::placeholder { color: var(--ga-ph); opacity: 1; }
 html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iPhone zooms in on it) */
 .gf-askc .gf-askc-m { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ga-dm); } .gf-askc .gf-askc-m.is-on { color: var(--ga-bad); } .gf-askc .gf-askc-m:disabled { opacity: .5; }
 .gf-askc .gf-askc-err { margin-top: 9px; font-size: 14px; color: var(--ga-bad); } .gf-askc .cd-card-until, .gf-askc .cd-card-rule { margin-top: 6px; font-size: 13.5px; color: var(--ga-dm); }
-@media (pointer: coarse) { .gf-askc-b > button::after, .gf-askc .gf-askc-m::after { content: ""; position: absolute; inset: -3px -2px; } .gf-askc :is(.gf-askc-n, .gf-askc-all) { min-height: 44px; margin-bottom: -14px; margin-top: 0; } }
+@media (pointer: coarse) { .gf-askc-b > :is(button, a)::after, .gf-askc .gf-askc-m::after { content: ""; position: absolute; inset: -3px -2px; } .gf-askc :is(.gf-askc-n, .gf-askc-all) { min-height: 44px; margin-bottom: -14px; margin-top: 0; } }
 
 /* A PLAN (2026-12-31): as wide as an answer, so it reads as one; all of it in the box, its headings, lists and code as in an answer. Its buttons say more, so they take the room they need. */
 :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc.gf-askc.is-plan { max-width: max(430px, var(--cl-max, 636px)); }
@@ -70,10 +70,6 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 .cd-el-row { display: flex; flex-wrap: wrap; gap: 6px; } .cd-el-pick { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 13px 7px 10px; border-radius: 19px; background: var(--ga-w); font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; cursor: pointer; }
 .cd-el-pick:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--ga-k); } .cd-el-pick:has(input:focus-visible) { outline: 2px solid var(--ga-dm); outline-offset: 1px; } .cd-el-pick input { flex: none; margin: 0; accent-color: var(--ga-k); }
 .gf-askc p.cd-el-err { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ga-bad); }
-/* (An address: it opens first, then "I'm done" is the black one.) */
-.gf-askc-b > a.cd-el-open { box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; min-height: 38px; padding: 4px 10px; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; text-decoration: none; }
-.gf-askc.gf-askc:not(.is-opened) .cd-el-open, .gf-askc.is-opened.is-opened .cd-el-go { background: var(--ga-k); color: var(--ga-kx); } .gf-askc.is-opened.is-opened .cd-el-open, .gf-askc.gf-askc:not(.is-opened) .cd-el-go { background: var(--ga-w); color: var(--ga-tx); } .gf-askc a.cd-el-open:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
-
 /* A KEY (coder.js keyCardHTML; Coder and a Mate, 2026-12-31): the box for it on the card; how it is sent under Details, in the darker box. */
 .gf-askc .cd-key-f { display: flex; flex-direction: column; gap: 8px; margin-top: 11px; } .gf-askc .cd-key-f + .gf-askc-l { margin-top: 8px; } .gf-askc :is(.cd-key-f, .cd-key-two)[hidden] { display: none; }
 .cd-key-more > summary { cursor: pointer; list-style: none; } .cd-key-more > summary::-webkit-details-marker { display: none; } .cd-key-more[open] > summary { color: var(--ga-tx); } .cd-key-more > summary:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }

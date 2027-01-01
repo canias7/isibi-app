@@ -850,7 +850,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
    - *Connectors' questions* (`src/coder-elicit.mjs`, `container/coder-elicit.mjs`;
      Claude Code's MCP elicitation, round 3): Coder declares form and url elicitation;
      a connector's question during a call shows a card (fields and Submit, or Open link
-     and "I'm done, continue"; Decline), the call waits for it; the answer goes back on
+     and "I'm done"; Decline), the call waits for it; the answer goes back on
      `/api/coder/mcp` (`{answer}`); nobody to answer means cancel; hooks
      `Elicitation` and `ElicitationResult`. Round 5: a question's
      `_meta["anthropic/permissionDisplay"]` titles its card; `roots/list` is answered

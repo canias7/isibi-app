@@ -607,12 +607,12 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   const yn = { ...ev, message: "This may remove data.\nApply it?", requestedSchema: { type: "object", properties: {} }, order: [] }, yh = make({ running: true, events: [{}, yn] }).elicitHTML(yn, 1);
   assert.match(yh, /<div class="gf-askc-in cd-el-msg">This may remove data\.\nApply it\?<\/div>/); assert.match(yh, /data-el-decline>Decline<\/button><button type="button" class="gf-askc-yes" data-el-accept>Allow<\/button>/); assert.doesNotMatch(yh, /Submit|cd-el-form/);
   assert.doesNotMatch(html, /type="password"/);
-  // A URL card: Open link (a new tab, nothing of Coder's page passed to it) and I'm done, continue; the host in bold.
+  // A URL card: Open link (a new tab, nothing of Coder's page passed to it) and I'm done; the host in bold.
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth?state=abc", requestedSchema: undefined, order: undefined };
   const uh = make({ running: true, events: [{}, u] }).elicitHTML(u, 1);
   assert.match(uh, /<b class="gf-askc-q">Linear asks you to open a page<\/b>/);
   assert.match(uh, /<div class="gf-askc-in cd-el-url">https:\/\/<b>linear\.example\.com<\/b>\/oauth\?state=abc<\/div>/);
-  assert.match(uh, /<a class="cd-el-open" href="https:\/\/linear\.example\.com\/oauth\?state=abc" target="_blank" rel="noopener noreferrer" data-el-open>Open link<\/a><button type="button" class="cd-el-go" data-el-accept>I’m done, continue<\/button>/);
+  assert.match(uh, /data-el-decline>Decline<\/button><button type="button" class="gf-askc-no" data-el-accept>I’m done<\/button><a class="gf-askc-yes" href="https:\/\/linear\.example\.com\/oauth\?state=abc" target="_blank" rel="noopener noreferrer" data-el-open>Open link<\/a><\/div>/); // (the black one last, 2026-12-31)
   const bad = { ...u, url: "javascript:alert(1)" };
   const bh = make({ running: true, events: [{}, bad] }).elicitHTML(bad, 1);
   assert.match(bh, /This isn’t a valid http or https link, so it won’t open from here\./);
