@@ -375,7 +375,7 @@ test("HKB17 ConfigChange fires when Coder edits the repository's settings mid-jo
 
 test("HKB18 /add-dir <path>, Claude Code's: the folder joins the working folders, and DirectoryAdded gets source slash_command at the next message", () => {
   const pg = read("public/coder.js");
-  assert.match(pg, /\['\/add-dir', 'Add a new working directory to the current session'\]/);
+  assert.match(pg, /\['\/add-dir', 'Let Coder use one more folder in this chat'\]/);
   assert.match(pg, /if \(!GLOOPY && \/\^\\\/add-dir\(\?:\\s\|\$\)\/i\.test\(text\)\) \{ boxEmpty\(\); addDirCmd\(/);
   assert.match(pg, /JSON\.stringify\(\{ repo: S\.project\.repo, kind: 'dirs', add: dir \}\)/);
   assert.ok(pg.indexOf("addDirCmd(text") < pg.indexOf("const u = !GLOOPY ? unknownSlash(text)"), "before Unknown command");

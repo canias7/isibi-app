@@ -51,20 +51,20 @@ const SAY = {
   post: ["Post this review?", "Allow", "Don’t post"], login: ["Sign in to cityelectric.com?", "Allow", "Don’t sign in"], codes: ["Get the code from your email?", "Use the code", "I’ll type it"], password: ["Change your password?", "Allow", "I’ll type it"], close: ["Close this account?", "Allow", "Don’t close it"], signup: ["Make an account for you?", "Allow", "Don’t sign up"], account: ["Change this setting?", "Allow", "Don’t change it"], share: ["Share your details?", "Allow", "Don’t share"],
   keys: ["Paste your Sunny Shop key", "Save", "Not now"], upload: ["Upload this file?", "Allow", "Don’t send it"], download: ["Download this file?", "Allow", "Don’t download it"], hand: ["Do this step for me?", "Open the browser", "Not now"], write: ["Write this file?", "Allow", "Don’t write it"], edit: ["Edit this file?", "Allow", "Don’t edit it"],
 };
-// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own card and words. A new file is "Create …?", as in Coder, and a key's card is this one too, with its own two buttons: 2026-12-31.)
+// (The ask card, 2026-12-30: Decline, Allow and "Add a note instead". What the person does by hand keeps its own words, on the same gray card (2026-12-31). A new file is "Create …?", as in Coder, and a key's card is this one too, with its own two buttons: 2026-12-31.)
 const HAND = ["login", "codes", "password", "hand"], ask = G + ".gf-askc", NAME = { write: /^Create .+\?$/, edit: /^Edit .+\?$/ };
 each("PP4 each card: one, with its question first, both answers inside the screen, in a colour that can be read", async (x, p) => {
   assert.deepEqual(Object.keys(SAY).sort(), Object.keys(CARDS).sort());
   for (const [k, [title, yes, no]] of Object.entries(SAY)) {
     await waits(x, k); if (!HAND.includes(k)) {
       const d = p.locator(ask); await p.waitForFunction((t) => { const q = document.querySelector("#gfGloopyApp .gf-askc-q"); return !!q && new RegExp(t).test(q.textContent); }, NAME[k] ? NAME[k].source : "^" + title.replace(/[?.]/g, "\\$&") + "$");
-      assert.deepEqual([await d.count(), await p.locator(G + ".gls-ask").count()], [1, 0], k); assert.deepEqual(await d.locator("button:not([hidden])").allInnerTexts(), k === "keys" ? [no, yes] : ["Decline", "Allow", "Add a note instead"], k);
+      assert.equal(await d.count(), 1, k); assert.deepEqual(await d.locator("button:not([hidden])").allInnerTexts(), k === "keys" ? [no, yes] : ["Decline", "Allow", "Add a note instead"], k);
       const b = await d.boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k); continue;
     }
-    const c = p.locator(G + ".gls-ask"); await p.waitForFunction((t) => [...document.querySelectorAll("#gfGloopyApp .gls-ask b")].some((b) => b.textContent === t), title);
+    const c = p.locator(ask); await p.waitForFunction((t) => [...document.querySelectorAll("#gfGloopyApp .gf-askc b")].some((b) => b.textContent === t), title);
     assert.equal(await c.count(), 1, k); assert.equal(await c.locator("button").count(), 2, k);
-    const at = async (w) => c.locator("button", { hasText: w }).boundingBox(), y = await at(yes), n = await at(no), b = await c.boundingBox(); assert.ok(y && n && (y.y < n.y - 5 || y.x < n.x), k + ": the yes is first"); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k);
-    const lum = await c.locator("b").first().evaluate((e) => { const L = (s) => { const [r, g, u] = s.match(/[\d.]+/g).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * u; }, a = L(getComputedStyle(e).color), z = L(getComputedStyle(e.closest(".gls-ask")).backgroundColor); return (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05); }); assert.ok(lum > 7, k + " " + lum);
+    const at = async (w) => c.locator("button", { hasText: w }).boundingBox(), y = await at(yes), n = await at(no), b = await c.boundingBox(); assert.ok(y && n && (y.y > n.y + 5 || y.x > n.x), k + ": the yes is last"); assert.ok(b.x >= 0 && b.x + b.width <= (await p.evaluate(() => innerWidth)), k); assert.ok(await fits(p), k);
+    const lum = await c.locator("b").first().evaluate((e) => { const L = (s) => { const [r, g, u] = s.match(/[\d.]+/g).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * u; }, a = L(getComputedStyle(e).color), z = L(getComputedStyle(e.closest(".gf-askc")).backgroundColor); return (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05); }); assert.ok(lum > 7, k + " " + lum);
   }
 });
 
@@ -79,9 +79,9 @@ each("PP6 the new password: hidden, shown when asked for and hidden again, copie
   x.r.env.CODER_TOKEN_KEY = x.r.env.CODER_TOKEN_KEY || Buffer.alloc(32, 7).toString("base64"); await V.saveLogin(x.r.env, x.r.bucket, "u1", { site: "cityelectric.com", username: "ana@example.com", password: "Made-By-Mate-9", made: true }); const l = (await V.readLogins(x.r.env, x.r.bucket, "u1"))[0], dir = "coder/u1/gloopy-main/";
   await x.r.bucket.put(dir + "events.json", JSON.stringify([{ type: "user", text: "Change it", at: Date.now() - 9 }, { type: "password", id: "pw1", site: l.site, username: l.username, login: l.id, at: Date.now() - 5 }, { type: "text", text: "It is changed.", at: Date.now() }]));
   await p.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); return window.GloopyView.show("gloopy-main"); }); await p.waitForSelector(G + "[data-pw-show]");
-  const card = p.locator(G + ".gls-ask"); assert.match(await card.innerText(), /Password changed[\s\S]*cityelectric\.com[\s\S]*ana@example\.com[\s\S]*••••/); assert.equal((await p.content()).includes("Made-By-Mate-9"), false);
+  const card = p.locator(ask); assert.match(await card.innerText(), /Password changed[\s\S]*cityelectric\.com[\s\S]*ana@example\.com[\s\S]*••••/); assert.equal((await p.content()).includes("Made-By-Mate-9"), false);
   await p.click(G + "[data-pw-copy]"); await p.waitForFunction(() => window.__copied === "Made-By-Mate-9"); assert.equal((await p.content()).includes("Made-By-Mate-9"), false, "copied and not shown");
-  await p.click(G + "[data-pw-show]"); await p.waitForFunction(() => /Made-By-Mate-9/.test(document.querySelector("#gfGloopyApp .gls-pw").textContent)); await p.click(G + "[data-pw-show]"); await p.waitForFunction(() => /^•+$/.test(document.querySelector("#gfGloopyApp .gls-pw").textContent)); assert.ok(await fits(p));
+  await p.click(G + "[data-pw-show]"); await p.waitForFunction(() => /Made-By-Mate-9/.test(document.querySelector("#gfGloopyApp .gf-askc-in.is-pw").textContent)); await p.click(G + "[data-pw-show]"); await p.waitForFunction(() => /^•+$/.test(document.querySelector("#gfGloopyApp .gf-askc-in.is-pw").textContent)); assert.ok(await fits(p));
 });
 
 // A Mate made on this computer before, in the desktop app whose switch for them is off: `init` is that app's side of the page.

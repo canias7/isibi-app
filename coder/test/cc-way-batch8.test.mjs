@@ -282,5 +282,5 @@ test("MISS-55 and MISS-63 the page: a file Coder sent shows as a card with its c
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(src, /\['\/export', 'Export the current conversation as plain text'\]/);
+  assert.match(src, /\['\/export', 'Save this chat as a text file'\]/);
 });

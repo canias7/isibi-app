@@ -850,7 +850,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
    - *Connectors' questions* (`src/coder-elicit.mjs`, `container/coder-elicit.mjs`;
      Claude Code's MCP elicitation, round 3): Coder declares form and url elicitation;
      a connector's question during a call shows a card (fields and Submit, or Open link
-     and "I'm done, continue"; Decline), the call waits for it; the answer goes back on
+     and "I'm done"; Decline), the call waits for it; the answer goes back on
      `/api/coder/mcp` (`{answer}`); nobody to answer means cancel; hooks
      `Elicitation` and `ElicitationResult`. Round 5: a question's
      `_meta["anthropic/permissionDisplay"]` titles its card; `roots/list` is answered
@@ -1491,13 +1491,13 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
   A Mate that has one from before gets the tool with list and remove only (`eventsFor` in `container/gloopy-agent.mjs`).
 - An Ask or a Never saved earlier on a row that is gone still holds. That person, and only they, see it under "Set by you earlier" (`earlierRows`), and can
   only put it back (`canSet`). The team's shared permissions page does the same.
-- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js`) are made by code from what the browser and the call hold,
+- **The cards** (`container/mate-cards.mjs`, drawn by `mateAskCard` in `public/gloopy-here.js` as the gray ask card of `ask-card.js`, 2026-12-31) are made by code from what the browser and the call hold,
   never from what the AI says about them, and leave out what is not known. No card: the older one with the step's words. A file for a site is asked about
   once, at the page; the button of a password change they said yes to is not asked about again; their name and address are not asked about again for an
   order they said yes to. "Password changed" comes when the site's page took it; the page reads the password from the Vault (`projects/:id/password`)
   after `personCheck` in the desktop app (Touch ID on a Mac that has it).
 - A Word, Excel or PDF file made with a command goes by Commands, not by Write's Ask (`commandRows` with `docs`); by Write's Never still.
-- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command` for "Show the command".
+- **A file a command writes** (2026-12-28): `filesMade` in `container/mate-commands.mjs` reads the names and the site from the command, `commandCard` makes the card, with `command`, the command itself, which the card shows in its box.
   A name worked out as the command runs is said to be unknown. **An upload** asks for `share` only when `ownDetails` (the file) or `detailsIn` (the form) finds the person's details, or the check says so.
 - **Whose account** (the close card): `signedAsOf` in `src/coder-routes.mjs` sends a site's username only when the last sign-in there was with a login of the Vault that is the only one for that site.
   `signins.json` keeps that login's id, never the username, and drops it when the person takes over the browser.
@@ -3404,7 +3404,7 @@ auto-compact estimates, the whole from the last answer's real count), with the
 instruction files and memory by name and the connectors' tools; the Worker keeps it on
 the chat (`contextKept`, `meta.context`), `/clear` empties it, and the page draws a
 grid of 100 squares and the list (`contextHTML`), in a gray card with the rows, sizes and grays of
-the context window card and plain names for the parts (`CTX_SAY`, 2026-12-31). No AI call; it reads as of Coder's
+the card over the message box, with the same plain names for the parts in both (`ctxSays`, `CTX_T`, 2026-12-31). No AI call; it reads as of Coder's
 last answer.
 
 `/export [filename]` (batch 8, MISS-63) saves the chat as plain text, as Claude
@@ -4182,7 +4182,8 @@ Built the way Claude Code does them, with Coder's names.
   (owner, 2026-12-15, "bro like this"; `test/switches-1215.test.mjs` SW1b,
   `test/qcard-1211.test.mjs` QC4).
 - *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
-  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
+  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it). The
+  page says it in plain words: steps folded, or every step in full (2026-12-31).
 
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 

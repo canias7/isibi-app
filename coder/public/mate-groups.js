@@ -233,7 +233,7 @@
       const g = V.g, m = g.members || [], sub = names([...m.map((x) => x.name), 'you']);
       V.el.setAttribute('aria-label', g.name);
       const h = stack(g) + '<span><b>' + esc(g.name) + '</b><small>' + esc(sub) + '</small></span>', t = $('.mg-t'); if (t._h !== h) { t.innerHTML = h; t._h = h; t.setAttribute('aria-label', g.name + ': ' + sub + '. Name and members'); }
-      const th = $('.mg-thread'), now = html(), x = now.replace(/(data-work-from="\d+">)\d+s/, '$1'); // (its clock ticks by itself: no reason to draw the group again)
+      const th = $('.mg-thread'), now = html(), x = now.replace(/(data-work-from="\d+">)[^<]*/, '$1'); // (its clock ticks by itself: no reason to draw the group again)
       if (th._h !== x) { const had = document.activeElement && th.contains(document.activeElement) ? document.activeElement.dataset.mm : ''; if (V.touch) V.touch.off(); th.innerHTML = now; th._h = x; th.querySelectorAll('.cd-ai,.cd-bubble').forEach(bold); if (had) { const b = th.querySelector('[data-mm="' + had + '"]'); if (b) b.focus({ preventScroll: true }); } const log = $('.mg-log'); if (V.stick) log.scrollTop = log.scrollHeight; if (window.gfMotion) window.gfMotion.said(V.el, V.id, th); }
       foot();
     }

@@ -820,7 +820,7 @@ test("LS14 LSP(param:value) deny and ask rules, as Claude Code's \"Match by inpu
 
 test("LS15 the chat shows Claude Code's row for every note, in plain words: \"Found 2 problems in cart.js\", or in how many files, all its files counted, the issues a tap away with Claude Code's marks; the owner's values are hidden in it when saved", async () => {
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const body = ui.slice(ui.indexOf("  function diagnosticsHTML(e, i) {"), ui.indexOf("\n  }\n", ui.indexOf("  function diagnosticsHTML(e, i) {")) + 4);
+  const body = ui.slice(ui.indexOf("  const probHTML = (mark, p) =>"), ui.indexOf("\n  }\n", ui.indexOf("  function diagnosticsHTML(e, i) {")) + 4);
   const S = { open: {} };
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const make = new Function("S", "esc", "vOpen", body + "\nreturn diagnosticsHTML;");
@@ -831,7 +831,7 @@ test("LS15 the chat shows Claude Code's row for every note, in plain words: \"Fo
   assert.equal(draw({ files: [] }, 1), "");
   S.open["diag:7"] = true;
   const open = draw(e, 7);
-  assert.ok(open.includes("<pre class=\"cd-probs-list\">src/a.ts:\n  ✘ [Line 2:5] Type 'string' is not &lt;assignable&gt; [2322] (typescript)\n  ⚠ [Line 3:1] unused\n\nb.py:\n  ★ [Line 1:1] h (Pyright)</pre>"), open);
+  assert.ok(open.includes(['<div class="cd-probs-list"><p class="cd-probs-f">src/a.ts</p>', ["✘", "Line 2: Type 'string' is not &lt;assignable&gt;", "letter 5, typescript 2322"], ["⚠", "Line 3: unused", "letter 1"], '<p class="cd-probs-f">b.py</p>', ["★", "Line 1: h", "letter 1, Pyright"], "</div>"].map((x) => typeof x === "string" ? x : '<p class="cd-prob"><i aria-hidden="true">' + x[0] + "</i><span>" + x[1] + " <small>" + x[2] + "</small></span></p>").join("")), open);
   assert.match(ui, /else if \(e\.type === 'diagnostics'\) out\.push\(diagnosticsHTML\(e, i\)\);/);
   // Saved with the owner's values hidden, its paths too.
   const { hideIn } = await import("../src/coder-routes.mjs");

@@ -82,7 +82,7 @@ test("the page: the chip shows the share, opens the card, the chevron folds it, 
     await page.click("#cdCtxChip");
     await page.waitForSelector(".cd-ctxc", { timeout: 5000 });
     const text = await page.textContent(".cd-ctxc");
-    for (const t of ["Context window", "40% used", "199k of 500k tokens", "Tools (built-in)", "12.4k", "2.5%", "Files read / tool results", "120k", "24.0%", "Free space", "Autocompact buffer", "Coder summarises the chat at 92%"]) assert.ok(text.includes(t), t + " in " + text);
+    for (const t of ["How full this chat is", "40% used", "199k of 500k pieces of text", "Tools (built-in)", "12.4k", "2.5%", "Files read / tool results", "120k", "24.0%", "Free space", "Kept for the summary", "Coder summarises the chat at 92%"]) assert.ok(text.includes(t), t + " in " + text);
     assert.equal(await page.$$eval(".cd-ctxc-list li", (l) => l.length), 9);
     assert.equal(await page.$$eval(".cd-ctxc-bar .cd-ctxc-s", (l) => l.length), 6, "one segment per part in use");
     assert.ok(await page.$(".cd-ctxc-buf"));
@@ -91,7 +91,7 @@ test("the page: the chip shows the share, opens the card, the chevron folds it, 
     await page.click("#cdCtxFold");
     await page.waitForSelector(".cd-ctxc.is-folded");
     assert.equal(await page.$(".cd-ctxc-list"), null, "folded: only the bar and the numbers");
-    assert.ok((await page.textContent(".cd-ctxc")).includes("199k of 500k tokens"));
+    assert.ok((await page.textContent(".cd-ctxc")).includes("199k of 500k pieces of text"));
     await shot(page, "collapsed.png");
     await page.click("#cdCtxFold");
     await page.keyboard.press("Escape");

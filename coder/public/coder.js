@@ -2134,7 +2134,7 @@
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
   const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
-  const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
+  const TRUST_TEXT = 'Coder can read, change and run files in this folder on this computer. If the folder has settings of its own, the commands in them that start by themselves run once you trust it. What they allow without asking, and their extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions. Only trust a folder you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   // GITHUB-EVENT TASKS (owner, 2026-12-10, back for local): the task starts when the event happens in the repository, while the
   // desktop app is open (Coder's Worker queues the event; desktop/scheduled.js fireEvent starts the run).
@@ -6158,7 +6158,7 @@
   // open, with the step's full input and its whole output; a click still folds one. No Thinking mode: Grok's reasoning text
   // never reaches Coder. One choice for every chat, kept on this device across chats and app restarts (2026-12-15, as the
   // reference app keeps its `viewMode` as the person's own setting): the browser's storage key `cd.tview`.
-  const TVIEWS = ['normal', 'verbose'], TVIEW_NAME = { normal: 'Normal', verbose: 'Verbose' };
+  const TVIEWS = ['normal', 'verbose'], TVIEW_SAY = { normal: 'Steps are folded', verbose: 'Every step is shown in full' };
   function tviewSaved() { return devGet('cd.tview') === 'verbose' ? 'verbose' : 'normal'; }
   function tviewSave(v) { devSet('cd.tview', v === 'verbose' ? 'verbose' : ''); }
   function tview() { if (GLOOPY) return 'normal'; if (!S.tviewNow) S.tviewNow = tviewSaved(); return S.tviewNow; }
@@ -6173,7 +6173,7 @@
     tviewSave(next);
     S.open = {};
     draw();
-    keyHint('Transcript view: ' + TVIEW_NAME[next] + ' (Ctrl+O to switch)');
+    keyHint(TVIEW_SAY[next] + ' (Ctrl+O to switch)');
     return true;
   }
   /** A tool step's whole input, in Verbose (the runner sends it with the step: `input`, JSON, at most 4,000 characters). */
@@ -6342,6 +6342,8 @@
    * file counted; in plain words since 2026-12-31: "Found 2 problems in cart.js"), and the problems a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
    * severity (✘ ⚠ ℹ ★, ● for any other), its line and column, its code and its source. Only text, never markup.
    */
+  /** One of them: "✘ Line 12: 'total' is not defined", and in small letters what a person who writes code looks up: the letter it starts at, and who says it. (2026-12-31) */
+  const probHTML = (mark, p) => '<p class="cd-prob"><i aria-hidden="true">' + mark + '</i><span>Line ' + esc(String(p.line)) + ': ' + esc(p.message) + ' <small>' + esc(['letter ' + p.column, [p.source, p.code].filter(Boolean).join(' ')].filter(Boolean).join(', ')) + '</small></span></p>';
   function diagnosticsHTML(e, i) {
     const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && Array.isArray(f.problems) && f.problems.length);
     if (!files.length) return '';
@@ -6349,7 +6351,7 @@
     const k = 'diag:' + i, open = vOpen(k);
     const mark = (s) => ({ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' }[s] || '●');
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' problem' + (n === 1 ? '' : 's') + ' in ' + (files.length === 1 ? esc(files[0].path.split(/[\\/]/).pop()) : files.length + ' files') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
-      (open ? '<pre class="cd-probs-list">' + files.map((f) => esc(f.path) + ':\n' + f.problems.map((p) => '  ' + mark(p && p.severity) + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '') + (p.source ? ' (' + esc(p.source) + ')' : '')).join('\n')).join('\n\n') + '</pre>' : '') +
+      (open ? '<div class="cd-probs-list">' + files.map((f) => '<p class="cd-probs-f">' + esc(f.path) + '</p>' + f.problems.map((p) => probHTML(mark(p && p.severity), p)).join('')).join('') + '</div>' : '') +
     '</div>';
   }
   /**
@@ -6363,7 +6365,7 @@
     const all = Math.max(list.length, Number.isInteger(r.problemsAll) ? r.problemsAll : 0);
     const k = key + ':problems', open = vOpen(k);
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' problem' + (all === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
-      (open ? '<pre class="cd-probs-list">' + list.map((p) => ({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘') + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '')).join('\n') + (all > list.length ? '\n… and ' + (all - list.length) + ' more' : '') + '</pre>' : '') +
+      (open ? '<div class="cd-probs-list">' + list.map((p) => probHTML({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘', p)).join('') + (all > list.length ? '<p>… and ' + (all - list.length) + ' more</p>' : '') + '</div>' : '') +
     '</div>';
   }
   // THE LIVE SCREEN IN A HAND-OFF CARD (2026-11-12): the live view's picture, from the same stream; asleep, paused, or
@@ -6375,8 +6377,8 @@
   // marks; a password box only where a browser can't mask text. The eye shows what you typed (Grok Bot's Secure Form).
   const MASKS = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
   const PM_OFF = ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"';
-  function secretField(id, label) {
-    return '<span class="cd-secret-pw"><input id="' + id + '" class="cd-secret-in' + (MASKS ? ' is-masked' : '') + '" type="' + (MASKS ? 'text' : 'password') + '" name="gf-private-' + id + '"' + PM_OFF + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' +
+  function secretField(id, label, cls = '') {
+    return '<span class="cd-secret-pw"><input id="' + id + '" class="cd-secret-in' + (cls ? ' ' + cls : '') + (MASKS ? ' is-masked' : '') + '" type="' + (MASKS ? 'text' : 'password') + '" name="gf-private-' + id + '"' + PM_OFF + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' +
       '<button type="button" class="cd-secret-eye" data-eye="' + id + '" aria-label="Show what you typed" aria-pressed="false" data-tip="Show what you typed">' + ICON.eye + '</button></span>';
   }
   // A PASSWORD MANAGER'S EXPORT (owner, 2026-11-12: "do all 5"; Grok Bot's "Import from CSV…": 1Password, Chrome or
@@ -6745,6 +6747,8 @@
       const items = Array.isArray(e.items) ? e.items.filter((x) => x && x.name).slice(0, 20) : [];
       return (items.length ? '<ul class="cd-order-items">' + items.map((x) => '<li><span>' + (Number(x.quantity) > 1 ? esc(String(x.quantity)) + ' × ' : '') + esc(x.name) + '</span>' + (x.price ? '<b>' + esc(x.price) + '</b>' : '') + '</li>').join('') + '</ul>' : '') + [['Ship to', e.shipTo], ['When', e.delivery], ['Cancellation', e.cancel], ['Was', e.was], ['Now', e.now]].filter((x) => x[1]).map((x) => '<p class="cd-order-row"><span>' + x[0] + '</span><b>' + esc(window.MateShop ? window.MateShop.bare(x[0], x[1]) : x[1]) + '</b></p>').join('');
     };
+    /** Why a card's last answer did not go through. */
+    const sayErr = (e) => (S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '');
     /** What became of an order, on its card. */
     // (Cancelled is said before anything else: whatever Mate noted after it, nothing was charged.)
     const orderEnd = (o, done, no) => { const book = o.kind === 'book', free = book && window.MateShop.isFree(o), w = done && (done.payWith || o.payWith);
@@ -6983,7 +6987,7 @@
       else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
-      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
+      else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null); if (askHere(out, e, got)) return; out.push(window.gloopyHereAsk(e, { end: (o, no) => orderEnd(o, S.events.slice(i + 1).find((x) => window.MateShop.isFor(x, o, e.site)), no || cardLeft(i, e)), esc, line: permLine(e), see: seeAll, who: me(), ic: { signin: ICON.lock, code: ICON.lock, card: ICON.card, handoff: ICON.web }[e.kind], live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e) && !slimSteps()) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
@@ -7140,8 +7144,18 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card has none: its tool is set to Always allow on the Connectors page alone. 2026-12-29.)
         // (THE APP'S OWN WORDS FOR THIS STEP, 2026-12-28, container/mate-cards.mjs: a yes or a no.)
-        if (GLS() && e.card && typeof e.card === 'object' && window.mateAskCard) { const c = e.card, b = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>'; out.push(window.mateAskCard(c, { esc, live, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '', btns: live ? b('deny', String(c.no || 'Not now').slice(0, 40), 'cd-card-no') + b('once', String(c.yes || 'Allow').slice(0, 40), 'cd-card-yes') : '' })); return; }
+        // (One from before them, a sign-in or the like: its step is the question. 2026-12-31: the same gray card.)
+        const mine = (d, label, cls) => '<button type="button" class="' + cls + '" data-approve="' + d + '" data-card="' + esc(e.id) + '">' + esc(label) + '</button>', two = (no, yes) => (live ? mine('deny', no, 'gf-askc-no') + mine('once', yes, 'gf-askc-yes') : '');
+        if (GLS() && e.card && typeof e.card === 'object') { const c = e.card; out.push(window.mateAskCard({ ...c, id: e.id }, { esc, live, who: me(), ic: ICON.lock, foot: ruleWhy(e) + until(i, e) + gone(i, e), err: sayErr(e), btns: two(String(c.no || 'Not now').slice(0, 40), String(c.yes || 'Allow').slice(0, 40)) })); return; }
         const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || e.kind === 'connector');
+        // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
+        const later = !live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user'), nextTime = (cls) => '<button type="button" class="' + cls + '" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button>', kept = later && S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '';
+        if (GLS()) {
+          // (A long command once, in full under the question, not twice: 2026-12-25.)
+          const q = step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step;
+          out.push(window.mateAskCard({ id: e.id, title: q.charAt(0).toUpperCase() + q.slice(1) + '?', at: e.site ? 'On ' + e.site : '', lines: [e.why ? meSay(e.why) : ''] }, { esc, live, who: me(), ic: ICON.lock, warn: e.warn ? meSay(e.warn) : '', box: e.detail ? esc(e.detail) : '', foot: ruleWhy(e) + until(i, e) + gone(i, e) + kept, err: sayErr(e), btns: later && !kept ? nextTime('gf-askc-no') : two('Not now', 'Allow') }));
+          return;
+        }
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">' + meH() + ' wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -7152,23 +7166,16 @@
           // What a request sends, or what the form holds (the second docs check, 2026-11-10: Grok Bot's card shows the inputs).
           ((e.request || e.form) && e.detail ? '<span class="cd-secret-l">What it sends</span><pre class="cd-envchange-pre cd-approve-body">' + esc(e.detail) + '</pre>' : e.detail ? '<p class="cd-secret-p">' + esc(e.detail) + '</p>' : '') +
           until(i, e) + gone(i, e) +
-          // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
-          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time ' + meH() + ' goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
+          (kept || (later ? '<div class="cd-secret-btns">' + nextTime('cd-card-no') + '</div>' : '')) +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule ' + meH() + '’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
-        // (A long command once, in full under the question, not twice: 2026-12-25.)
-        // (A schedule's is never cut: its new name and what changes are at the end, and nowhere else on the card. 2026-12-28.)
-        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail && e.kind !== 'schedule' ? step.slice(0, 100).trimEnd() + '…' : step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
         // sign in with a security key; in the Go Farther app on your Mac or Windows computer, your own key (plugged in) signs
         // that page's request, for that site only. Asked each time; elsewhere, the card says where your key works.
         const live = cardOpen(i, e);
-        const site = esc(e.site || 'the site');
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
-        out.push('<div class="cd-secret cd-signin cd-keycard"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Use your security key for ' + site + '</b>' +
-          '<p class="cd-secret-p">' + site + ' asks ' + meH() + '’s browser to sign in with a security key. ' + (DESKTOP_KEY ? 'With your key plugged into this computer, choose “Use my security key”, then touch it. It signs in for ' + meH() + ' on ' + site + ' only.' : 'Your key works from the Go Farther app on your Mac or Windows computer, plugged into it: open this chat there.') + '</p>' + until(i, e) + gone(i, e) +
-          (live ? msg + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-key-skip="' + esc(e.id) + '">Not now</button>' + (DESKTOP_KEY ? '<button type="button" class="cd-card-yes" data-key-use="' + esc(e.id) + '">Use my security key</button>' : '') + '</div>' : '') + '</div>');
+        out.push(window.mateAskCard({ id: e.id, title: 'Use your security key for ' + String(e.site || 'the site') + '?', lines: [String(e.site || 'The site') + ' asks for one to sign ' + me() + ' in.', DESKTOP_KEY ? 'Plug your key into this computer, press “Use my security key”, then touch it. It works for this site only.' : 'Your key works in the Go Farther app on your Mac or Windows computer. Plug it in and open this chat there.'] }, { esc, live, who: me(), ic: ICON.key, foot: until(i, e) + gone(i, e), err: sayErr(e),
+          btns: live ? '<button type="button" class="gf-askc-no" data-key-skip="' + esc(e.id) + '">Not now</button>' + (DESKTOP_KEY ? '<button type="button" class="gf-askc-yes" data-key-use="' + esc(e.id) + '">Use my security key</button>' : '') : '' }));
       }
       else if (e.type === 'signin') {
         // THE PRIVATE SIGN-IN FORM (Gloopy, 2026-11-09; like Grok Bot's Secure Form and dots' private sign-in): what you type
@@ -7177,41 +7184,31 @@
         // (`saved`: when your setting for saved logins is Ask), Take over (do it yourself in Gloopy's browser), and a
         // warning when the page may not be the real one (`warn`).
         const live = cardOpen(i, e);
-        const site = esc(e.site || 'the site');
-        const warn = e.warn && e.warn.text ? '<p class="cd-sign-warn ' + (e.warn.level === 'danger' ? 'is-danger' : 'is-caution') + '">' + esc(e.warn.text) + '</p>' : '';
+        const site = String(e.site || 'the site'), warn = e.warn && e.warn.text ? { warn: String(e.warn.text), bad: e.warn.level === 'danger' } : {}, foot = until(i, e) + gone(i, e) + filledLine(i, e), id = esc(e.id);
+        const btn = (cls, at, label, more = '') => '<button type="button" class="' + cls + '" data-' + at + '="' + id + '"' + more + '>' + label + '</button>', card = (c, o) => window.mateAskCard({ id: e.id, ...c }, { esc, live, who: me(), ic: ICON.lock, foot, err: sayErr(e), ...o });
         // THE OWNER'S SAVED LOGINS FOR THIS SITE (2026-11-12, the Vault): one button each, its hint under it (an older
         // card's `saved: true` is the site's newest).
         const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)
           : e.saved ? (S.logins || []).filter((l) => l.site === e.site).slice(-1) : [];
-        const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '';
         // (ONE LOGIN KEPT FOR IT, AND THE ROW ON ASK, 2026-12-28: a yes or a no; the form is for the others.)
-        if (e.one && GLS() && choices.length === 1 && window.mateAskCard) {
-          const l = choices[0]; out.push(window.mateAskCard({ kind: 'login', title: 'Sign in to ' + String(e.site || 'the site') + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { esc, live, foot: until(i, e) + gone(i, e) + filledLine(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-            btns: live ? '<button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Don’t sign in</button><button type="button" class="cd-card-yes" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Allow</button>' : '' })); return;
+        if (e.one && choices.length === 1) {
+          const l = choices[0]; out.push(card({ title: 'Sign in to ' + site + '?', at: l.username ? 'As ' + l.username : '', lines: ['With the login you saved. I never see the password.'] }, { btns: live ? btn('gf-askc-no', 'signin-skip', 'Don’t sign in') + btn('gf-askc-yes', 'signin-saved', 'Allow', ' data-login="' + esc(l.id || '') + '"') : '' })); return;
         }
-        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open ' + meH() + '’s browser and do it yourself there">Take over</button>';
-        if (e.code) out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Enter the code for ' + site + '</b>' + warn +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into ' + meH() + '’s browser; ' + meH() + ' never sees it.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? '<label class="cd-secret-l" for="cdSignCode">Code</label><input id="cdSignCode" class="cd-secret-in cd-sign-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16">' + msg +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin-code="' + esc(e.id) + '" disabled>Enter code</button></div>' : '') + '</div>');
-        else out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Sign in to ' + site + '</b>' + warn +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          '<p class="cd-secret-p">What you type goes straight into ' + meH() + '’s browser on ' + esc(e.site || 'the site') + '. ' + meH() + ' never sees it, and it’s saved to your Vault unless you turn that off below.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? (choices.length ? choices.map((l) => '<button type="button" class="cd-card-yes cd-sign-saved" data-signin-saved="' + esc(e.id) + '" data-login="' + esc(l.id || '') + '">Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : '') + '</button>').join('') + '<p class="cd-sign-or">or type it</p>' : '') +
-            (e.user ? '<label class="cd-secret-l" for="cdSignUser">' + esc(e.user) + '</label><input id="cdSignUser" class="cd-secret-in" type="text" name="gf-private-user"' + PM_OFF + '>' : '') +
-            '<label class="cd-secret-l" for="cdSignPass">Password</label>' + secretField('cdSignPass') +
+        // (THE GRAY ASK CARD, 2026-12-31: its fields as a key's; "Take over" is the quiet choice under the two buttons.)
+        const field = (k, label, input) => '<div class="cd-el-f"><label class="cd-el-l" for="' + k + '">' + label + '</label>' + input + '</div>', two = (at, yes) => (live ? { btns: btn('gf-askc-no', 'signin-skip', 'Not now') + btn('gf-askc-yes', at, yes, ' disabled'), more: btn('gf-askc-n', 'signin-take', 'Take over', (S.webOK ? '' : ' disabled') + ' data-tip="Open ' + meH() + '’s browser and do it yourself there"') } : {});
+        if (e.code) out.push(card({ title: 'Enter the code for ' + site, lines: [String(e.reason || ''), 'Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into ' + me() + '’s browser. ' + me() + ' never sees it.'] }, { ...warn, ...two('signin-code', 'Enter code'),
+          html: live ? '<div class="cd-key-f">' + field('cdSignCode', 'Code', '<input id="cdSignCode" class="cd-el-in cd-sign-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="16">') + '</div>' : '' }));
+        else out.push(card({ title: 'Sign in to ' + site, lines: [String(e.reason || ''), 'What you type goes straight into ' + me() + '’s browser on ' + site + '. ' + me() + ' never sees it, and it’s saved to your Vault unless you turn that off below.'] }, { ...warn, ...two('signin', 'Sign in'),
+          html: !live ? '' : (choices.length ? '<div class="cd-key-f">' + choices.map((l) => btn('gf-askc-no cd-sign-saved', 'signin-saved', 'Use your saved login' + (l.nickname ? ' · ' + esc(l.nickname) + (l.username ? ' (' + esc(l.username) + ')' : '') : l.username ? ' · ' + esc(l.username) : '') + (l.hint ? '<small>' + esc(l.hint) + '</small>' : ''), ' data-login="' + esc(l.id || '') + '"')).join('') + '</div><p class="gf-askc-l">Or type it:</p>' : '') +
+            '<div class="cd-key-f">' + (e.user ? field('cdSignUser', esc(e.user), '<input id="cdSignUser" class="cd-el-in" type="text" name="gf-private-user"' + PM_OFF + '>') : '') + field('cdSignPass', 'Password', secretField('cdSignPass', '', 'cd-el-in')) + '</div>' +
             // SAVE FOR NEXT TIME (2026-11-09; Grok Bot's Vault, dots' "Save to Passwords"): kept sealed only if signing in works.
-            '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so ' + meH() + ' can sign in to ' + esc(e.site || 'the site') + ' for you next time</span></label>' +
-            msg +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-signin-skip="' + esc(e.id) + '">Not now</button>' + take + '<button type="button" class="cd-card-yes" data-signin="' + esc(e.id) + '" disabled>Sign in</button></div>' : '') + '</div>');
+            '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdSignSave" checked><span>Save to your Vault, so ' + meH() + ' can sign in to ' + esc(site) + ' for you next time</span></label>' }));
       }
       else if (e.type === 'pay' && e.filled) {
         // A SAVED CARD FILLED IN FROM THE VAULT (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "A card
         // saved in Vault fills in at checkout without asking you each time"): no form; the card says which, and that it went in.
-        out.push('<div class="cd-secret cd-pay is-filled"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">Pay ' + esc(e.total || '') + ' on ' + esc(e.site || 'the site') + '</b>' +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e) +
-          '<p class="cd-secret-p">' + meH() + ' filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>' + filledLine(i, e) + '</div>');
+        out.push(window.mateAskCard({ id: e.id, title: 'Pay ' + String(e.total || '') + ' on ' + String(e.site || 'the site'), at: String(e.reason || '') }, { esc, live: false, who: me(), ic: ICON.card, html: orderBits(e) +
+          '<p class="gf-askc-l">' + meH() + ' filled your saved <b>' + esc(e.label || 'card') + '</b> into the payment form on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + ', from your Vault. Nothing is paid until the order is placed.</p>', foot: filledLine(i, e) }));
       }
       else if (e.type === 'pay') {
         // PAYING AT A CHECKOUT (Gloopy, 2026-11-09: "can we try both"; Grok Bot's card form and Vault, dots' asking before a
@@ -7229,23 +7226,21 @@
         // A card the owner wants to type (Gloopy's card "new", 2026-11-13): "Another card" is chosen to start with.
         const use = S.payUse && S.payUse.id === e.id ? S.payUse.use : e.another ? '' : (first ? first.id : '');
         const usedCard = saved.find((c) => c.id === use);
-        const box = (id, label, attrs) => '<label class="cd-secret-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-secret-in" ' + attrs + ' spellcheck="false">';
-        const two = (a, b) => '<div class="cd-pay-two"><div>' + a + '</div><div>' + b + '</div></div>';
-        const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '';
-        out.push('<div class="cd-secret cd-pay"><div class="cd-secret-icon">' + ICON.card + '</div><b class="cd-secret-t">' + (e.brief ? 'Add your card to finish paying ' + esc(e.total || '') : 'Pay ' + esc(e.total || '')) + ' on ' + esc(e.site || 'the site') + '</b>' +
-          (e.brief ? '' : (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') + orderBits(e)) +
-          (e.brief ? '<p class="cd-secret-p">It goes straight into the page. ' + meH() + ' never sees it, and then places the order.</p>' : '<p class="cd-secret-p">Your card goes straight into the payment form in ' + meH() + '’s browser on ' + esc(e.site || 'the site') + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. ' + meH() + ' never sees it. Nothing is paid until ' + meH() + ' places the order.</p>') + until(i, e) + gone(i, e) + filledLine(i, e) +
-          (live ? (saved.length ? '<div class="cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
-            (use ? (usedCard && usedCard.code ? '<p class="cd-secret-p">Its security code is in your Vault.</p>' : cvcBox)
-              : box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
-                two(box('cdPayExp', 'Expiry date', 'type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"'), cvcBox) +
-                (has('name') ? box('cdPayName', 'Name on card', 'type="text" autocomplete="cc-name"') : '') +
-                (has('postal') ? box('cdPayPostal', 'Billing postal code', 'type="text" autocomplete="postal-code"') : '') +
-                // SAVE TO THE VAULT (Grok Bot's "Securely save to Bot's vault"): kept sealed once it went in, with its
-                // security code; next time it fills in without this form. Turned off, the card is given this once.
-                '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time ' + meH() + ' fills it in without asking you</span></label>') +
-            (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') +
-            '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-pay-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-pay="' + esc(e.id) + '">Fill in card</button></div>' : '') + '</div>');
+        // (THE GRAY ASK CARD, 2026-12-31: every label, field and the switch start at one edge, as a key's.)
+        const box = (id, label, attrs) => '<div class="cd-el-f"><label class="cd-el-l" for="' + id + '">' + label + '</label><input id="' + id + '" class="cd-el-in" ' + attrs + ' spellcheck="false"></div>';
+        const cvcBox = has('cvc') ? box('cdPayCvc', 'Security code', 'type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC"') : '', site = String(e.site || 'the site');
+        out.push(window.mateAskCard({ id: e.id, title: (e.brief ? 'Add your card to finish paying ' : 'Pay ') + String(e.total || '') + ' on ' + site, at: e.brief ? '' : String(e.reason || '') }, { esc, live, who: me(), ic: ICON.card, err: sayErr(e), foot: until(i, e) + gone(i, e) + filledLine(i, e),
+          html: (e.brief ? '' : orderBits(e)) + '<p class="gf-askc-l">' + (e.brief ? 'It goes straight into the page. ' + meH() + ' never sees it, and then places the order.' : 'Your card goes straight into the payment form in ' + meH() + '’s browser on ' + esc(site) + (e.via ? ' (its card fields are from ' + esc(e.via) + ')' : '') + '. ' + meH() + ' never sees it. Nothing is paid until ' + meH() + ' places the order.') + '</p>' +
+            (!live ? '' : (saved.length ? '<div class="cd-key-f cd-pay-pick">' + saved.map((c) => '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="' + esc(c.id) + '" data-pay-for="' + esc(e.id) + '"' + (use === c.id ? ' checked' : '') + '> ' + (c.nickname ? esc(c.nickname) + ' · ' : '') + esc(c.brand) + ' ending ' + esc(c.last4) + (c.default ? ' <em>Default</em>' : '') + ' <small>' + esc(String(c.month).padStart(2, '0') + '/' + String(c.year).slice(-2)) + '</small></label>').join('') + '<label class="cd-pay-opt"><input type="radio" name="cdPayUse" value="" data-pay-for="' + esc(e.id) + '"' + (use ? '' : ' checked') + '> Another card</label></div>' : '') +
+              (use ? (usedCard && usedCard.code ? '<p class="gf-askc-l">Its security code is in your Vault.</p>' : cvcBox ? '<div class="cd-key-f">' + cvcBox + '</div>' : '')
+                : '<div class="cd-key-f">' + box('cdPayNumber', 'Card number', 'type="text" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234"') +
+                  '<div class="cd-key-two">' + box('cdPayExp', 'Expiry date', 'type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"') + cvcBox + '</div>' +
+                  (has('name') ? box('cdPayName', 'Name on card', 'type="text" autocomplete="cc-name"') : '') +
+                  (has('postal') ? box('cdPayPostal', 'Billing postal code', 'type="text" autocomplete="postal-code"') : '') + '</div>' +
+                  // SAVE TO THE VAULT (Grok Bot's "Securely save to Bot's vault"): kept sealed once it went in, with its
+                  // security code; next time it fills in without this form. Turned off, the card is given this once.
+                  '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="cdPaySave" checked><span>Save to your Vault, so next time ' + meH() + ' fills it in without asking you</span></label>')),
+          btns: live ? '<button type="button" class="gf-askc-no" data-pay-skip="' + esc(e.id) + '">Not now</button><button type="button" class="gf-askc-yes" data-pay="' + esc(e.id) + '">Fill in card</button>' : '' }));
       }
       // (Results to choose from, a purchase's receipt, a payment account's approval: gloopy-shop.js.)
       else if (GLOOPY && window.MateShop && ['options', 'wallet', 'paid'].includes(e.type) && window.MateShop.html(e, i, S) !== null) out.push(window.MateShop.html(e, i, S));
@@ -7367,8 +7362,8 @@
         // I'm done and Take over): Gloopy's browser, live, right here (a QR code can be scanned from it); "I'm done" when the
         // step is done without taking over; "Take over" to use the browser yourself.
         const live = cardOpen(i, e);
-        if (GLS() && window.mateAskCard) { out.push(window.mateAskCard({ kind: 'handoff', title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, small: 'Needs you', foot: until(i, e) + gone(i, e), err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-          btns: live ? '<button type="button" class="cd-card-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="cd-card-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
+        if (GLS()) { out.push(window.mateAskCard({ id: e.id, title: 'Do this step for me?', at: e.site ? 'On ' + e.site : '', lines: [String(e.task || '').trim().replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', String(e.reason || '')] }, { esc, live, who: me(), ic: ICON.web, foot: until(i, e) + gone(i, e), err: sayErr(e),
+          btns: live ? '<button type="button" class="gf-askc-no" data-handoff-skip="' + esc(e.id) + '">Not now</button><button type="button" class="gf-askc-yes" data-handoff-open="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + '>Open the browser</button>' : '' })); return; }
         out.push('<div class="cd-secret cd-handoff"><div class="cd-secret-icon">' + ICON.web.replace('width="16" height="16"', 'width="26" height="26"') + '</div><b class="cd-secret-t">' + meH() + ' needs you in its browser</b>' +
           '<p class="cd-secret-how">' + esc(e.task || '') + (e.site ? ' · <code>' + esc(e.site) + '</code>' : '') + '</p>' +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
@@ -7379,8 +7374,8 @@
       // (THE NEW PASSWORD, 2026-12-28: hidden until the person asks for it; it comes from their Vault then, and is on this page only.)
       else if (e.type === 'password') {
         const shown = S.pwShown && S.pwShown.id === e.id ? S.pwShown.password : '';
-        if (window.mateAskCard) out.push(window.mateAskCard({ kind: 'password', title: String(e.site || ''), at: String(e.username || '') }, { html: '<p class="gls-pw' + (shown ? '' : ' is-hid') + '" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</p>', esc, live: true, small: 'Password changed', err: S.cardMsg && S.cardMsg.id === e.id ? meSay(S.cardMsg.text) : '',
-          btns: '<button type="button" class="cd-card-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button><button type="button" class="cd-card-no" data-pw-copy="' + esc(e.id) + '">Copy</button>' }));
+        out.push(window.mateAskCard({ title: 'Password changed', at: [e.site ? 'On ' + e.site : '', e.username ? (e.site ? 'for ' : 'For ') + e.username : ''].filter(Boolean).join(', ') }, { esc, live: true, who: me(), ic: ICON.lock, err: sayErr(e), html: '<div class="gf-askc-in is-pw' + (shown ? '' : ' is-hid') + '" role="group" aria-label="' + (shown ? 'Password' : 'Password, hidden') + '">' + (shown ? esc(shown) : '••••••••••••••••') + '</div>',
+          btns: '<button type="button" class="gf-askc-no" data-pw-copy="' + esc(e.id) + '">Copy</button><button type="button" class="gf-askc-yes" data-pw-show="' + esc(e.id) + '">' + (shown ? 'Hide password' : 'Show password') + '</button>' }));
       }
       else if (e.type === 'secret') out.push(keyCardHTML(e, i));
       // (A connector's question for you, MCP elicitation: elicitHTML.)
@@ -7427,7 +7422,7 @@
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
-      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + meH() + ' paused this task</b><p>' + esc(meSay(e.why || 'Something in it looked wrong.')) + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell ' + meH() + ' how to carry on, or leave it.</p></div>');
+      else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>' + meH() + ' paused this task</b><p>' + esc(meSay(e.why || 'Something in it looked wrong.')) + '</p><p class="cd-paused-how">A safety check looks at each run, and stops it when something looks wrong. Tell ' + meH() + ' how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
     closeTurn();
@@ -7436,6 +7431,8 @@
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
+    // (A photo it asks this phone for, or what waited while the phone was away: phone-tools.js.)
+    if (GLOOPY && window.gfPhoneTools && window.gfPhoneTools.card && S.project) out.push(window.gfPhoneTools.card(S.project.id));
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
     if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { if (!GLS()) out.push(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser)); } } // (a step that runs is the tool line's to say; "Thinking… 12s" as in Coder since 2026-12-31, three dots before)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
@@ -7637,7 +7634,9 @@
   // (With the environment's saved copy, the reference app's own steps for it, in its words: its start-up log says "Restored saved
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
-  const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
+  /** How long something has been going on, on every clock of a chat: "42s", "6m 12s", "1h 5m" (2026-12-31: the answer's own read "372s"). */
+  const sinceClock = (at) => { const s = Math.max(0, Math.floor((Date.now() - (Number(at) || Date.now())) / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
+  const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + sinceClock(from) + '</span>';
   const appAsks = (lastUser) => S.events.slice(lastUser + 1).some((e) => e && e.type === 'elicit' && e.pid && !cardAns(e));
   /** When this answer began, for its clock. */
   function turnFrom(lastUser) {
@@ -7723,21 +7722,24 @@
    * and outcome; its file:line opens the file in the changes view. On the chat's latest card: Walk through in changes, Fix this
    * one on each finding still open, and Apply fixes for all of them. After fixing, Coder reports again with each outcome.
    */
-  const SEV_WORD = { important: 'Important', nit: 'Nit', pre_existing: 'Pre-existing' };
-  const VERDICT_WORD = { CONFIRMED: 'Confirmed', PLAUSIBLE: 'Plausible' };
+  const SEV_WORD = { important: 'Important', nit: 'Small thing', pre_existing: 'Was there before' };
+  const VERDICT_WORD = { CONFIRMED: 'Confirmed', PLAUSIBLE: 'Likely' };
+  // (In plain words, 2026-12-31. A kind the review made up itself keeps its own word.)
+  const KIND_WORD = { correctness: 'Works wrong', logic: 'Works wrong', 'test-coverage': 'Tests', tests: 'Tests', testing: 'Tests', security: 'Safety', performance: 'Speed', efficiency: 'Speed', readability: 'Easy to read', maintainability: 'Easy to change', simplification: 'Simpler', reuse: 'Said twice', 'error-handling': 'When it fails', documentation: 'Explained', style: 'Style', convention: 'Your rules' };
+  const LOOK_WORD = { low: 'A quick look', medium: 'A normal look', high: 'A careful look', xhigh: 'A very careful look', max: 'The most careful look' };
   const findingOpen = (f) => !f.outcome;
   function findingsLatest(i) { for (let j = S.events.length - 1; j >= 0; j--) if (S.events[j] && S.events[j].type === 'findings') return j === i; return true; }
   function findingsHTML(e, i) {
     const list = (Array.isArray(e.findings) ? e.findings : []).slice(0, 32);
     const live = !GLOOPY && findingsLatest(i) && !S.running && S.project && S.project.where === 'local';
     const open = list.filter(findingOpen).length;
-    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' finding' + (list.length === 1 ? '' : 's') : 'Code review found no issues.') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
+    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' problem' + (list.length === 1 ? '' : 's') : 'Code review found no problems.') + '</b>' + (e.level ? '<span>' + esc(LOOK_WORD[e.level] || e.level + ' effort') + '</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
     const items = list.map((f, n) => '<li class="cd-finding' + (f.severity ? ' is-' + esc(f.severity) : '') + (f.outcome ? ' is-done' : '') + '"><details><summary class="cd-finding-top">' +
       (f.severity ? '<span class="cd-sev">' + esc(SEV_WORD[f.severity] || f.severity) + '</span>' : '') +
       '<span class="cd-finding-s">' + esc(f.short_summary || f.summary || '') + '</span>' +
       (f.verdict ? '<span class="cd-cat">' + esc(VERDICT_WORD[f.verdict] || f.verdict) + '</span>' : '') +
-      (f.category ? '<span class="cd-cat">' + esc(f.category) + '</span>' : '') +
-      (f.outcome ? '<span class="cd-cat cd-outcome">' + esc(String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
+      (f.category ? '<span class="cd-cat">' + esc(KIND_WORD[f.category] || (f.category.charAt(0).toUpperCase() + f.category.slice(1)).replace(/-/g, ' ')) + '</span>' : '') +
+      (f.outcome ? '<span class="cd-cat cd-outcome">' + esc({ fixed: 'Fixed', skipped: 'Skipped', no_change_needed: 'No change needed' }[f.outcome] || String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
       '<button type="button" class="cd-finding-file" data-finding-file="' + esc(f.file || '') + '" data-tip="Open the file">' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</button>' +
       '<p>' + esc(f.summary || '') + '</p><p class="cd-finding-why">' + esc(f.failure_scenario || '') + '</p>' +
       (live && findingOpen(f) ? '<button type="button" class="cd-card-no cd-finding-fix" data-finding-fix="' + i + ':' + n + '">Fix this one</button>' : '') + '</details></li>').join('');
@@ -7777,7 +7779,7 @@
   /** How long the step that runs has run, in Coder and with a Mate; also in a phone's panel, which is outside the chat. */
   function stepTick() {
     document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; });
-    if (S.root && S.root.isConnected) S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
+    if (S.root && S.root.isConnected) S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = sinceClock(n.dataset.workFrom); if (n.textContent !== t) n.textContent = t; });
   }
   function metaTick() {
     stepTick();
@@ -8716,7 +8718,7 @@
       // (A picture sent in a local chat, full size over the page: 2026-12-17.)
       (S.sentView ? sentLightboxHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
-    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : 'Ready') + '</small>';
+    const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : (S.queue || []).length ? 'Waiting for its computer' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
       (!p ? '' : '<span class="cl-chip' + (S.renaming ? ' is-edit' : ' ph-who') + '"><span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' + (S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span></span>'
         : '<span><b>' + esc(title) + '</b>' + say() + '</span></span>' + PH_DOTS)) + '</div>' + under();
@@ -9593,11 +9595,11 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage this chat’s connectors: on or off, sign in, reconnect (add, reconnect, enable or disable one or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Let Coder use one more folder in this chat'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set how full this chat may get before Coder sums it up: auto, or a size such as 500k'], ['/btw', 'Ask something on the side, without adding it to this chat'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start again from nothing (add a name to label what was here before)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer (add a number for one before it: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'See how full this chat is, and what fills it'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Design screens or pages, shown as a page (add what to design)'], ['/design-sync', 'Publish this repository’s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository’s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set how much the AI thinks before it answers'], ['/export', 'Save this chat as a text file'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a copy of this chat in the background, the same as /subtask (add the task)'], ['/goal', 'Set a goal; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks (commands that start by themselves), in Settings'], ['/init', 'Write CODER.md, what Coder should know about this project, and offer skills and hooks (commands that start by themselves) for it: asks first, and shows you all of it before it writes'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Do something again and again: every 5m, for example, or with no time, and Coder picks when (/loop alone runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers, and turn remembering by itself on or off'], ['/mcp', 'Manage this chat’s connectors: on or off, sign in, reconnect (add, reconnect, enable or disable one or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'See the ways Coder can write its answers, or switch to one: /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename this chat'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how the commands in it are allowed and see what they can reach (test: check that it works)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Look for security problems in the changes on this branch'], ['/security-scan', 'Look for security risks in the whole project and list them, the worst first; it changes nothing (add an area to focus on)'], ['/skill-doctor', 'See how much room each skill takes in a chat and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a copy of this chat in the background: a helper that knows all that was said here and works on the task while you go on', []], ['/usage', 'See how many times each loop ran and how much text it used', ['cost', 'stats']], ['/tasks', 'See and stop what runs in the background of this chat, helpers that have finished too', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Turn speaking instead of typing on or off: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one’s progress']];
   // (No /changelog or /release-notes since 2026-12-20.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
-  const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
+  const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project’s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project’s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Look for security problems in your changes in this folder', '/security-scan': 'Look for security risks in this whole folder and list them, the worst first; it changes nothing (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
   const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL && !cloudSlash())) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
@@ -9618,6 +9620,20 @@
     { name: 'dataviz', hint: '[request]', description: 'Design guidance for charts, graphs and dashboards. Pick the chart form for the data, assign color by role, check the palette for colorblind safety and contrast with a script, and apply mark, interaction and accessibility rules. Uses a brand-neutral placeholder palette to replace with your own.' },
     { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
   ];
+  // (What each is for, as a person says it, 2026-12-31: above and in the machine's list are the words the AI reads. In the / list and in Help.)
+  const SKILL_PLAIN = {
+    batch: 'Make one big change in many places at once: shows you the plan first, then helpers each do a part, test it and open a pull request (add what to change)',
+    simplify: 'Make the changed code shorter and simpler; it doesn’t look for mistakes (add what to look at most)',
+    run: 'Start this project’s app to see a change working, or to take a picture of it',
+    verify: 'Start this project’s app and check that a change does what it should',
+    'run-skill-generator': 'Teach /run and /verify how to start this project, kept as a skill of the project',
+    'fewer-permission-prompts': 'Find the harmless commands Coder keeps asking about in your chats, and allow them in this project, so it asks less',
+    'update-config': 'Change Coder’s settings files by saying what you want, such as allowing a command (for the model and what is in Settings, use /config)',
+    debug: 'Find out what went wrong in this chat (add what happened)',
+    dataviz: 'Make charts and dashboards that are easy to read (add what to show)',
+    'workflow-authoring': 'How a workflow is written: Coder reads it before it writes or changes one',
+  };
+  const skillLine = (x) => ((!x.source || x.source === 'builtin') && Object.hasOwn(SKILL_PLAIN, x.name) ? SKILL_PLAIN[x.name] : (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200));
   // WHAT THE PLUGINS PAGE IS TOLD: whose page it is, and `changed`, which asks for the open chat's / list again once a skill was added, changed,
   // switched or removed there. (Its Skills come from the account since 2026-12-27; a folder's own and a plugin's are in the / list.)
   const skillsPage = () => (GLS() ? { gloopy: true, changed: () => {} } : { changed: () => { refreshChatSkills(); } });
@@ -9677,7 +9693,7 @@
     }
     const sh = ownShadows();
     // (Any name that can be typed: one with letters such as é or ñ, /reunión, ran when typed and was not listed. container/coder-skills.mjs SLASH_RE. 2026-12-31.)
-    return list.filter((x) => x && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*$/u.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    return list.filter((x) => x && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*$/u.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 1000).map((x) => ['/' + x.name, skillLine(x), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
@@ -9844,21 +9860,23 @@
   const CTX_FMT = (n) => (n < 1000 ? String(n) : n < 100000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(n / 1000) + 'k');
   const CTX_PCT = (n, w) => ((n / Math.max(1, w)) * 100).toFixed(1) + '%';
   /** The parts by plain names (2026-12-31), in the grays of the context window card (CTX_CARD, whose other names these are). */
-  const CTX_SAY = { 'System prompt': 'Coder’s instructions', 'MCP tools': 'Connectors', free: 'Free space', buffer: 'Kept for the summary' }, ctxSays = (k) => CTX_SAY[k] || (CTX_CARD.find(([n]) => n === k) || [0, k])[1];
-  const ctxHead = (c) => ((MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok') + ' · ' + CTX_FMT(c.used) + ' of ' + CTX_FMT(c.window);
+  const CTX_SAY = { 'System prompt': 'Coder’s instructions', 'MCP tools': 'Connectors', free: 'Free space', buffer: 'Kept for the summary' }, CTX_T = 'How full this chat is', TEXT_OF = ' pieces of text', ctxSays = (k) => CTX_SAY[k] || (CTX_CARD.find(([n]) => n === k) || [0, k])[1];
+  const ctxHead = (c) => ((MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok') + ' · ' + CTX_FMT(c.used) + ' of ' + CTX_FMT(c.window) + TEXT_OF;
   const ctxRow = (w, cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + CTX_PCT(n, w) + '</em></li>', ctxMcp = (t) => String(t).replace(/^mcp__/, '').replace(/__/g, ' \u00b7 ').replace(/_/g, ' ');
+  /** The warning the computer sends with the numbers (container/coder-compact.mjs contextWarning), in plain words. */
+  const ctxWarn = (t) => String(t).replace(/^Context left until auto-compact: (\d+)%$/, '$1% left before Coder summarises the chat.').replace(/^Context low \((\d+)% remaining\) \u00b7 Run \/compact to compact & continue$/, '$1% left. Send /compact to make room.');
   /** How many skills made the listing Coder is given (the reference's /context line). */
   function skillsListedLine(s) {
     const n = Number(s.listed) || 0, d = Number(s.described) || 0;
     return 'Skills: ' + n + ' in the listing' + (d < n ? ' (' + d + ' with their description, ' + (n - d) + ' by name only)' : '');
   }
   function contextText(c) {
-    const lines = ['Context window', ctxHead(c) + ' (' + ctxPctUsed(c) + '% used)'], line = (k, n) => ctxSays(k) + ': ' + CTX_FMT(n) + ' (' + CTX_PCT(n, c.window) + ')', of = { 'MCP tools': (c.connectors || []).map((t) => ({ ...t, name: ctxMcp(t.name) })), 'Memory files': c.memory || [] };
+    const lines = [CTX_T, ctxHead(c) + ' (' + ctxPctUsed(c) + '% used)'], line = (k, n) => ctxSays(k) + ': ' + CTX_FMT(n) + ' (' + CTX_PCT(n, c.window) + ')', of = { 'MCP tools': (c.connectors || []).map((t) => ({ ...t, name: ctxMcp(t.name) })), 'Memory files': c.memory || [] };
     for (const p of c.parts || []) if (p.tokens > 0) lines.push(line(p.name, p.tokens), ...(of[p.name] || []).map((m) => '  ' + m.name + ': ' + CTX_FMT(m.tokens)));
     lines.push(line('free', c.free)); if (c.buffer > 0) lines.push(line('buffer', c.buffer));
     if (c.skillsListed && c.skillsListed.listed > 0) lines.push('', skillsListedLine(c.skillsListed));
     if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('  ' + a.name + ' · ' + a.source); }
-    if (c.warning) lines.push('', c.warning);
+    if (c.warning) lines.push('', ctxWarn(c.warning));
     return lines.join('\n');
   }
   /** Code Mode's Code row: collapsed, "Code" and what it does; open, the JavaScript; an error the run ended with under it. */
@@ -9876,9 +9894,9 @@
     while (cells.length < 100) cells.push('cd-ctxc-sqbuf');
     // (What a part is made of stands under it, as in that card with the part opened.)
     const under = (list, name = (x) => x) => (list || []).map((x) => '<li class="cd-ctxc-memf"><span data-tip="' + esc(x.name) + '">' + esc(name(x.name)) + '</span><b>' + esc(CTX_FMT(x.tokens)) + '</b></li>').join(''), kids = { 'MCP tools': under(c.connectors, ctxMcp), 'Memory files': under(c.memory) };
-    return '<div class="cd-ctx" role="group" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span></div><div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctxc-sq ' + k + '"></i>').join('') + '</div><p class="cd-ctxc-n">' + esc(ctxHead(c)) + '</p>' +
+    return '<div class="cd-ctx" role="group" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>' + ctxPctUsed(c) + '% used</span></div><div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctxc-sq ' + k + '"></i>').join('') + '</div><p class="cd-ctxc-n">' + esc(ctxHead(c)) + '</p>' +
       '<ul class="cd-ctxc-list">' + parts.map((p) => ctxRow(w, kind(p.name), ctxSays(p.name), p.tokens) + (kids[p.name] || '')).join('') + ctxRow(w, 'cd-ctxc-sqfree', ctxSays('free'), c.free) + (c.buffer > 0 ? ctxRow(w, 'cd-ctxc-sqbuf', ctxSays('buffer'), c.buffer) : '') + '</ul>' +
-      ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctxc-list cd-ctx-agents">' + c.agents.map((a) => '<li class="cd-ctxc-memf"><span>' + esc(a.name) + '</span><b>' + esc(a.source) + '</b></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
+      ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctxc-list cd-ctx-agents">' + c.agents.map((a) => '<li class="cd-ctxc-memf"><span>' + esc(a.name) + '</span><b>' + esc(a.source) + '</b></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(ctxWarn(c.warning)) + '</p>' : '') + '</div>';
   }
   // THE CONTEXT WINDOW CARD (the owner picked design 3, 2026-11-25): a chip at the end of the composer's row with the share of
   // Grok's window in use, amber from 80%; clicked, a card above it (Esc or a click outside closes it) with a greyscale bar,
@@ -9889,16 +9907,16 @@
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;
     const ring = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + ((len * p) / 100).toFixed(2) + ' ' + len.toFixed(2) + '" transform="rotate(-90 7 7)"/></svg>';
-    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
+    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="' + CTX_T + '">' + ring + '<span>' + p + '%</span></button></div>';
   }
   /** The card; `bare`: its pieces, for "Chat settings" on a phone (chat-box.js). */
   function ctxCardHTML(c, bare) {
     const fold = !bare && !!S.ctxFolded, has = c && Number(c.window) > 0;
     const chev = '<button type="button" class="cd-ctxc-fold" id="cdCtxFold" aria-label="' + (fold ? 'Show the breakdown' : 'Hide the breakdown') + '" aria-expanded="' + (!fold) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (fold ? 'M6 9l6 6 6-6' : 'M18 15l-6-6-6 6') + '"/></svg></button>';
     if (!has && bare) return { used: 0, foot: 'The breakdown shows after Coder\'s first answer.', bar: '<div class="cd-ctxc-bar"></div>', can: false, list: '', tokens: '' };
-    if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
+    if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
     const w = Number(c.window), by = Object.fromEntries((c.parts || []).map((x) => [x.name, Number(x.tokens) || 0]));
-    const rows = CTX_CARD.map(([k, label], i) => ({ k, label, n: by[k] || 0, i }));
+    const rows = CTX_CARD.map(([k], i) => ({ k, label: ctxSays(k), n: by[k] || 0, i }));
     const pc = (n) => CTX_PCT(n, w), row = (cls, label, n) => ctxRow(w, cls, label, n);
     const segs = rows.filter((x) => x.n > 0).map((x) => '<i class="cd-ctxc-s cd-ctxc-g' + x.i + '" style="width:' + ((x.n / w) * 100).toFixed(3) + '%"></i>').join('');
     const bar = '<div class="cd-ctxc-bar" aria-hidden="true">' + segs + '<i class="cd-ctxc-free"></i>' + (c.buffer > 0 ? '<i class="cd-ctxc-buf" style="width:' + ((c.buffer / w) * 100).toFixed(3) + '%"></i>' : '') + '</div>';
@@ -9929,15 +9947,15 @@
       const main = kid && kid.items.length ? group('cd-ctxc-g' + x.i, x.label, x.n, pc(x.n), kid) : row('cd-ctxc-g' + x.i, x.label, x.n);
       if (x.k !== 'System tools' || !KIDS.deferred.items.length) return main;
       // (Not counted in "used", the bar or the free space: tool search sends them only when Coder loads one. 2026-12-17.)
-      return main + group('cd-ctxc-sqfree', 'System tools (deferred)', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred, 'Loaded only when needed, so not counted in the window');
+      return main + group('cd-ctxc-sqfree', 'Tools loaded when needed', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred, 'Loaded only when needed, so not counted here');
     };
-    const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
+    const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', ctxSays('free'), c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', ctxSays('buffer'), c.buffer) : '') + '</ul>';
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);
     const can = !!(S.project && S.project.turn && !S.running && !S.sending);
-    const why = at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.', skills = c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '';
-    if (bare) return { used: ctxPctUsed(c), foot: why, bar, can, list: list + skills, tokens: CTX_FMT(Number(c.used)) + ' of ' + CTX_FMT(w) + ' tokens' };
-    const foot = '<div class="cd-ctxc-foot"><span>' + why + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
-    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + skills + foot) + '</div>';
+    const why = at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Coder doesn’t summarise this chat by itself.', skills = c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '';
+    if (bare) return { used: ctxPctUsed(c), foot: why, bar, can, list: list + skills, tokens: CTX_FMT(Number(c.used)) + ' of ' + CTX_FMT(w) + TEXT_OF };
+    const foot = '<div class="cd-ctxc-foot"><span>' + why + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Make room now</button>' : '') + '</div>';
+    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + TEXT_OF + '</p>' + (fold ? '' : list + skills + foot) + '</div>';
   }
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
@@ -9988,14 +10006,14 @@
   function usageCmd() {
     const m = S.project && LOOP_USE.get(S.project.id);
     const rows = m ? [...m.entries()].map(([name, u]) => ({ name, runs: u.runs, tokens: u.tokens, last: u.last })) : [];
-    const text = rows.length ? 'Loops: ' + rows.map((r) => (loopDoes(r.name) || 'Loop') + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + CTX_FMT(Number(r.tokens) || 0) + ' used').join('; ') : 'No loops have run in this chat yet.';
+    const text = rows.length ? 'Loops: ' + rows.map((r) => (loopDoes(r.name) || 'Loop') + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + CTX_FMT(Number(r.tokens) || 0) + TEXT_OF + ' used').join('; ') : 'No loops have run in this chat yet.';
     S.events.push({ type: 'note', text, loopUse: rows, at: Date.now(), local: true });
     draw(true);
   }
   function usageHTML(rows) {
     const total = rows.reduce((a, r) => ({ runs: a.runs + (Number(r.runs) || 0), tokens: a.tokens + (Number(r.tokens) || 0) }), { runs: 0, tokens: 0 });
-    const li = rows.map((r) => '<li><b>' + esc(loopDoes(r.name) || 'Loop') + '</b><span>Ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(CTX_FMT(Number(r.tokens) || 0)) + ' used' + (r.runs > 1 ? ', about ' + esc(CTX_FMT(Math.round(r.tokens / r.runs))) + ' each time' : '') + (r.last ? ' · last at ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
-    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><div class="cd-ctxc-h"><b>Usage</b></div>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-ctxc-n">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(CTX_FMT(total.tokens)) + ' used</p>' : '<p class="cd-ctxc-n">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
+    const li = rows.map((r) => '<li><b>' + esc(loopDoes(r.name) || 'Loop') + '</b><span>Ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(CTX_FMT(Number(r.tokens) || 0)) + TEXT_OF + ' used' + (r.runs > 1 ? ', about ' + esc(CTX_FMT(Math.round(r.tokens / r.runs))) + ' each time' : '') + (r.last ? ' · last at ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
+    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><div class="cd-ctxc-h"><b>Usage</b></div>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-ctxc-n">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(CTX_FMT(total.tokens)) + TEXT_OF + ' used</p>' : '<p class="cd-ctxc-n">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
   }
   function contextCmd() {
     const c = S.project && S.project.context;
@@ -10411,15 +10429,15 @@
     const M = IS_MAC ? '⌘' : 'Ctrl';
     const out = [
       ['Message box', [['Enter', 'Send the message (while Coder works, it waits in line)'], ['Shift+Enter', 'New line'], [M + '+Enter', 'While Coder works: send the waiting message right away'],
-        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource, a helper or another chat: ↑ ↓, Tab or Enter, Esc'],
-        ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
-        ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], ].concat(DESKTOP_DESK ? [[M + '+N', 'New chat']] : [], [[M + '+K', 'Search your chats'], [M + '+,', 'Open Settings'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose'], ['Ctrl+T', 'Show or hide the task list'], ['Ctrl+]', 'Open the latest page Coder made in this chat']])],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
-        ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option']]],
-      ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
+        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, something from a connector, a helper or another chat: ↑ ↓, Tab or Enter, Esc'],
+        ['!', 'Run your own command on this computer; Tab finishes a file’s name'], ['Tab or →', 'Take the suggested message (empty box)'],
+        ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to speak instead of typing, once voice is on (/voice)']] : [])],
+      ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], ].concat(DESKTOP_DESK ? [[M + '+N', 'New chat']] : [], [[M + '+K', 'Search your chats'], [M + '+,', 'Open Settings'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Show every step of Coder’s work in full, or fold them again'], ['Ctrl+T', 'Show or hide the task list'], ['Ctrl+]', 'Open the latest page Coder made in this chat']])],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Let the running command, or a helper Coder waits for, go on in the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
+        ['Enter / ' + M + '+Enter / Esc', 'On a card that asks: allow once / always allow / decline'], ['1–9', 'On a card that asks: pick that option']]],
+      ['Changes', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close Changes']]],
     ];
-    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [IS_MAC ? '⌘+[ / ⌘+]' : 'Alt+← / Alt+→', 'In the browser: back / forward'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus'],
+    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [IS_MAC ? '⌘+[ / ⌘+]' : 'Alt+← / Alt+→', 'In the browser: back / forward'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser you are in'],
       [IS_MAC ? '⌘+Ctrl+W' : 'Ctrl+Alt+W', 'In split view: take the chat you are in out of it'], [IS_MAC ? '⌘+Option+1–9' : 'Alt+1–9', 'New chat: pick an environment, in the menu’s order'], [IS_MAC ? '⌘+Option+0' : 'Alt+0', 'New chat: add an environment'],
       [M + '+plus / ' + M + '+minus / ' + M + '+0', 'Make everything bigger, smaller, or its usual size'], [IS_MAC ? 'Ctrl+⌘+F' : 'F11', 'Full screen, and back']]]);
     out.push(['Moving around', [['Tab / Shift+Tab', 'The next or previous button, box or link'], ['Enter or Space', 'Press it'], ['↑ ↓ Home End', 'Move in an open menu'], ['← →', 'Move between tabs'], ['Esc', 'Close the menu, window, panel or page, and go back to where you were']]]);
@@ -10835,11 +10853,11 @@
   async function autoCompactCmd(arg) {
     if (!S.project) return;
     const id = S.project.id;
-    if (!arg.trim()) { const w = S.project.autoCompactWindow; return note('Auto-compact window: ' + (w ? Number(w).toLocaleString('en-US') + ' tokens (set for this chat with /autocompact)' : 'auto, the window tuned for the model') + '. Use /autocompact <tokens> (such as 500k) or /autocompact auto.'); }
+    if (!arg.trim()) { const w = S.project.autoCompactWindow; return note((w ? 'Coder sums this chat up before it is longer than ' + Number(w).toLocaleString('en-US') + TEXT_OF + ' (set here with /autocompact)' : 'Coder chooses by itself when to sum this chat up') + '. To change it: /autocompact with a size, such as /autocompact 500k, or /autocompact auto.'); }
     const r = await call('/projects/' + encodeURIComponent(id) + '/autocompact', { method: 'POST', body: JSON.stringify({ value: arg.trim() }) });
-    if (r.status !== 200) return note((r.data && r.data.error) || 'The auto-compact window could not be set.');
+    if (r.status !== 200) return note((r.data && r.data.error) || 'That could not be set. Try again.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
-    note(r.data.window ? 'Auto-compact window set to ' + Number(r.data.window).toLocaleString('en-US') + ' tokens for this chat.' : 'Auto-compact window set to auto, the window tuned for the model.');
+    note(r.data.window ? 'Coder now sums this chat up before it is longer than ' + Number(r.data.window).toLocaleString('en-US') + TEXT_OF + '.' : 'Coder now chooses by itself when to sum this chat up.');
   }
   function slashHTML() {
     const list = slashMatches();
@@ -11213,7 +11231,7 @@
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
   }
-  const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
+  const bgClock = (b) => sinceClock(b.at);
   // (A helper's card names its type, Explore, general-purpose or your own; a fork's says Fork; the Background window, 2026-12-15.
   // A connector's task reads "Connector task": owner, 2026-12-15.)
   const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
@@ -12327,7 +12345,7 @@
     if (!parts.length) return '';
     return '<div class="cd-post" tabindex="0" role="group" aria-label="What will be posted on GitHub in your name"><p class="cd-post-h">Will be posted on GitHub in your name:</p>' +
       parts.map((x) => '<div class="cd-post-p"><small>' + esc(x.at || '') + '</small><div class="cd-post-t">' + seeAll(x.text) + '</div></div>').join('') +
-      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">Your credit line follows it, unless you turned it off.</p>' : '') + '</div>';
+      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">A line that says it was made with Coder goes at the end, unless you turned that off.</p>' : '') + '</div>';
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
   const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'connector_file'];
@@ -12363,8 +12381,10 @@
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
   // (A publish that declares capabilities: each with what it lets the page do, always shown on the card. Live test 2026-12-02.)
+  /** What a page may do, by plain names (container/coder-artifact-preflight.mjs CAPABILITY_MEANINGS has its own). */
+  const CAP_SAY = { db: 'Shared data', downloads: 'Downloads', user: 'Who is looking', state: 'What people do', artifact: 'Edits', sample: 'Questions', assets: 'Files', mcp: 'Connectors', device: 'Camera, microphone, location, screen' };
   function permCapsHTML(e) {
-    return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc(c && c.name) + '</b> ' + esc(c && c.meaning) + '</li>').join('') + '</ul>' : '';
+    return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc((c && Object.hasOwn(CAP_SAY, c.name) && CAP_SAY[c.name]) || (c && c.name)) + '</b>: ' + esc(String((c && c.meaning) || '').replace(/^It (?=\w)/, 'it ')) + '</li>').join('') + '</ul>' : '';
   }
   // A PATH IN THE CHAT'S OWN FOLDER, SAID FROM THAT FOLDER (live test 2026-12-12: the edit ask showed
   // "/root/.coder/worktrees/owner__repo/2026-12-12-84a7b693/notes.txt"): the folder's part is left out, worktrees' too.
@@ -12519,6 +12539,7 @@
     const A = AK() && e && e.tool !== 'plan' ? AK().coder(e, askX()) : null; if (!A) return null;
     if (REJ_FILE.test(String(e.tool || '')) || (Array.isArray(e.lines) && e.lines.length && /^Run this /.test(A.q))) return { ic: A.ic, say: '' };
     // (Which one, where the question says only "this file" or "this branch": what its line had.)
+    if (A.said) return { ic: A.ic, say: A.said };
     const q = String(A.q || '').replace(/\?$/, ''), obj = e.tool === 'connector' ? '' : String(permLine(e).obj || '').replace(/\?$/, '');
     return { ic: A.ic, say: q + (obj && !q.includes(obj) && !/[“”]/.test(q) ? ': ' + obj : '') };
   }
@@ -12854,7 +12875,7 @@
     } else if (names.length) body += '<div class="gf-askc-in cd-el-form">' + names.map((n, k) => elFieldHTML(n, elProps(e)[n], elRequired(e).has(n), String(i) + '_' + k)).join('') + '</div>';
     const no = '<button type="button" class="gf-askc-no" data-el-decline>Decline</button>';
     const btns = url
-      ? no + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-el-go" data-el-accept>I’m done, continue</button>' : '')
+      ? no + (link ? '<button type="button" class="gf-askc-no" data-el-accept>I’m done</button><a class="gf-askc-yes" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a>' : '') // (three as wide as each other, the black one last. 2026-12-31)
       : no + '<button type="button" class="gf-askc-yes" data-el-accept>' + (plain ? 'Allow' : 'Submit') + '</button>';
     return '<div class="gf-askc cd-perm cd-elicit is-live" data-elicit-pid="' + esc(e.pid) + '" data-elicit-at="' + i + '" role="group" aria-label="' + esc(own || cxApp(who) + (url ? ' asks you to open a page' : ' asks')) + '">' +
       '<div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + askLogo(cxApp(who), e.logo) + '</span><b class="gf-askc-q">' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub + from + body +
@@ -14683,8 +14704,8 @@
     // (WHAT REALLY HAPPENS, 2026-12-04: the window said all of these "also apply" once trusted. The hooks do; the allow rules
     // and extra folders are held back until "Trust this folder’s settings" is ticked on the Permission rules page.)
     const held = (g.allow || []).length || (g.dirs || []).length;
-    return '<div class="cd-trust-grants"><p class="cd-trust-note">This folder’s ' + esc((g.files || []).join(' and ')) + ' asks for the following.' + ((g.hooks || []).length ? ' Its hooks run once you trust the folder.' : '') + (held ? ' Its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page.' : '') + '</p>' +
-      list('Hooks that run commands (on once trusted)', g.hooks) + list('Allowed without asking (off until you tick the box)', g.allow) + list('Extra folders Coder may use (off until you tick the box)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
+    return '<div class="cd-trust-grants"><p class="cd-trust-note">This folder’s ' + esc((g.files || []).join(' and ')) + ' asks for the following.' + ((g.hooks || []).length ? ' Its commands that start by themselves run once you trust the folder.' : '') + (held ? ' What it allows without asking, and its extra folders, stay off until you turn on “Trust this folder’s settings” in Permissions.' : '') + '</p>' +
+      list('Commands that start by themselves (on once trusted)', g.hooks) + list('Allowed without asking (off until you turn it on)', g.allow) + list('Extra folders Coder may use (off until you turn it on)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
   }
   async function loadLocal() {
     if (ghCan()) await ghLoad().catch(() => null);
@@ -21078,7 +21099,6 @@
       if (got.bad) { const f = c.querySelector('.cd-el-f.is-bad input, .cd-el-f.is-bad select'); if (f) f.focus(); return; }
       elSend(c, 'accept', got.content);
     });
-    on('.cd-elicit [data-el-open]', 'click', (e) => { const c = elCard(e.currentTarget); if (c) c.classList.add('is-opened'); });
     on('.cd-elicit input, .cd-elicit select', 'input', (e) => { const f = e.currentTarget.closest('.cd-el-f'); if (f) elFieldSay(f, ''); });
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
@@ -21870,6 +21890,7 @@
     // For the Gloopys on this computer (gloopy-here.js): the list changed; which chat shows; one of them opened from elsewhere.
     // (`id`: a turn of that one's began or ended without this page, a job at its time: its open chat is read again.)
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
+    redraw: (down) => { if (S.root && S.phase === 'chat') draw(down === true); }, // (its phone's card came, changed or went: phone-tools.js)
     onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()) ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
     // What came from another app, Siri or a shortcut (phone-tools.js): in that Mate's box; `send`: sent as well, unless something was being written there.

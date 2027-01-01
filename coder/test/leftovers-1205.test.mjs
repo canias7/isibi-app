@@ -65,7 +65,7 @@ test("LO3 the Memory page's code: nothing here saves through the server; /memory
   for (const bad of ["function askArea", "askArea(", "cd-memedit", "localCall('POST', '/memory'", "DESKTOP_LOCAL.memorySave", ".memorySave(", "made when you save", "Edit memory files"]) assert.equal(PAGE.includes(bad), false, bad);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8") + readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8");
   assert.equal(css.includes("cd-memedit"), false);
-  assert.match(PAGE, /\['\/memory', 'See what Coder remembers and turn auto memory on or off'\]/);
+  assert.match(PAGE, /\['\/memory', 'See what Coder remembers, and turn remembering by itself on or off'\]/);
 });
 
 let chromium = null;

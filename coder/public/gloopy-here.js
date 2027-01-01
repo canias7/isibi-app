@@ -47,7 +47,7 @@
    * A question of a Local Gloopy's as a bubble. `line`: what it asks, as coder.js words it (permLine); `live`: whether it can still be
    * answered; `ans`: the answer it got; `short(folder)`; `err`: why the last answer did not go through.
    */
-  function askHTML(e, { esc, line, live, ans, short, err, see = esc, end = () => '' }) {
+  function askHTML(e, { esc, line, live, ans, short, err, who, ic = '', see = esc, end = () => '' }) {
     // (An order: the same card a Mate in the cloud shows, gloopy-shop.js. `end`: what became of it.)
     if (e.tool === 'gloopy' && e.kind === 'step' && e.order && typeof e.order === 'object' && window.MateShop) {
       const o = e.order, b = (c, label, cls) => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>', c = ans ? ans.choice : '';
@@ -63,29 +63,23 @@
     const forWhat = !dir ? '' : cmd ? 'To run this:' : (/write|edit/.test(String(e.tool)) ? 'To save ' : 'To read ') + (file || obj || 'what is in it') + '.';
     const more = [...(dir ? [forWhat] : (line.detail || []).map((t) => (cmd && /outside the working director|Allowing runs the command/.test(String(t)) ? 'This uses files outside its own folder.' : forIt(t))))].filter((x, i, l) => x && x !== head && l.indexOf(x) === i);
     const rows = cmd ? (e.lines || []) : e.change && Array.isArray(e.change.lines) ? e.change.lines : [], text = rows.filter((l) => typeof l === 'string'), rest = Number(e.more) || 0;
-    const pre = text.length ? '<pre tabindex="0">' + text.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') + '</pre>' : '';
-    if (!live) {
-      const c = ans ? ans.choice : '';
-      return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' || c === 'always' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
-    }
-    const b = (c, label, cls) => '<button type="button" class="' + (cls || '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
-    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
-      (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
+    const pre = text.length ? text.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') : '';
+    const A = window.gfAskCard, c = ans ? ans.choice : '';
+    if (!live) return A.line(c === 'allowFolder' || c === 'always' ? 'Always allowed' : c === 'no' ? 'Declined' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed', head, { esc, see });
+    const b = (c, label, cls = 'gf-askc-no') => '<button type="button" class="' + cls + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
+    return window.mateAskCard({ id: e.pid, title: head, lines: more }, { esc, live, who, ic: ic || (cmd ? A.icons.command : A.icons.tool), err, box: pre, btns: b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now') + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : !hand && typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + (hand ? b('yes', 'Done') + '<button type="button" class="gf-askc-yes" data-here-browser>Open its browser</button>' : b('yes', 'Allow', 'gf-askc-yes')) });
   }
-  const cmdOpen = new Set();
   /**
-   * A CARD WITH THE APP'S OWN WORDS FOR ONE STEP (2026-12-28, container/mate-cards.mjs: `card`): what it asks, where, what it does. Everything in it is
-   * drawn as plain text and cut short. `btns`: the buttons' HTML while it waits; `small`: the line over the title.
+   * A MATE'S CARD WITH ITS OWN FIELDS OR BUTTONS (2026-12-28): a sign-in, a code, a security key, a changed password, a card to pay with, a step for the
+   * person. The gray card of ask-card.css, with no note (2026-12-31). What is in `c` is drawn as plain text and cut short; the rest is HTML: `ic`, its icon;
+   * `box`, for the darker box; `html`, its fields; `btns`, while it waits, the white one first; `more`, a quiet choice under them.
    */
-  window.mateAskCard = function (c, { esc, live, foot = '', err = '', warn = '', small = 'Needs your OK', btns = '', cls = '', html = '' }) {
-    const cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n - 1) + '…' : s; }, lines = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string' && l).slice(0, 6);
-    return '<div class="cd-secret cd-approve gls-ok gls-ask' + (c.kind === 'post' ? ' is-post' : '') + (cls ? ' ' + cls : '') + '" role="group" aria-label="' + esc(small) + '"><small>' + esc(small) + '</small><b class="cd-secret-t">' + esc(cut(c.title, 160)) + '</b>' +
-      (c.at ? '<p class="gls-at">' + esc(cut(c.at, 200)) + '</p>' : '') + lines.map((t) => '<p class="gls-ln">' + esc(cut(t, 300)) + '</p>').join('') + (c.body ? '<p class="gls-said" tabindex="0">' + esc(cut(c.body, 5010)) + '</p>' : '') +
-      (c.command ? '<details class="gls-cmd"' + (cmdOpen.has(String(c.command)) ? ' open' : '') + '><summary>Show the command</summary><pre tabindex="0">' + esc(cut(c.command, 1600)) + '</pre></details>' : '') + html + warn + foot +
-      (live && err ? '<p class="cd-secret-err" role="alert">' + esc(err) + '</p>' : '') + (btns ? '<div class="cd-secret-btns">' + btns + '</div>' : '') + '</div>';
+  window.mateAskCard = function (c, { esc, live, who = 'Mate', ic = '', warn = '', bad = false, box = '', html = '', foot = '', err = '', btns = '', more = '' }) {
+    const cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n - 1) + '…' : s; }, title = esc(cut(c.title, 600)), lines = [c.at, ...(Array.isArray(c.lines) ? c.lines : [])].filter((l) => typeof l === 'string' && l).slice(0, 7);
+    return '<div class="gf-askc' + (live ? ' is-live' : '') + '"' + (c.id ? ' data-ask="' + esc(c.id) + '"' : '') + ' data-who="' + esc(who) + '" role="group" aria-label="' + title + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ic + '</span><b class="gf-askc-q">' + title + '</b></div>' +
+      (warn ? '<p class="gf-askc-l gf-askc-w' + (bad ? ' is-bad' : '') + '">' + esc(warn) + '</p>' : '') + lines.map((t) => '<p class="gf-askc-l">' + esc(cut(t, 600)) + '</p>').join('') + (box ? '<div class="gf-askc-in is-all" tabindex="0">' + box + '</div>' : '') + html + foot +
+      (live && err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') + (btns ? '<div class="gf-askc-b">' + btns + '</div>' : '') + more + '</div>';
   };
-  // (The command of a card that writes a file, opened: it stays open while the chat is drawn again.)
-  document.addEventListener('toggle', (e) => { const d = e.target; if (!d || !d.matches || !d.matches('.gls-cmd') || !d.isConnected) return; const t = d.querySelector('pre').textContent; if (d.open) cmdOpen.add(t); else cmdOpen.delete(t); }, true);
   window.gloopyHereAsk = askHTML;
   // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Mate'); });
@@ -395,7 +389,7 @@
       el.querySelector('[data-back]').onclick = () => { Promise.resolve(D.paneNav({ folder: at0, chat: id, action: 'back' })).catch(() => null); };
       off = D.onBrowser((m) => { if (m.chat === id && m.folder === at0) words(m); });
       document.body.append(el); root.classList.add('has-brw'); addEventListener('resize', place); words(null); place(); el.querySelector('[data-x]').focus();
-      const last = [...root.querySelectorAll('.gls-ok, .gf-askc')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
+      const last = [...root.querySelectorAll('.gf-askc')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
     }
     const shut = (id) => { if (pane && (!id || pane.id === id)) pane.close(); };
 

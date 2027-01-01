@@ -86,7 +86,7 @@ test("W6 /usage: each loop's runs and tokens (first run, wake-ups, a fixed loop'
   P.lcApply("c1", { usage: [{ in: 9999, out: 1 }] }, "an ordinary message");
   const m = P.LOOP_USE.get("c1");
   assert.deepEqual([...m.entries()].map(([k, u]) => [k, u.runs, u.tokens]), [["/loop check CI", 2, 2060], ["/loop 5m look at the deploy", 2, 142]]);
-  assert.match(PAGE, /\['\/usage', 'See how many times each loop ran and the tokens it used', \['cost', 'stats'\]\]/);
+  assert.match(PAGE, /\['\/usage', 'See how many times each loop ran and how much text it used', \['cost', 'stats'\]\]/);
 });
 
 test("W7 no 'Claude' or 'Anthropic' in the new page code", () => {
@@ -202,8 +202,8 @@ test("W9 browser: a self-paced /loop leaves a wake-up; Ctrl+C at the idle box ca
     await p.waitForSelector(".cd-usage", { timeout: 8000 }).catch(async (e) => { console.log("DBG3", (await p.textContent("#gfApp")).slice(-700)); throw e; });
     const u = (await p.textContent(".cd-usage")).replace(/\s+/g, " ");
     assert.match(u, /^Usagecheck CIRan/);
-    assert.match(u, /Ran 1 time · 12\.3k used/);
-    assert.match(u, /All loops: 1 run · 12\.3k used/);
+    assert.match(u, /Ran 1 time · 12\.3k pieces of text used/);
+    assert.match(u, /All loops: 1 run · 12\.3k pieces of text used/);
     await shot(p, "wakeup-1209-usage.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

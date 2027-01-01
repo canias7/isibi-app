@@ -496,7 +496,7 @@
           <li>When what you ask for needs a service you haven't connected (<i>check my Linear issues</i>, <i>what's in my inbox</i>), Coder can show a card with the ones in Discover that fit, three at most, each with <b>Connect</b>. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set <b>Suggest connectors</b> to Never on the Permissions page to never see it.</li>
           <li>Ask asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one on Allow.</li>
           <li>A step says what was done and in which app. Open it for what was sent and what came back.</li>
-          <li>An app may ask you something while it works, such as which project a new issue is for. Its card names the app: fill it in and press <b>Submit</b>, or <b>Decline</b>. Some ask you to open a page instead: do what it says there, then press <b>I’m done, continue</b>.</li>
+          <li>An app may ask you something while it works, such as which project a new issue is for. Its card names the app: fill it in and press <b>Submit</b>, or <b>Decline</b>. Some ask you to open a page instead: do what it says there, then press <b>I’m done</b>.</li>
         </ul>
 
         <h3 id="conn-gloopy">In Mate's chat</h3>
@@ -504,7 +504,7 @@
           <li>A tool on <b>Allow</b> runs right away. One on <b>Ask</b> asks on Mate's card, with what it would send: <b>Allow</b>, for that one time, or <b>Decline</b>. After Decline, Mate skips that step, goes on, and doesn't ask about it again until your next message. <b>Add a note instead</b> declines it too, and tells Mate in your own words what to do instead.</li>
           <li>To let a tool run without asking, set it to <b>Allow</b> on its connector's page: press <b>Plugins</b>, then <b>Connectors</b>, then <b>Manage</b>. The card can't do that.</li>
           <li>Mate's helpers get only the tools on Allow, as they can't ask you. Mate uses the others itself, with a card.</li>
-          <li>An app may ask you something itself in the middle of a step, even after you allowed it: whether to really delete something, or which project it is for. Its card names the app and says until when it waits. Press <b>Allow</b> (<b>Submit</b> when there is something to fill in) or <b>Decline</b>; if it asks you to open a page, do what it says there, then press <b>I’m done, continue</b>. With no answer in time nothing is confirmed, and Mate says so. After a <b>Decline</b>, Mate goes on without it.</li>
+          <li>An app may ask you something itself in the middle of a step, even after you allowed it: whether to really delete something, or which project it is for. Its card names the app and says until when it waits. Press <b>Allow</b> (<b>Submit</b> when there is something to fill in) or <b>Decline</b>; if it asks you to open a page, do what it says there, then press <b>I’m done</b>. With no answer in time nothing is confirmed, and Mate says so. After a <b>Decline</b>, Mate goes on without it.</li>
           <li>An app's form that asks for a password, a code, a key or card details isn't shown in Mate's chat: Mate tells you to do that step in the app itself.</li>
         </ul>
 
@@ -813,7 +813,7 @@
 
         <h3 id="view-debug">The view, and a debug log</h3>
         <ul>
-          <li><b>Ctrl+O</b> switches between <b>Normal</b> and <b>Verbose</b>, which shows every step in full. Your choice stays for every chat, and after the app restarts.</li>
+          <li><b>Ctrl+O</b> shows every step of Coder's work in full, or folds them again. Your choice stays for every chat, and after the app restarts.</li>
           <li><code>/debug</code> turns on a log for that chat, on this computer: <code>~/.coder/debug/&lt;chat&gt;.txt</code>. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.</li>
         </ul>
       </section>
@@ -950,7 +950,7 @@
           <li>On a phone, in the app and on the website, you start ready to type. The tabs at the bottom are <b>Mates</b>, <b>Coder</b> and your profile<!-- (with teams:), with <b>#</b> for your team’s messages between them when you are in a team -->. They stay in chats and on every page, and make room for the keyboard.</li>
           <li>In a chat, the arrow at the top left goes back to the list; on Mates, the number beside it is how many other chats have something new. Your phone's own Back does the same. So does tapping the lit tab.</li>
           <li>Coder's chats and Mates' chats look the same: the name and how it is going in the middle at the top, your messages in black, the answers in gray, and a small picture beside each. Code, tables and pictures in an answer use the whole width.</li>
-          <li>Coder's message box is one line. Tap it to write, and it gets a second row with the <b>Chat settings</b> button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and the context, with <b>Compact now</b>. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.</li>
+          <li>Coder's message box is one line. Tap it to write, and it gets a second row with the <b>Chat settings</b> button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and how full the chat is, with <b>Make room now</b>. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.</li>
           <li>The list of Mates has your first Mate beside the search, then your other Mates and groups; a black dot means there is something new. <b>+</b> makes a new Mate or group. The round button with two lines opens <b>Schedule</b>, <b>Plugins</b> and <b>Permissions</b>.</li>
           <li>Coder's list has a search and your chats. <b>+</b> starts a new chat, and the button with two lines opens <b>Pages</b>, <b>Schedule</b>, <b>Plugins</b>, <b>Memory</b> and <b>Permissions</b>.</li>
           <li>Pull a list down to read it again: your chats, <b>Schedule</b> and <b>Pages</b>. Drag a chat's messages down to hide the keyboard.</li>

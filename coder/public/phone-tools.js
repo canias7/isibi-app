@@ -81,8 +81,8 @@
     // (The answer is what tells Mate it is done, so a lost one is sent again.)
     let told = false;
     for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { told = r.status === 200; break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
-    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. Mate will go on.' : 'Done on this phone, but Mate did not hear of it.');
-    else if (!told && a.act === 'photo.ask' && !body.error) A.toast('That photo did not reach Mate.');
+    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. ' + who(a) + ' will go on.' : 'Done on this phone, but ' + who(a) + ' did not hear of it.');
+    else if (!told && a.act === 'photo.ask' && !body.error) A.toast('That photo did not reach ' + who(a) + '.');
     if (body.error === 'denied') A.toast('This phone does not let Go Farther use that.', 'Open Settings', () => quiet(N.openSettings()));
     soon();
   }
@@ -97,22 +97,43 @@
     return (await N.act({ act: a.act, args: a.args || {} })) || {};
   }
 
-  // ── CARDS ── at the bottom, above the box, one at a time.
+  // ── CARDS ── one at a time: the gray ask card (ask-card.css), at the end of that Mate's chat (coder.js draws it there: `card` below). With another
+  // chat or the list on the screen it stands over that, never over the message box. (2026-12-31)
   const words = (s) => { const t = String(s || ''); return t.charAt(0).toUpperCase() + t.slice(1); };
-  function show(o) {
+  const PIC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.7" cy="10" r="1.6"/><path d="M4 17.5l5-4.5 3.4 3 3.3-3.3 4.8 4.6"/></svg>';
+  const PHONE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
+  const V = () => window.GloopyView || {}, named = new Map();
+  /** The Mate that asks, by its own name. */
+  const who = (a) => { const l = (V()._state && V()._state.gloopys) || [], m = l.find((x) => x && x.id === a.chat); return (m && m.name) || named.get(a.chat) || 'Mate'; };
+  async function names(a) { if (who(a) !== 'Mate' || named.has(a.chat)) return; const r = await api('/gloopy/chats').catch(() => null); for (const m of (r && r.status === 200 && r.data && Array.isArray(r.data.chats) ? r.data.chats : [])) named.set(m.id, String(m.name || 'Mate')); put(); }
+  const html = (c) => { const n = who(c.a), q = c.o.title(n); return '<div class="gf-askc is-live gf-pt" role="group" data-who="' + esc(n) + '" aria-label="' + esc(q) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + c.o.ic + '</span><b class="gf-askc-q">' + esc(q) + '</b></div>' +
+    (c.busy || c.o.text ? '<p class="gf-askc-l"' + (c.busy ? ' role="status"' : '') + '>' + esc(c.busy || c.o.text) + '</p>' : '') + (c.bad ? '<p class="gf-askc-err" role="alert">' + esc(c.bad) + '</p>' : '') +
+    '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-k="no"' + (c.busy ? ' disabled' : '') + '>Not now</button><button type="button" class="gf-askc-yes" data-k="yes"' + (c.busy ? ' disabled' : '') + '>' + esc(c.o.yes) + '</button></div></div>'; };
+  let over = null, drew = '', tick = 0;
+  const inChat = () => { const e = D.querySelector('#gfGloopyApp .cd-thread .gf-pt'); return !!e && e.getClientRects().length > 0; };
+  /** The card where it belongs now: drawn again when what it says or the chat on the screen changed. */
+  function put(first) {
+    if (!card) { clearInterval(tick); tick = 0; if (over) { over.remove(); over = null; } if (drew) { drew = ''; if (V().redraw) V().redraw(); } return; }
+    if (!tick) tick = setInterval(put, 400);
+    const at = V().onScreen ? V().onScreen() : '', h = html(card), key = at + '|' + h;
+    if (key !== drew) { drew = key; if (V().redraw) V().redraw(first === true && at === card.a.chat); }
+    if (at === card.a.chat && inChat()) { if (over) { over.remove(); over = null; } return; }
+    if (!over) { over = D.createElement('div'); over.className = 'gf-pt-float'; D.body.append(over); }
+    if (over.dataset.h !== h) { over.dataset.h = h; over.innerHTML = h; }
+    const box = [...D.querySelectorAll('.cd-composewrap')].filter((e) => e.getClientRects().length && !e.closest('[inert]')).map((e) => e.getBoundingClientRect().top).filter((y) => y > 120 && y < innerHeight).sort((x, y) => x - y)[0];
+    over.style.bottom = box ? Math.round(innerHeight - box + 10) + 'px' : '';
+  }
+  D.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.gf-pt [data-k]'), c = card; if (!b || !c || c.busy) return; if (b.dataset.k === 'no') c.end(false); else if (c.o.go) c.o.go(c); else c.end(true); });
+  function show(a, o) {
     if (card) card.end(null);
-    const el = D.createElement('div'); el.className = 'gf-pt'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', o.title);
-    el.innerHTML = '<b></b><p></p><div class="gf-pt-btns"><button type="button" data-k="no">Not now</button><button type="button" data-k="yes" class="is-main"></button></div>';
-    el.querySelector('b').textContent = o.title; el.querySelector('p').textContent = o.text; el.querySelector('[data-k="yes"]').textContent = o.yes;
     return new Promise((ok) => {
-      const me2 = { ask: o.ask || null, fresh: true, el, end: (v) => { if (card === me2) card = null; el.remove(); ok(v); } };
-      el.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b || el.dataset.busy) return; if (b.dataset.k === 'no') me2.end(false); else if (o.go) o.go(me2); else me2.end(true); });
-      card = me2; D.body.append(el);
+      const c = { a, ask: o.ask || null, fresh: true, o, busy: '', bad: '', end: (v) => { if (card === c) { card = null; put(); } ok(v); } };
+      card = c; put(true); names(a);
     });
   }
   /** What waited while the phone was away: done only when the person says so. */
   async function wait(a) {
-    const yes = await show({ title: 'Mate wanted to do this while your phone was away', text: words(a.words), yes: 'Do it now' });
+    const yes = await show(a, { ic: PHONE, title: (n) => n + ' wanted to do this while your phone was away', text: words(a.words), yes: 'Do it now' });
     if (yes === null) return; // (another card took its place: it comes back after that one)
     hidden.add(a.id); later = later.filter((x) => x.id !== a.id);
     if (yes) { had.add(a.id); await one(a, true); } else if (yes === false) await post('decline', { ask: a.id });
@@ -120,10 +141,10 @@
   }
   /** A photo: the phone's own camera or picker, opened by the person's press; made smaller here, before it leaves the phone. */
   async function photo(a) {
-    const got = await show({ ask: a, title: 'Mate asks for a photo', text: String((a.args && a.args.why) || ''), yes: 'Choose a photo', go: (c) => {
+    const got = await show(a, { ask: a, ic: PIC, title: (n) => n + ' asks for a photo', text: String((a.args && a.args.why) || ''), yes: 'Choose a photo', go: (c) => {
       const i = D.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.hidden = true; i.id = 'gfPtFile';
       const old = D.getElementById('gfPtFile'); if (old) old.remove();
-      i.onchange = async () => { const f = i.files && i.files[0]; i.remove(); if (!f) return; c.el.dataset.busy = '1'; c.el.querySelector('p').textContent = 'Sending the photo…'; const p = await smaller(f); if (p) c.end(p); else { delete c.el.dataset.busy; c.el.querySelector('p').textContent = 'That photo could not be read. Pick another one.'; } };
+      i.onchange = async () => { const f = i.files && i.files[0]; i.remove(); if (!f) return; c.busy = 'Sending the photo…'; c.bad = ''; put(); const p = await smaller(f); c.busy = ''; if (p) c.end(p); else { c.bad = 'That photo could not be read. Pick another one.'; if (card === c) put(); } };
       D.body.append(i); i.click();
     } });
     if (got === false) throw { declined: true };
@@ -208,7 +229,8 @@
     // (Back from the phone's own settings: read again.)
     if (N) { const back = async () => { if (!el.isConnected) { D.removeEventListener('visibilitychange', back); return; } if (!D.hidden) { await look(); paint(); } }; D.addEventListener('visibilitychange', back); }
   }
-  window.gfPhoneTools = { settings, title: A ? 'This phone' : 'Your phone' };
+  // (`card(chat)`: the card that waits in that chat, for coder.js to draw at its end, or ''.)
+  window.gfPhoneTools = { settings, title: A ? 'This phone' : 'Your phone', card: (chat) => (card && chat && card.a.chat === chat ? html(card) : '') };
 
   // ── STARTING ── once someone is signed in (gfPhone.start); on signing out this phone leaves the account's list first.
   if (!N) return;

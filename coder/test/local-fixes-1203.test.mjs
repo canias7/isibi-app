@@ -257,9 +257,9 @@ test("LF9 slash commands in a local chat: /model on the page, /init as its turn 
     await p.waitForSelector("#cdIn");
     await p.fill("#cdIn", "/autocompact"); await p.press("#cdIn", "Enter");
     // (2026-12-04: /autocompact works in a local chat; alone, it says the chat's window.)
-    await p.waitForFunction(() => document.body.textContent.includes("Auto-compact window: auto"));
+    await p.waitForFunction(() => document.body.textContent.includes("Coder chooses by itself when to sum this chat up"));
     await p.fill("#cdIn", "/model"); await p.press("#cdIn", "Enter");
-    await p.waitForFunction(() => /Model|model/.test(document.querySelector(".cd-thread").textContent.split("/autocompact <tokens>")[1] || ""));
+    await p.waitForFunction(() => /Model|model/.test(document.querySelector(".cd-thread").textContent.split("or /autocompact auto.")[1] || ""));
     assert.equal((await calls(p)).some((c) => c[2] === "/turn"), false, "neither went to the AI");
     await p.fill("#cdIn", "/init"); await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"));

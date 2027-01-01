@@ -97,13 +97,13 @@ test("F6 the card in the browser: level, severity, verdict, compact rows that op
     await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => window.CoderView.split.open("c1")); // (a browser does not list a local chat: 2026-12-24)
     const card = page.locator(".cd-findings");
     await card.waitFor({ timeout: 15000 });
-    assert.match(await card.locator(".cd-findings-h").innerText(), /Code review · 3 findings[\s\S]*medium effort/);
+    assert.match(await card.locator(".cd-findings-h").innerText(), /Code review · 3 problems[\s\S]*A normal look/);
     const rows = card.locator(".cd-finding");
     assert.equal(await rows.count(), 3);
     const tops = await rows.locator("summary").allInnerTexts();
-    assert.match(tops[0], /Important[\s\S]*Open redirect through \?next=[\s\S]*Confirmed[\s\S]*correctness/);
-    assert.match(tops[1], /Pre-existing[\s\S]*The session cookie is set without SameSite[\s\S]*Plausible/);
-    assert.match(tops[2], /Nit[\s\S]*No test for a missing next[\s\S]*fixed/);
+    assert.match(tops[0], /Important[\s\S]*Open redirect through \?next=[\s\S]*Confirmed[\s\S]*Works wrong/);
+    assert.match(tops[1], /Was there before[\s\S]*The session cookie is set without SameSite[\s\S]*Likely/);
+    assert.match(tops[2], /Small thing[\s\S]*No test for a missing next[\s\S]*fixed/i);
     // (Compact until opened: the full summary and the file link show on expand.)
     assert.equal(await rows.nth(0).locator(".cd-finding-file").isVisible(), false);
     await rows.nth(0).locator("summary").click();

@@ -104,7 +104,7 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
-  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/^Your plan (has ended|is paused)/, 'Your team’s plan $1').replace(/\byour plan has\b/, 'your seat has').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace(/^Your last payment/, 'Your team’s last payment').replace(/^Your plan (has ended|is paused)/, 'Your team’s plan $1').replace(/\byour plan has\b/, 'your seat has').replace('all of this month’s plan', 'all your seat has this month').replace('left of this month’s plan', 'left in your seat this month');
   // (An admin in a phone app has nothing to press: more is bought on a computer, and the app says nothing of that.)
   const askBtn = () => (T() && !(seat().role === 'owner' && inApp()) ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   /** The month's use, as the card at the bottom left and the bar under a phone's tabs have it (account.js); `split`: Mates' and Coder's own parts of it. */
@@ -114,7 +114,7 @@
   const last = () => v.state === 'ending' && v.end && v.month.resetsAt >= v.end;
   const monthEnds = () => (last() ? 'Ends on ' + day(v.end) : v.state === 'past_due' && v.stopped && v.stopped.due ? 'Starts again when it’s paid' : v.state === 'past_due' && v.graceUntil ? 'Runs until ' + day(v.graceUntil) : 'Resets on ' + day(v.month.resetsAt));
   /** Why nothing can be started, as the server says it, and when it starts again: the day where this person is, which the server doesn't know. */
-  const stopSaid = (p) => p.words + (p.resetsAt ? ' It starts again on ' + day(p.resetsAt) + '.' : '');
+  const curl = (t) => String(t).replace(/(\w)'(\w)/g, '$1’$2'), stopSaid = (p) => curl(p.words) + (p.resetsAt ? ' It starts again on ' + day(p.resetsAt) + '.' : ''); // (the server's apostrophes as this page's own. 2026-12-31)
   const useHTML = (title, more) => (v.month ? '<section class="pl-box">' + window.gfAccount.meter(title) + (more || '') + '</section>' : '');
   const rows = (l) => window.gfAccount.group(l);
   // (`part`: "usage" or "billing", as Settings has them; the phone apps have the first only, with all of it.)
@@ -307,7 +307,7 @@
    *  for Billing and never stands in a chat: only somebody who sent something and got no answer is told there, with Billing beside it (the owner, 2026-12-31). */
   function strip(error, last) {
     stale();
-    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && (e.includes(v.stopped.words) || e.includes(stopSaid(v.stopped))));
+    const own = !!(v && v.on && v.stopped && v.stopped.words), about = own && [error, last].some((e) => e && curl(e).includes(curl(v.stopped.words)));
     if (error && !about) return null;
     if (!v || !v.on) return '';
     if (own) {
