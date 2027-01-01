@@ -79,3 +79,5 @@ body:not(#gf0) .cw-touch button { min-height: 38px; padding: 6px 12px; border: 0
   body:not(#gf0) .cw-pic { max-width: max(160px, calc((100vh - 250px) * 1.6)); }
   body:not(#gf0) .cw-touch input { flex: 1 1 160px; }
 }
+/* (A chat's bar in a narrow window: with this button, the last one went past the edge. 2027-01-01.) */
+@media (max-width: 820px) { html:not(.ph) #gfApp .cd > .cd-head:has(> .cw-btn) { gap: 4px; } }

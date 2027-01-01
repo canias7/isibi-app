@@ -17,7 +17,8 @@ import * as CH from "../container/coder-chrome.mjs";
 import { rig, say, sleep } from "./fixtures/cloud-rig.mjs";
 
 const real = hasBrowser() ? {} : { skip: "no browser here" };
-if (process.env.CODER_TESTS_NEED_BROWSER && !hasBrowser()) throw new Error("a browser is needed");
+// (CODER_NO_MACHINE_BROWSER: the deploy's test run has a browser for the pages only, and these skip there.)
+if (process.env.CODER_TESTS_NEED_BROWSER && process.env.CODER_NO_MACHINE_BROWSER !== "1" && !hasBrowser()) throw new Error("a browser is needed");
 
 // ── A SMALL SITE ──
 const at = (css, rest) => "<div style='position:absolute;" + css + "'>" + rest + "</div>";

@@ -581,7 +581,7 @@ test("EL14 Coder's Worker: the card's answer route passes the form's values to t
 test("EL15 the page: the card names the connector that asks, shows its message and its fields (each kind as Claude Code supports it, only the server's defaults filled in, the browser's autofill off), Submit and Decline; a URL card Open link and I'm done, continue (an address only if http or https); how it ended, never the values", () => {
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
-  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
+  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice");
   assert.ok(from > 0 && to > from);
   const make = (S) => new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", "cxApp", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML, elFieldValue, elicitForm };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (s) => s }, { addEventListener() {} }, false, (name, logo) => "[" + name + " " + (logo || "-") + "]", (x) => String(x));
   const schema = { type: "object", properties: { project: { type: "string", title: "Project key", description: "Like DOCS", minLength: 2, maxLength: 10 }, mail: { type: "string", format: "email", title: "Email" }, when: { type: "string", format: "date" }, n: { type: "integer", minimum: 1, maximum: 5, default: 2 }, ok: { type: "boolean", title: "Urgent", default: true }, team: { type: "string", oneOf: [{ const: "web", title: "Web team" }, { const: "api", title: "API team" }] }, tags: { type: "array", items: { type: "string", enum: ["bug", "ui"] }, minItems: 1 } }, required: ["project", "tags"] };
@@ -826,7 +826,7 @@ test("EL18 a question's own words for its card (its server's _meta[\"anthropic/p
   // The page: its title as the heading, its description under it, the connector still named in "While using".
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
-  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
+  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice");
   const make = (S) => new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", "cxApp", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")(S, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (x) => x }, { addEventListener() {} }, false, (name, logo) => "[" + name + " " + (logo || "-") + "]", (x) => String(x));
   const ev = { type: "elicit", pid: "p1abcdef", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which project?", requestedSchema: FORM.requestedSchema, order: ["project", "urgent"], title: "Choose <where> the issue goes", description: PD.description };
   const html = make({ running: true, events: [{}, ev] }).elicitHTML(ev, 1);
@@ -1235,7 +1235,7 @@ test("EL26 (round 6) a display name on the cards, as Claude Code sends its cloud
   assert.match(permHTML(pc), /<b>Connector<\/b><span class="cd-perm-dn" data-tip="Create &lt;Issue&gt;">Create &lt;Issue&gt;<\/span><\/div>/);
   assert.doesNotMatch(permHTML({ ...pc, displayName: undefined }), /cd-perm-dn/);
   assert.doesNotMatch(permHTML({ ...pc, tool: "plan", plan: "x", displayName: "X" }), /cd-perm-dn/);
-  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
+  const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice");
   const { elicitHTML } = new Function("S", "esc", "ICON", "CSS", "window", "GLOOPY", "askLogo", "cxApp", ui.match(/\n  const cxTitle = [^\n]+/)[0] + "\n" + ui.slice(from, to) + "\nreturn { elicitHTML };")({ running: true, events: [] }, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (v) => v }, { addEventListener() {} }, false, (name, logo) => "[" + name + " " + (logo || "-") + "]", (x) => String(x));
   const ev = { type: "elicit", pid: "p2", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which?", requestedSchema: FORM.requestedSchema, title: "Which project?", displayName: "Linear issue", description: "Pick one." };
   assert.match(elicitHTML(ev, 0), /<b class="gf-askc-q">Which project\?<\/b><span class="cd-perm-dn" data-tip="Linear issue">Linear issue<\/span><\/div><p class="gf-askc-l cd-el-sub">Pick one\.<\/p>/);
