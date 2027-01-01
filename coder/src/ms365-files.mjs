@@ -57,7 +57,7 @@ export async function fileAt(g, path) {
   return fileOut(x, p);
 }
 /** A file of their own OneDrive by its path, for a connector that only takes one along (Outlook, with Files.Read): null when nothing is there. No link and nothing others shared: Microsoft opens those with Files.ReadWrite at least. */
-export async function ownFile(g, path) { const p = pathParts(path), x = await itemAt(g, p); return x && fileOut(x, p); }
+export async function ownFile(g, path) { const p = pathParts(path), x = await itemAt(g, p); if (linked(x)) throw new Say("that is somebody else’s file, kept there as a shortcut, and Microsoft gives Outlook only their own. Put a link to it in the words instead."); return x && fileOut(x, p); }
 export const isShared = (path) => SHARED.test(path) || /^https?:\/\//i.test(String(path).trim());
 /** For what stays with a file's owner. */
 const own = (f, what) => { if (f.shared) throw new Say("Not done: “" + f.name + "” is somebody else’s file, so " + what + " stays with them. Read and change it here, or keep a copy in their own OneDrive."); return f; };
