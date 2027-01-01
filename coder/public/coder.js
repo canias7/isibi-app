@@ -7425,6 +7425,8 @@
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
+    // (A photo it asks this phone for, or what waited while the phone was away: phone-tools.js.)
+    if (GLOOPY && window.gfPhoneTools && window.gfPhoneTools.card && S.project) out.push(window.gfPhoneTools.card(S.project.id));
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
     if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some((e) => e.type === 'bash' && !results[e.id] && !waitingIds.has(e.id) && !stepUnseen(e))) { if (!GLS()) out.push(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser)); } } // (a step that runs is the tool line's to say; "Thinking… 12s" as in Coder since 2026-12-31, three dots before)
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
@@ -21838,6 +21840,7 @@
     // For the Gloopys on this computer (gloopy-here.js): the list changed; which chat shows; one of them opened from elsewhere.
     // (`id`: a turn of that one's began or ended without this page, a job at its time: its open chat is read again.)
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
+    redraw: (down) => { if (S.root && S.phase === 'chat') draw(down === true); }, // (its phone's card came, changed or went: phone-tools.js)
     onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()) ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
     // What came from another app, Siri or a shortcut (phone-tools.js): in that Mate's box; `send`: sent as well, unless something was being written there.

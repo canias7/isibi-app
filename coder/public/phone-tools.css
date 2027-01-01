@@ -1,13 +1,7 @@
-/* MATE ON THIS PHONE (2026-12-25; phone-tools.js): the card above the box for a photo or for what waited, the list of Mates to give a
+/* MATE ON THIS PHONE (2026-12-25; phone-tools.js): the card for a photo or for what waited where its chat is not on the
+   screen (it is the gray ask card, ask-card.css; in the chat, coder.js draws it), the list of Mates to give a
    share to, and the phone's part of Mate's Settings. Colors: gloopys.css (light and dark). */
-.gf-pt { position: fixed; z-index: 380; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 480px; margin: 0 auto; box-sizing: border-box; padding: 14px 16px; border-radius: 20px; background: var(--gl-side); color: var(--gl-tx); border: 1px solid var(--gl-ln); box-shadow: 0 8px 30px rgba(0, 0, 0, .16); font: 15px/1.4 "DM Sans", "DM Sans wait", -apple-system, system-ui, sans-serif; }
-.gf-pt b { display: block; font-weight: 600; }
-.gf-pt p { margin: 4px 0 0; color: var(--gl-dm); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
-.gf-pt-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.gf-pt button { font: inherit; color: var(--gl-tx); border: 0; border-radius: 8px; background: var(--gl-on); min-height: 44px; padding: 0 18px; cursor: pointer; }
-.gf-pt button.is-main { background: var(--gl-you); color: var(--gl-yout); }
-.gf-pt[data-busy] .gf-pt-btns { opacity: .5; }
-.gf-pt button:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
+.gf-pt-float { position: fixed; z-index: 380; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 430px; margin: 0 auto; } .gf-pt-float > .gf-askc { box-shadow: 0 8px 30px rgba(0, 0, 0, .16); }
 .gf-pt-over { z-index: 390; }
 .gf-pt-sheet { display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; }
 .gf-pt-sheet > b { padding: 6px 10px 10px; font-size: 17px; text-align: center; }

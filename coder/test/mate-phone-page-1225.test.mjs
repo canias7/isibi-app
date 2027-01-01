@@ -38,7 +38,7 @@ test("PP2 refused by the person or by the phone: said to Mate, with the way to t
 });
 test("PP3 a photo: a card first; Not now is an answer; a picked one is made smaller and sent; taken back while it shows: the card goes", skip, async () => {
   const PH = ask(2, "photo.ask", { why: "the label on the back of the router" }, "get a photo");
-  const a = await app({ server: { asks: [PH] } }); await a.p.waitForSelector(".gf-pt"); assert.match(await a.p.textContent(".gf-pt"), /Mate asks for a photo.*the label on the back of the router/); assert.deepEqual(await misfits(a.p), FITS);
+  const a = await app({ server: { asks: [PH] } }); await a.p.waitForSelector(".gf-pt"); assert.match(await a.p.textContent(".gf-pt"), / asks for a photo.*the label on the back of the router/); assert.deepEqual(await misfits(a.p), FITS);
   const [fc] = await Promise.all([a.p.waitForEvent("filechooser"), a.p.click('.gf-pt [data-k="yes"]')]); await fc.setFiles({ name: "IMG_1.png", mimeType: "image/png", buffer: PNG });
   await a.until(() => a.s.of("answer").length, "the photo"); assert.match(a.s.of("answer")[0].result.photo, /^data:image\/jpeg;base64,/); assert.equal(await a.p.locator(".gf-pt").count(), 0); await a.ctx.close();
   const b = await app({ server: { asks: [PH] } }); await b.p.click('.gf-pt [data-k="no"]'); await b.until(() => b.s.of("answer").length, "a no"); assert.equal(b.s.of("answer")[0].error, "declined"); await b.ctx.close();

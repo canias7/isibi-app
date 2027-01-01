@@ -33,7 +33,7 @@ const shot = async (p, w, h, noise = false) => Buffer.from((await p.evaluate(([W
 
 test("H20-4 a picked photo reaches Mate; one that is no picture is said so and another can be picked", skip, async () => {
   const a = await card(); await a.pick({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture") });
-  await a.p.waitForFunction(() => /could not be read/.test(document.querySelector(".gf-pt p").textContent)); assert.equal(a.v.of("answer").length, 0);
+  await a.p.waitForFunction(() => /could not be read/.test(document.querySelector(".gf-pt").textContent)); assert.equal(a.v.of("answer").length, 0);
   await a.pick({ name: "IMG_1.jpg", mimeType: "image/jpeg", buffer: await shot(a.p, 4032, 3024) });
   await a.p.waitForSelector(".gf-pt", { state: "detached", timeout: 15000 }); const photo = a.v.of("answer")[0].result.photo;
   assert.equal(cleanAnswer("photo.ask", { photo }).bad, undefined); assert.deepEqual(await a.p.evaluate(async (s) => { const i = new Image(); i.src = s; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, photo), [2000, 1500]);
