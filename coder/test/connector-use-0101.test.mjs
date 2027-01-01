@@ -61,3 +61,11 @@ test("U4 a spoken yes is not for an app's tool that deletes, pays or cancels, ho
   for (const s of ["People: batchDeleteContacts", "People: BulkRemove", "Shop: createRefund", "Shop: quickPay", "Plans: eventsCancelAll", "People: batch_delete_contacts"]) assert.deepEqual([mayVoice(e(s)), L.mayVoice(e(s))], [false, false], s);
   for (const s of ["People: createContact", "Chat: sendMessage", "OneDrive: shareFile", "Board: moveCard"]) assert.deepEqual([mayVoice(e(s)), L.mayVoice(e(s))], [true, true], s);
 });
+test("U5 an app's answer is read once: a list given an item at a time, and the same fields in another order, don't come a second time", async () => {
+  const { resultText } = await import("../src/coder-mcp.mjs"), text = (...l) => l.map((t) => ({ type: "text", text: t })), list = [{ id: 1, tags: ["a"], price: 12 }, { id: 2, tags: [], note: "}{\"\\" }], again = /Structured content/;
+  const one = resultText({ content: text(...list.map((x) => JSON.stringify(x, null, 2))), structuredContent: { result: list } }).text; assert.doesNotMatch(one, again); assert.equal(one.match(/"id"/g).length, 2);
+  assert.doesNotMatch(resultText({ content: text('{"id": 1, "price": 12.0}', '{"id": 2, "price": 3.0}'), structuredContent: { result: [{ id: 1, price: 12 }, { id: 2, price: 3 }] } }).text, again);
+  assert.doesNotMatch(resultText({ content: text('{"b":[{"y":1,"x":2}],"a":1}'), structuredContent: { a: 1, b: [{ x: 2, y: 1 }] } }).text, again);
+  // (What the text doesn't say still comes after it: one of them missing, another value, another order of a list.)
+  for (const t of [['{"id":1}'], ['{"id":1}', '{"id":3}'], ['{"id":2}', '{"id":1}'], ["Found 2."]]) assert.match(resultText({ content: text(...t), structuredContent: { result: [{ id: 1 }, { id: 2 }] } }).text, again, t.join());
+});

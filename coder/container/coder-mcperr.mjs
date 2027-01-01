@@ -180,6 +180,17 @@ export function promptNamed(said, keys, has) {
   return fits.find((x) => has(x.server, x.prompt)) || fits[0] || null;
 }
 
+/** A text that is nothing but JSON objects or lists one after another: those, or null. */
+function jsonsIn(text) {
+  const out = []; let from = -1, deep = 0, str = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (str) { if (c === "\\") i++; else if (c === '"') str = false; continue; }
+    if (c === "{" || c === "[") { if (!deep++) from = i; } else if (!deep) { if (!/\s/.test(c)) return null; } else if (c === '"') str = true;
+    else if ((c === "}" || c === "]") && !--deep) { try { out.push(JSON.parse(text.slice(from, i + 1))); } catch { return null; } }
+  }
+  return deep || str ? null : out;
+}
 /**
  * A TOOL'S STRUCTURED CONTENT BESIDE ITS TEXT: said after the text unless the text says it already, whole, as the same JSON, or as the one
  * thing it holds ({ "result": … }, { "content": … }: how many apps wrap an answer that is only text; a file read came twice until
@@ -187,12 +198,16 @@ export function promptNamed(said, keys, has) {
  */
 export function withStructured(text, sc) {
   const json = (v) => { try { return JSON.stringify(v) || ""; } catch { return ""; } };
+  // (The same whatever order its fields are in, and a list given an item at a time, each in a text of its own, as many apps give one: both came twice, in
+  // full, until 2027-01-01.)
+  const flat = (v) => { try { return JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x)) || ""; } catch { return ""; } };
   const j = sc === undefined || sc === null ? "" : json(sc);
   if (!text || !j) return text || j;
-  let same = ""; try { same = json(JSON.parse(text)); } catch { /* words */ }
-  const says = (v) => (typeof v === "string" ? ("\n" + text + "\n").includes("\n" + v + "\n") : text.includes(json(v)) || same === json(v));
+  let same = ""; try { same = flat(JSON.parse(text)); } catch { /* words, or several */ }
+  const says = (v) => (typeof v === "string" ? ("\n" + text + "\n").includes("\n" + v + "\n") : text.includes(json(v)) || (!!same && same === flat(v)));
+  const apart = (l) => { const t = same ? null : jsonsIn(text); return !!t && t.length === l.length && l.every((x, i) => flat(x) === flat(t[i])); };
   const only = typeof sc === "object" && !Array.isArray(sc) && Object.keys(sc).length === 1 ? Object.values(sc)[0] : undefined;
-  if (says(sc) || (only !== undefined && (typeof only === "string" || typeof only === "object") && (says(only) || (Array.isArray(only) && only.length > 0 && only.every((x) => typeof x === "string" && says(x)))))) return text;
+  if (says(sc) || (only !== undefined && (typeof only === "string" || typeof only === "object") && (says(only) || (Array.isArray(only) && only.length > 0 && (only.every((x) => typeof x === "string" && says(x)) || apart(only)))))) return text;
   return text + "\n\nStructured content:\n" + j;
 }
 /** A prompt's messages (prompts/get) as one text. What is no text (a picture, a sound, a file) is named, not left out without a word. */
