@@ -3953,6 +3953,8 @@ that takes only an app registered with it by hand. Go Farther has its own app th
   route leads to it. Each request brings the one account's sign-in, and the tools have nothing else. To all other code it is a connector like any other.
 - A company that has to approve first: the page says so in one sentence, with a link for its administrator (`/api/coder/connectors/approve/<name>`),
   which goes on to the service's own page for that. What the service wrote is never shown.
+- A sign-in that did not finish, of any connector, comes back with a short code the page shows ("Code: AADSTS70000", "ended", "browser", "plan"):
+  the service's own number or word, or ours (`signInCode`). `check-connector-keys.yml` asks Microsoft whether the two settings are right.
 
 *Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts. It is the name over six connectors
 (2027-01-01), each with its own Connect, page, sign and tools, 91 in all, and only its own permissions (beside `offline_access` and `User.Read`):

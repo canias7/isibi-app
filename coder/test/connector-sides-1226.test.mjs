@@ -173,7 +173,7 @@ test("CS8 connecting from the Mates' page: the sign-in comes back to the Mates, 
   assert.match((await s.go("connectors/callback?error=access_denied&state=" + st, "GET", null, { cookie: again.cookie.split(";")[0] })).to, /\?connector=failed&for=mates$/);
   // Disconnected while the sign-in was open: not signed in, and nothing comes back.
   const third = await s.go("connectors/" + (await M.readConnectors(b, "u1", "mates"))[0].id + "?for=mates", "POST", {}); await M.removeConnector(b, "u1", (await M.readConnectors(b, "u1", "mates"))[0].id, "mates");
-  assert.match((await back(third.d.signIn, third.cookie)).to, /failed&for=mates$/); assert.deepEqual(await names(b, "mates"), []);
+  assert.match((await back(third.d.signIn, third.cookie)).to, /failed&why=removed&for=mates$/); assert.deepEqual(await names(b, "mates"), []);
 });
 
 test("CS9 the Mates' page says what went wrong in a sentence, and nothing half-added is left: refused without its own codes, no answer, a wrong page, not an address, twice, full; codes and scopes sent anyway are not taken", async () => {

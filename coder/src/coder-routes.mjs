@@ -388,7 +388,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools, appAsks } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, redirectUri, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, redirectUri, catalogEntryOf, addConnector, removeConnector, finishSignIn, signInCode, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-helperchat.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
 import { unaskedNote, unaskedWords } from "./coder-elicit.mjs";
@@ -2315,7 +2315,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Whose list it went to is said, as the page may come back in another tab: public/auth.js. 2026-12-30.)
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
-    if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return isAppNonce(begun.nonce) ? backToApp({ connector: "failed", ...(whose ? { for: "mates" } : {}) }) : to("?connector=failed" + whose); }
+    const stopped = !begun.uid ? "" : (await placeShut(env, begun.uid)) ? "place" : (await withoutPlan(env, begun.uid)) ? "plan" : "";
+    if (stopped) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return isAppNonce(begun.nonce) ? backToApp({ connector: "failed", ...(whose ? { for: "mates" } : {}) }) : to("?connector=failed&why=" + stopped + whose); }
     // (An administrator who opened the link above is back: no sign-in of ours, so only what they did is said.)
     if (url.searchParams.has("admin_consent") && !begun.uid) return url.searchParams.get("error") ? notePage("Not approved", "Nothing was changed. You can open the link again to approve Go Farther.") : notePage("Approved", "People in your company can now connect it to Go Farther. You can close this page.");
     // (A no that may be their company's: what to do about it is said. In the app's case here, in the browser it opened, as an app from before doesn't know it.)
@@ -2323,7 +2324,9 @@ export async function handleCoder(request, env, ctx, deps) {
     if (turned && isAppNonce(begun.nonce)) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return notePage("Not connected", approvalWords(turned, back), "gofarther://back?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
-    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=" + (turned && nonce === begun.nonce ? turned : "failed") + whose); }
+    // (`why`: the short code of what went wrong, for the page to show. Not for somebody's own no there.)
+    const no = url.searchParams.get("error") ? signInCode(url.searchParams.get("error"), url.searchParams.get("error_description")) : "";
+    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=" + (turned && nonce === begun.nonce ? turned : "failed" + (no && no !== "access_denied" ? "&why=" + encodeURIComponent(no) : "")) + whose); }
     // (Begun somewhere else: a browser without this one's mark, as when a desktop app from before 0.1.102 opened it. It went to the front page without a word.
     // Not finished, as before; and said. 2026-12-30.)
     if (!cookie && begun.uid) { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: "", fetchFn }).catch(() => {}); return notePage("Not connected", "This sign-in was started somewhere else, like the Go Farther app, so it can’t be finished here. Go back there and try again. If it is the app, update it first."); }
@@ -2335,7 +2338,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const d = await work.catch((e) => { if (e && e.done) return e.done; throw e; }); id = d.id; if (d.unread) how = "unread"; logoLater(d.uid, d.id, { icons: d.icons || [] });
     }
     // (Which account it was goes by its id: the page has its name in the list.)
-    catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed") + whose); }
+    catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed&why=" + encodeURIComponent(signInCode((e && e.code) || "save"))) + whose); }
     return to("?connector=" + how + (whose ? whose + "&id=" + id : ""));
   }
 
@@ -2524,7 +2527,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
       let b = {}, done = null; try { b = (await request.json()) || {}; } catch { b = {}; }
       try { const d = done = await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn, later: behind(ctx) }).catch((e) => { if (e && e.done) return { ...e.done, again: true }; throw e; }); logoLater(uid, d.id, { icons: d.icons || [] }); }
-      catch (e) { return json({ error: "The sign-in did not finish. Try again.", ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
+      catch (e) { return json({ error: "The sign-in did not finish. Try again.", code: signInCode((e && e.code) || "save"), ...(e && e.why ? { why: e.why, for: e.side, id: e.id, name: e.name, account: e.account } : {}) }, 400); }
       return json({ ok: true, for: done.side, id: done.id, name: done.name, ...(done.again ? { again: true } : {}), ...(done.unread ? { unread: true } : {}) }); // (`again`: it was finished before)
     }
     // "SIGN IN TO NOTION AGAIN" (signin-ended.mjs): the card a chat has for a sign-in that ended and that a schedule or an alert needs, and its Not now.

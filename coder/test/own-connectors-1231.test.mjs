@@ -103,9 +103,9 @@ test("OW7 trouble with our own app signs nobody out: a secret that ran out, sett
 test("OW8 a company that has to approve Go Farther first: one plain sentence and the link for its administrator, on the website, in the apps and after the code; any other no is said as before", async () => {
   const no = (x, h, desc, error = "access_denied") => x.go("GET", "/connectors/callback?error=" + error + "&error_description=" + encodeURIComponent(desc) + "&state=" + stateOf(h)), LINK = SITE + "/api/coder/connectors/approve/microsoft-365";
   for (const side of ["coder", "mates"]) for (const n of ["65001", "90093", "90094", "90095"]) { const x = rig(microsoft(ME())), h = (await begin(x, side)).signIn; assert.equal((await no(x, h, "AADSTS" + n + ": made up")).to, "/?connector=approve-microsoft-365" + (side === "mates" ? "&for=mates" : "")); }
-  let x = rig(microsoft(ME())); assert.equal((await no(x, (await begin(x)).signIn, "AADSTS65004: The user declined")).to, "/?connector=maybe-microsoft-365"); assert.equal((await no(x, (await begin(x)).signIn, "AADSTS50126: bad password")).to, "/?connector=failed"); assert.equal((await no(x, (await begin(x)).signIn, "")).to, "/?connector=failed");
+  let x = rig(microsoft(ME())); assert.equal((await no(x, (await begin(x)).signIn, "AADSTS65004: The user declined")).to, "/?connector=maybe-microsoft-365"); assert.equal((await no(x, (await begin(x)).signIn, "AADSTS50126: bad password")).to, "/?connector=failed&why=AADSTS50126"); assert.equal((await no(x, (await begin(x)).signIn, "")).to, "/?connector=failed");
   // Somebody else's browser learns nothing.
-  let h = (await begin(x)).signIn; x.go.jar.clear(); assert.equal((await no(x, h, "AADSTS65001: x")).to, "/?connector=failed");
+  let h = (await begin(x)).signIn; x.go.jar.clear(); assert.equal((await no(x, h, "AADSTS65001: x")).to, "/?connector=failed&why=AADSTS65001");
   // In the app, the browser it opened says it.
   h = (await begin(x, "coder", { "x-gf-app": "1" })).signIn; let r = await no(x, h, "AADSTS65001: x"); assert.match(r.page, /Your company has to approve Go Farther first\. One approval covers [^.]+\. Send this link to its administrator: /); assert.ok(r.page.includes(LINK)); assert.doesNotMatch(r.page, /AADSTS/);
   // Said only when the code is handed in.
@@ -114,6 +114,20 @@ test("OW8 a company that has to approve Go Farther first: one plain sentence and
   // Only ours says it, and only in its own words.
   assert.equal(approvalIn("Notion", "AADSTS65001"), ""); assert.equal(approvalIn(NAME, "AADSTS650011"), ""); assert.equal(approvalWords("approve-<b>", SITE), ""); assert.equal(approvalWords("approve-microsoft-365", SITE + "/"), "Your company has to approve Go Farther first. One approval covers Outlook, Outlook Calendar, Excel, OneDrive, OneNote and Microsoft To Do. Send this link to its administrator: " + LINK);
   for (const n of SIX) { const y = rig(microsoft(ME())), g = (await begin(y, "coder", {}, n)).signIn; assert.equal((await no(y, g, "AADSTS65001: x")).to, "/?connector=approve-microsoft-365", n + ": one link for all"); }
+});
+
+test("OW8b a sign-in that did not finish says why in a short code, of the service's or ours, and never the service's own sentence; the page shows it", async () => {
+  const from = (answer, more = {}) => { const w = microsoft(ME()), real = w.fetchFn; return { ...w, fetchFn: async (u, o) => (/\/oauth2\/v2\.0\/token/.test(String(u)) ? answer() : real(u, o)), ...more }; }, J = (o, status = 400) => () => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  const why = async (answer) => { const x = rig(from(answer)), r = await x.go.back((await begin(x)).signIn); assert.equal((await list(x.b))[0].status, "auth"); return r.to; };
+  for (const [answer, code] of [
+    [J({ error: "invalid_grant", error_description: "AADSTS70000: The provided value for the input parameter is not valid. Trace ID: 1" }), "AADSTS70000"],
+    [J({ error: "invalid_client", error_description: "AADSTS7000215: Invalid client secret provided for ana@contoso.test" }, 401), "AADSTS7000215"],
+    [J({ error: "invalid grant <b>", error_description: "no number, and a secret sentence" }), "invalid_grant_b"],
+    [() => new Response("<h1>busy</h1>", { status: 503 }), "http503"], [() => { throw new TypeError("network"); }, "unreached"],
+  ]) { const to = await why(answer); assert.equal(to, "/?connector=failed&why=" + code); assert.doesNotMatch(to, /contoso|sentence|Trace/); }
+  const x = rig(microsoft(ME())), h = (await begin(x)).signIn; assert.equal((await x.go("GET", "/connectors/callback?code=c&iss=https%3A%2F%2Fevil.test%2Fv2.0&state=" + stateOf(h))).to, "/?connector=failed&why=issuer");
+  const page = readFileSync(new URL("../public/mate-connectors.js", import.meta.url), "utf8"), m = /const unfinished = (\(code\) => .+);\n/.exec(page), said = new Function("FAILED", "return " + m[1])("The sign-in did not finish. Try again.");
+  assert.deepEqual(["AADSTS70000", "", null, "<b>x</b>", "a b"].map(said), ["The sign-in did not finish. Try again. Code: AADSTS70000", ...Array(4).fill("The sign-in did not finish. Try again.")]);
 });
 
 test("OW9 the link for an administrator opens Microsoft's own page for it, signed in to us or not; coming back it says what was done", async () => {

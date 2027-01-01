@@ -47,8 +47,9 @@ test("SI5 the return page loaded twice while the service is still giving the sig
 
 test("SI6 one that failed, or was given up on the app's own page, says so again on the same side, and can't be finished any more", async () => {
   const { b, w, go } = rig(), add = async () => (await go("POST", "/connectors?for=mates", { name: "Notion", url: "https://notion.test/mcp" })).data.signIn; let href = await add();
-  for (let i = 0; i < 2; i++) assert.equal((await go("GET", "/connectors/callback?error=access_denied&state=" + stateOf(href))).to, "/?connector=failed&for=mates"); assert.equal((await go.back(href)).to, "/?connector=failed&for=mates"); assert.equal(w.n, 0);
-  href = (await go("POST", "/connectors/" + (await list(b, "mates"))[0].id + "?for=mates", {})).data.signIn; w.hook = async (u) => (u.pathname === "/token" ? J({ error: "invalid_grant" }, 400) : null); assert.equal((await go.back(href)).to, "/?connector=failed&for=mates"); w.hook = null; assert.equal((await go.back(href)).to, "/?connector=failed&for=mates"); assert.equal(w.n, 0);
+  for (let i = 0; i < 2; i++) assert.equal((await go("GET", "/connectors/callback?error=access_denied&state=" + stateOf(href))).to, "/?connector=failed&for=mates"); assert.equal((await go.back(href)).to, "/?connector=failed&why=ended&for=mates"); assert.equal(w.n, 0);
+  // (With the short code of what went wrong, the same when its page is loaded again. 2027-01-01.)
+  href = (await go("POST", "/connectors/" + (await list(b, "mates"))[0].id + "?for=mates", {})).data.signIn; w.hook = async (u) => (u.pathname === "/token" ? J({ error: "invalid_grant" }, 400) : null); assert.equal((await go.back(href)).to, "/?connector=failed&why=invalid_grant&for=mates"); w.hook = null; assert.equal((await go.back(href)).to, "/?connector=failed&why=invalid_grant&for=mates"); assert.equal(w.n, 0);
 });
 
 test("SI7 in the phone app: finished twice it says it was connected, and only to the account that began it", async () => {

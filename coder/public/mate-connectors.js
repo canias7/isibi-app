@@ -26,7 +26,7 @@
   try {
     const q = new URLSearchParams(location.search), how = q.get('connector');
     if (how && q.get('for') === 'mates') {
-      come = { how, id: q.get('id') || '', aid: q.get('aid') || '', code: q.get('code') || '', state: q.get('state') || '', iss: q.get('iss') || '' };
+      come = { how, id: q.get('id') || '', aid: q.get('aid') || '', code: q.get('code') || '', state: q.get('state') || '', iss: q.get('iss') || '', no: q.get('why') || '' };
       history.replaceState(null, '', '/gloopy/plugins/connectors');
     }
   } catch (e) { /* the page opens as it is */ }
@@ -37,6 +37,8 @@
   const TOGETHER = { 'microsoft-365': 'Outlook, Outlook Calendar, Excel, OneDrive, OneNote and Microsoft To Do' }; // (what one approval is for)
   const toApprove = (how) => { const m = /^(approve|maybe)-([a-z0-9-]+)$/.exec(how || ''), link = m && location.origin + '/api/coder/connectors/approve/' + m[2], all = m && Object.hasOwn(TOGETHER, m[2]) ? TOGETHER[m[2]] : ''; return !m ? '' : m[1] === 'approve' ? 'Your company has to approve Go Farther first. ' + (all ? 'One approval covers ' + all + '. ' : '') + 'Send this link to its administrator: ' + link : 'The sign-in was not finished. If your company has to approve Go Farther first, send this link to its administrator' + (all ? ' (one approval covers ' + all + ')' : '') + ': ' + link; };
   /** A sign-in that ended with another account than was meant, or needs a company's approval: what is said ("" for any other end). `x`: { how or why, account }. */
+  /** Not finished, with the short code that says why (src/coder-mcp.mjs signInCode), so it can be told. 2027-01-01. */
+  const unfinished = (code) => FAILED + (/^[\w.-]{1,40}$/.test(String(code || '')) ? ' Code: ' + code : '');
   const wrongOne = (x, name) => { const ap = toApprove(x.how) || toApprove(x.why); if (ap) return ap; const a = x.account ? ' (' + x.account + ')' : '', n = name || 'the service'; return x.how === 'unread' || x.unread ? UNREAD : x.how === 'same' || x.why === 'same' ? 'You already have that account' + a + '. To add another one, sign out or switch account in ' + n + ' first.' : x.how === 'other' || x.why === 'other' ? 'You signed in with a different account, so nothing changed' + '. Sign in ' + (x.account ? 'as ' + x.account : 'with the one from before') + ', or open ' + (name || 'the connector') + ' and press “+ Add another account”.' : ''; };
 
   // WHAT THE TWO LISTS DO DIFFERENTLY. `items()`: rows that are not in the account's list (GitHub, a connector on this computer), before the others; each
@@ -261,9 +263,9 @@
     const toList = () => { if (V.form) { V.form.drop(); unstep(0); } if (V.id) leave(); V.busy = ''; V.tab = 'yours'; V.q = ''; };
     /** `x`: { how: connected | finish | failed, id, code, state, iss } from the address, or what coder.js signedBack finished: { how, name }. */
     async function cameBack(x) {
-      let name = x.name || '', ok = x.how === 'connected' || x.how === 'unread', id = x.id || '', t = FAILED, is = ' is connected.';
+      let name = x.name || '', ok = x.how === 'connected' || x.how === 'unread', id = x.id || '', t = unfinished(x.no), is = ' is connected.';
       toList();
-      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || why(r, FAILED); }
+      if (x.how === 'finish') { tell('Finishing the sign-in…'); const r = await call('/finish', { code: x.code, state: x.state, iss: x.iss }, '', true); if (!alive()) return; ok = !!r && r.status === 200; if (ok) { id = r.data.id || ''; name = r.data.name || ''; if (r.data.again) is = ' was connected already.'; } else t = (r && r.data && wrongOne(r.data, r.data.name)) || (r && r.data && r.data.code ? unfinished(r.data.code) : why(r, FAILED)); }
       V.saves++; V.note = ''; await read(); if (!alive()) return; const c = id && one(id); tell(ok ? ((c && c.name) || name || 'The connector') + (x.how === 'unread' || (c && c.status === 'error') ? ' is signed in, but its tools could not be read. Press Reconnect in a minute.' : is) : wrongOne({ ...x, account: x.account || accountOf(c, x.aid) }, (c && c.name) || name) || t);
     }
 
@@ -318,6 +320,6 @@
     const me = { word: 'Your connectors', root, open, back, end, at: () => V.id, cameBack, say: (t) => { V.note = t; draw(); }, told: (t) => { toList(); V.note = t; draw(); read(); } }; if (side) nowCoder = me; else now = me; return me;
   }
   let now = null, nowCoder = null;
-  window.MateConnectors = { make, wrongOne, accountOf, oldApp, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
+  window.MateConnectors = { make, wrongOne, unfinished, accountOf, oldApp, /** A sign-in finished elsewhere (coder.js signedBack): told on the open page, else when it opens. */ back: (x) => { if (now) now.cameBack(x); else come = x; },
     /** What came of a sign-in, said on Coder's page as it is open; false when it isn't. */ told: (t) => { if (!nowCoder || !nowCoder.root.isConnected) return false; nowCoder.told(t); return true; } };
 })();
