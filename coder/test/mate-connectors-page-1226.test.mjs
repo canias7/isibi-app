@@ -111,7 +111,7 @@ T("MCX11 the desktop app: the sign-in's end comes by the app's link and is finis
     x.head = { "x-gf-app": "desktop" }; const c = await (await x.raw("POST", "/connectors" + (side === "mates" ? "?for=mates" : ""), { name: "Team wiki", url: "https://wiki.example.com/mcp" }, x.head)).json(), st = new URL(c.signIn).searchParams.get("state");
     const back = await x.raw("GET", "/connectors/callback?code=ok&state=" + encodeURIComponent(st)), link = back.headers.get("location") || /gofarther:\/\/back\?[^"']+/.exec(await back.text())[0].replace(/&amp;/g, "&"), q = Object.fromEntries(new URL(link).searchParams); assert.equal(q.connector, "finish"); assert.equal(q.for, side === "mates" ? "mates" : undefined);
     await p.evaluate((v) => window.__back(v), q);
-    if (side === "mates") { await note(p, "Team wiki is connected."); assert.equal(await x.row("Team wiki").locator(".mcx-st").innerText(), "Connected"); } else await p.waitForFunction(() => /Signed in: the connector is ready/.test(document.body.innerText));
+    await note(p, "Team wiki is connected."); assert.equal(await x.row("Team wiki").locator(".mcx-st").innerText(), "Connected");
     assert.ok(heads.length && heads.every((h) => h === "desktop"), JSON.stringify(heads)); await p.evaluate(() => window.__back({ connector: "failed", for: "mates" })); await note(p, "The sign-in did not finish. Try again."); await dead(x);
   }
   const old = await connectors({ desk: "old" }), hs = []; old.p.on("request", (r) => { if (/\/connectors/.test(r.url())) hs.push(r.headers()["x-gf-app"]); }); await old.p.reload(); await old.p.waitForSelector(".mcx .cx-bar"); assert.ok(hs.length && hs.every((h) => !h)); await dead(old);

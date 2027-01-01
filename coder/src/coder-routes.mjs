@@ -2341,7 +2341,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (Which account it was goes by its id: the page has its name in the list.)
     catch (e) { return to("?connector=" + (e && e.why ? e.why + "&id=" + e.id + (e.aid ? "&aid=" + e.aid : "") : "failed&why=" + encodeURIComponent(signInCode((e && e.code) || "save"))) + whose); }
-    return to("?connector=" + how + (whose ? whose + "&id=" + id : ""));
+    return to("?connector=" + how + whose + "&id=" + id);
   }
 
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).

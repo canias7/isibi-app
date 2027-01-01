@@ -52,7 +52,7 @@ test("PA2 signing in with a provider: its page in the sheet, then the app's link
 
 test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished there; closing the sheet by hand leaves the page usable", skip, async () => {
   let gh = false; const heads = [];
-  const a = await app({ api: (k) => (k === "GET /api/coder/github" ? { ok: true, connected: gh, login: gh ? "ana" : "" } : k === "GET /api/coder/github/start" ? { ok: true, url: "https://github.com/login/oauth/authorize?state=s1" } : k === "POST /api/coder/github/finish" ? (gh = true, { ok: true }) : k === "POST /api/coder/connectors/finish" ? { ok: true } : undefined) }), { p } = a;
+  const a = await app({ api: (k) => (k === "GET /api/coder/github" ? { ok: true, connected: gh, login: gh ? "ana" : "" } : k === "GET /api/coder/github/start" ? { ok: true, url: "https://github.com/login/oauth/authorize?state=s1" } : k === "POST /api/coder/github/finish" ? (gh = true, { ok: true }) : k === "POST /api/coder/connectors/finish" ? { ok: true, for: "coder", id: "c1", name: "Linear" } : undefined) }), { p } = a;
   p.on("request", (r) => { if (/github\/start/.test(r.url())) heads.push(r.headers()["x-gf-app"]); });
   const pick = async () => { await p.waitForSelector("#cdMenu"); if (!(await p.evaluate(() => window.gfPhoneUI.listOpen()))) await p.click("#cdMenu"); await p.click("#phAdd"); await p.waitForSelector("#cdNlGhOff"); };
   await pick(); await p.click("#cdNlGhOff"); await p.waitForFunction(() => window.__native.of("Browser.open").length);
@@ -66,7 +66,7 @@ test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished t
   await p.evaluate(() => { window.__closed = 0; addEventListener("gf:signin-closed", () => { window.__closed++; }); }); await link(p, { href: "https://github.com/apps/x/installations/new" });
   await a.fire("Browser", "browserFinished"); await p.waitForFunction(() => window.__closed === 1);
   await a.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2&iss=https%3A%2F%2Fauth.example.com" });
-  await p.waitForSelector("text=Signed in: the connector is ready."); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c2", state: "s2", iss: "https://auth.example.com" }]);
+  await p.waitForSelector("text=Linear is connected."); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c2", state: "s2", iss: "https://auth.example.com" }]);
   // (A payment account, the same way.)
   await a.fire("App", "appUrlOpen", { url: "gofarther://back?pay=finish&code=c3&state=s3" }); await p.waitForFunction(() => !location.search && document.querySelector(".msp-toast"));
   assert.deepEqual(a.posts("/projects/gloopy-main/wallets"), [{ finish: { code: "c3", state: "s3" } }]);

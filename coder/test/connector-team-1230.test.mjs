@@ -82,13 +82,13 @@ after(() => K.done());
 test("CT6 a sign-in that comes back in another tab opens where it was begun; somebody else's says nothing", async (t) => {
   const x = await K.shop({ more }), A = apps(x.w), T = x.t.id; await x.agree("mia"); await member(x.w.env, x.mia.id, "active", x.w.clock()); t.after(() => { A.end(); x.w.end(); });
   const back = async () => { const u = new URL((await A.connect(x.mia, T, "Notion", N)).to); return HOME + "/" + u.search; }, to = await back();
-  const a = await K.open(x.w, x.mia, { at: "/" }), on = (p) => p.evaluate(() => (window.Auth.team() || "") + "|" + (document.body.innerText.match(/Signed in: the connector is ready/) || [""])[0]);
+  const a = await K.open(x.w, x.mia, { at: "/" }), on = (p) => p.evaluate(() => (window.Auth.team() || "") + "|" + (document.body.innerText.match(/(?:Notion|Linear|The connector) is connected\./) || [""])[0]);
   // (A new tab, whose last place was Personal.)
-  const n = await a.ctx.newPage(); await n.goto(to); await n.waitForSelector(".mcx-row[data-row]"); assert.equal(await on(n), T + "|Signed in: the connector is ready"); assert.match(await n.innerText("body"), /Notion/);
+  const n = await a.ctx.newPage(); await n.goto(to); await n.waitForSelector(".mcx-row[data-row]"); assert.equal(await on(n), T + "|Notion is connected."); assert.match(await n.innerText("body"), /Notion/);
   assert.equal(await a.p.evaluate(() => window.Auth.team()), "", "the other tab stays in Personal");
   // (A card's sign-in begun in the team's chat isn't what a Personal one's return is.)
   await a.p.evaluate((uid) => localStorage.setItem("gf_signin_chat", JSON.stringify({ chat: "cteamchat01", mates: false, state: "s", of: uid, at: Date.now() })), x.at.mia.place || x.at.mia);
-  const mine = new URL((await A.connect(x.mia, "", "Linear", L)).to), m = await a.ctx.newPage(); await m.goto(HOME + "/" + mine.search); await m.waitForSelector(".mcx-row[data-row]"); assert.equal(await on(m), "|Signed in: the connector is ready"); await a.ctx.close();
+  const mine = new URL((await A.connect(x.mia, "", "Linear", L)).to), m = await a.ctx.newPage(); await m.goto(HOME + "/" + mine.search); await m.waitForSelector(".mcx-row[data-row]"); assert.equal(await on(m), "|Linear is connected."); await a.ctx.close();
   // (Somebody else signed in on this browser meanwhile, in the same team or not.)
   for (const who of [x.sam, x.w.as("eve")]) {
     const e = await K.open(x.w, who, { at: "/" }), p = await e.ctx.newPage(); await p.goto(to); await p.waitForFunction(() => !location.search); await p.waitForTimeout(800); assert.equal(await on(p), "|", who.name); await e.ctx.close();

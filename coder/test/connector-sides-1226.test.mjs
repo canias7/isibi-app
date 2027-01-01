@@ -167,7 +167,7 @@ test("CS8 connecting from the Mates' page: the sign-in comes back to the Mates, 
   const back = async (signIn, cookie) => s.go("connectors/callback?code=c&iss=https%3A%2F%2Fauth.example.com&state=" + new URL(signIn).searchParams.get("state"), "GET", null, { cookie: cookie.split(";")[0] });
   const r = await back(add.d.signIn, add.cookie); assert.equal(r.status, 302); const to = new URL(r.to); assert.deepEqual([to.searchParams.get("connector"), to.searchParams.get("for"), to.searchParams.get("id")], ["connected", "mates", (await M.readConnectors(b, "u1", "mates"))[0].id]);
   assert.equal((await one(b, to.searchParams.get("id"), "mates")).status, "ok"); assert.equal(b.m.has("connectors/u1/auth-notes.json"), false);
-  const c = await s.go("connectors", "POST", { name: "Notes", url: URL1 }), rc = await back(c.d.signIn, c.cookie); assert.match(rc.to, /\?connector=connected$/); assert.notEqual((await M.readConnectors(b, "u1"))[0].id, to.searchParams.get("id"), "Coder's own, with its own sign-in");
+  const c = await s.go("connectors", "POST", { name: "Notes", url: URL1 }), rc = await back(c.d.signIn, c.cookie); assert.match(rc.to, /\?connector=connected&id=[a-z0-9]+$/); assert.notEqual((await M.readConnectors(b, "u1"))[0].id, to.searchParams.get("id"), "Coder's own, with its own sign-in");
   // A sign-in the person said no to.
   await M.removeConnector(b, "u1", to.searchParams.get("id"), "mates"); const again = await s.go("connectors?for=mates", "POST", { url: URL1 }), st = new URL(again.d.signIn).searchParams.get("state");
   assert.match((await s.go("connectors/callback?error=access_denied&state=" + st, "GET", null, { cookie: again.cookie.split(";")[0] })).to, /\?connector=failed&for=mates$/);
