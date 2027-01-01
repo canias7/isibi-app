@@ -81,3 +81,9 @@ test("MC6 out of office: the one text of a personal account goes to everybody wh
   const both = card("set_out_of_office", { on: true, text: words, text_outside: "Gone", outside: "contacts" }); for (const l of ["People in your company get: " + words, "People outside it get: Gone", "Outside your company, for: Only your contacts"]) assert.ok(both.includes(l), l); assert.ok(card("set_out_of_office", { on: true, text: words, outside: "nobody" }).includes("People in your company get: " + words));
   await bad(rig().call("set_out_of_office", { on: true, text: words }), /say what people outside the company get/);
 });
+
+test("MC7 a file is never moved or renamed onto another one: that is looked at here, and not left to what Microsoft does then", async () => {
+  const { me, call, w } = rig(); for (const p of ["/a.txt", "/B/a.txt", "/c.txt"]) put(me, p, p); const sent = () => w.log.filter((x) => /PATCH/.test(JSON.stringify(x))).length;
+  await bad(call("move_file", { path: "/a.txt", to_folder: "/B" }), /“\/B\/a\.txt” is already there/); await bad(call("move_file", { path: "/a.txt", new_name: "c.txt" }), /“\/c\.txt” is already there/); await bad(call("move_file", { path: "/c.txt", to_folder: "/B", new_name: "a.txt" }), /“\/B\/a\.txt” is already there/); assert.equal(sent(), 0);
+  assert.match(await ok(call("move_file", { path: "/a.txt", to_folder: "/B", new_name: "d.txt" })), /is now “\/B\/d\.txt”/); assert.match(await ok(call("move_file", { path: "/B/d.txt", to_folder: "/" })), /is now “\/d\.txt”/); assert.match(await ok(call("move_file", { path: "/d.txt", new_name: "D.txt" })), /is now “\/D\.txt”/); assert.equal(sent(), 3);
+});

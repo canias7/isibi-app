@@ -161,6 +161,8 @@ async function move(g, a) {
   const f = own(await fileAt(g, a.path), "moving or renaming it"); if (f.root) throw new Say("Not done: that is the whole OneDrive."); if (!a.to_folder && !a.new_name) throw new Say("Not done: say where it goes (\"to_folder\") or its new name (\"new_name\").");
   const name = a.new_name ? pathParts(a.new_name) : null; if (name && name.length !== 1) throw new Say("Not done: \"new_name\" is only a name. For another place use \"to_folder\".");
   const to = a.to_folder ? own(await fileAt(g, a.to_folder), "what goes into it") : null; if (to && !to.folder && !to.root) throw new Say("Not done: “" + to.path + "” is a file, not a folder.");
+  // (Microsoft's page for this doesn't say what it does with a file that has that name there already, so it is looked for first. Itself, in other capitals, is no other.)
+  const there = [...pathParts(to ? to.path : f.path).slice(0, to ? undefined : -1), name ? name[0] : f.name], other = await itemAt(g, there); if (other && other.id !== f.id) throw new Say("Not done: “" + shown(there) + "” is already there, and nothing is put in its place. Give another name with \"new_name\", or ask the person about the one that is there.");
   await g.patch(f.at, { ...(to ? { parentReference: { id: to.id } } : {}), ...(name ? { name: name[0] } : {}) }, f.eTag ? { headers: { "if-match": f.eTag } } : {});
   const dir = to ? to.path : shown(pathParts(f.path).slice(0, -1)); return "“" + f.path + "” is now “" + (dir === "/" ? "" : dir) + "/" + (name ? name[0] : f.name) + "”.";
 }
