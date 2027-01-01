@@ -138,6 +138,8 @@ async function change(g, a) {
       if (all || e.isAllDay) throw new Say("Not done: the days of a whole series can’t be changed here. Cancel it and make a new one.");
       const on = (ms, day = s0) => when(dayOf(day, tz) + "T" + wall(ms, tz).slice(11), tz, "start").ms, over = dayOf(s0, tz) !== dayOf(e0 - 1, tz) && a.end && !a.start && on(n.ms) <= s0; // (It goes over midnight, and still does.)
       const long = !a.end ? e0 - s0 : a.start ? n.ms - s.ms : on(n.ms, over ? nextDay(s0, tz) : s0) - s0; s = { ms: a.start ? on(s.ms) : s0 }; n = { ms: s.ms + long };
+      // (Looked at from far away it may be another day there: then it would be moved to a day it doesn't repeat on.)
+      const p = e.recurrence.pattern || {}, wd = WEEK[new Date(dayOf(s.ms, tz) + "T00:00:00Z").getUTCDay()]; if (p.type === "weekly" && (p.daysOfWeek || []).length && !p.daysOfWeek.some((d) => small(d) === wd)) throw new Say("Not done: in the time zone " + tz + " this series falls on a " + wd[0].toUpperCase() + wd.slice(1) + ", but it repeats on " + p.daysOfWeek.join(", ") + ". Give its times in the time zone it was made in.");
     }
     const end = n ? (all ? nextDay(n.ms, tz) : n.ms) : all ? (e.isAllDay ? when(new Date(Date.parse(dayOf(s.ms, tz) + "T00:00:00Z") + Math.round((e0 - s0) / DAY) * DAY).toISOString().slice(0, 10), tz, "end").ms : nextDay(s.ms, tz)) : s.ms + (e0 - s0); if (end <= s.ms) throw new Say("Not done: it ends before it begins.");
     Object.assign(out, stamped(s.ms, end, all, tz, e.recurrence));
