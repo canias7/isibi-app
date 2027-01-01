@@ -9821,21 +9821,23 @@
   const CTX_FMT = (n) => (n < 1000 ? String(n) : n < 100000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(n / 1000) + 'k');
   const CTX_PCT = (n, w) => ((n / Math.max(1, w)) * 100).toFixed(1) + '%';
   /** The parts by plain names (2026-12-31), in the grays of the context window card (CTX_CARD, whose other names these are). */
-  const CTX_SAY = { 'System prompt': 'Coder’s instructions', 'MCP tools': 'Connectors', free: 'Free space', buffer: 'Kept for the summary' }, ctxSays = (k) => CTX_SAY[k] || (CTX_CARD.find(([n]) => n === k) || [0, k])[1];
-  const ctxHead = (c) => ((MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok') + ' · ' + CTX_FMT(c.used) + ' of ' + CTX_FMT(c.window);
+  const CTX_SAY = { 'System prompt': 'Coder’s instructions', 'MCP tools': 'Connectors', free: 'Free space', buffer: 'Kept for the summary' }, CTX_T = 'How full this chat is', TEXT_OF = ' pieces of text', ctxSays = (k) => CTX_SAY[k] || (CTX_CARD.find(([n]) => n === k) || [0, k])[1];
+  const ctxHead = (c) => ((MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok') + ' · ' + CTX_FMT(c.used) + ' of ' + CTX_FMT(c.window) + TEXT_OF;
   const ctxRow = (w, cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + CTX_PCT(n, w) + '</em></li>', ctxMcp = (t) => String(t).replace(/^mcp__/, '').replace(/__/g, ' \u00b7 ').replace(/_/g, ' ');
+  /** The warning the computer sends with the numbers (container/coder-compact.mjs contextWarning), in plain words. */
+  const ctxWarn = (t) => String(t).replace(/^Context left until auto-compact: (\d+)%$/, '$1% left before Coder summarises the chat.').replace(/^Context low \((\d+)% remaining\) \u00b7 Run \/compact to compact & continue$/, '$1% left. Send /compact to make room.');
   /** How many skills made the listing Coder is given (the reference's /context line). */
   function skillsListedLine(s) {
     const n = Number(s.listed) || 0, d = Number(s.described) || 0;
     return 'Skills: ' + n + ' in the listing' + (d < n ? ' (' + d + ' with their description, ' + (n - d) + ' by name only)' : '');
   }
   function contextText(c) {
-    const lines = ['Context window', ctxHead(c) + ' (' + ctxPctUsed(c) + '% used)'], line = (k, n) => ctxSays(k) + ': ' + CTX_FMT(n) + ' (' + CTX_PCT(n, c.window) + ')', of = { 'MCP tools': (c.connectors || []).map((t) => ({ ...t, name: ctxMcp(t.name) })), 'Memory files': c.memory || [] };
+    const lines = [CTX_T, ctxHead(c) + ' (' + ctxPctUsed(c) + '% used)'], line = (k, n) => ctxSays(k) + ': ' + CTX_FMT(n) + ' (' + CTX_PCT(n, c.window) + ')', of = { 'MCP tools': (c.connectors || []).map((t) => ({ ...t, name: ctxMcp(t.name) })), 'Memory files': c.memory || [] };
     for (const p of c.parts || []) if (p.tokens > 0) lines.push(line(p.name, p.tokens), ...(of[p.name] || []).map((m) => '  ' + m.name + ': ' + CTX_FMT(m.tokens)));
     lines.push(line('free', c.free)); if (c.buffer > 0) lines.push(line('buffer', c.buffer));
     if (c.skillsListed && c.skillsListed.listed > 0) lines.push('', skillsListedLine(c.skillsListed));
     if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('  ' + a.name + ' · ' + a.source); }
-    if (c.warning) lines.push('', c.warning);
+    if (c.warning) lines.push('', ctxWarn(c.warning));
     return lines.join('\n');
   }
   /** Code Mode's Code row: collapsed, "Code" and what it does; open, the JavaScript; an error the run ended with under it. */
@@ -9853,9 +9855,9 @@
     while (cells.length < 100) cells.push('cd-ctxc-sqbuf');
     // (What a part is made of stands under it, as in that card with the part opened.)
     const under = (list, name = (x) => x) => (list || []).map((x) => '<li class="cd-ctxc-memf"><span data-tip="' + esc(x.name) + '">' + esc(name(x.name)) + '</span><b>' + esc(CTX_FMT(x.tokens)) + '</b></li>').join(''), kids = { 'MCP tools': under(c.connectors, ctxMcp), 'Memory files': under(c.memory) };
-    return '<div class="cd-ctx" role="group" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span></div><div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctxc-sq ' + k + '"></i>').join('') + '</div><p class="cd-ctxc-n">' + esc(ctxHead(c)) + '</p>' +
+    return '<div class="cd-ctx" role="group" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>' + ctxPctUsed(c) + '% used</span></div><div class="cd-ctx-grid" aria-hidden="true">' + cells.map((k) => '<i class="cd-ctxc-sq ' + k + '"></i>').join('') + '</div><p class="cd-ctxc-n">' + esc(ctxHead(c)) + '</p>' +
       '<ul class="cd-ctxc-list">' + parts.map((p) => ctxRow(w, kind(p.name), ctxSays(p.name), p.tokens) + (kids[p.name] || '')).join('') + ctxRow(w, 'cd-ctxc-sqfree', ctxSays('free'), c.free) + (c.buffer > 0 ? ctxRow(w, 'cd-ctxc-sqbuf', ctxSays('buffer'), c.buffer) : '') + '</ul>' +
-      ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctxc-list cd-ctx-agents">' + c.agents.map((a) => '<li class="cd-ctxc-memf"><span>' + esc(a.name) + '</span><b>' + esc(a.source) + '</b></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
+      ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctxc-list cd-ctx-agents">' + c.agents.map((a) => '<li class="cd-ctxc-memf"><span>' + esc(a.name) + '</span><b>' + esc(a.source) + '</b></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(ctxWarn(c.warning)) + '</p>' : '') + '</div>';
   }
   // THE CONTEXT WINDOW CARD (the owner picked design 3, 2026-11-25): a chip at the end of the composer's row with the share of
   // Grok's window in use, amber from 80%; clicked, a card above it (Esc or a click outside closes it) with a greyscale bar,
@@ -9866,16 +9868,16 @@
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;
     const ring = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + ((len * p) / 100).toFixed(2) + ' ' + len.toFixed(2) + '" transform="rotate(-90 7 7)"/></svg>';
-    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
+    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip cd-tx' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="' + CTX_T + '">' + ring + '<span>' + p + '%</span></button></div>';
   }
   /** The card; `bare`: its pieces, for "Chat settings" on a phone (chat-box.js). */
   function ctxCardHTML(c, bare) {
     const fold = !bare && !!S.ctxFolded, has = c && Number(c.window) > 0;
     const chev = '<button type="button" class="cd-ctxc-fold" id="cdCtxFold" aria-label="' + (fold ? 'Show the breakdown' : 'Hide the breakdown') + '" aria-expanded="' + (!fold) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (fold ? 'M6 9l6 6 6-6' : 'M18 15l-6-6-6 6') + '"/></svg></button>';
     if (!has && bare) return { used: 0, foot: 'The breakdown shows after Coder\'s first answer.', bar: '<div class="cd-ctxc-bar"></div>', can: false, list: '', tokens: '' };
-    if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
+    if (!has) return '<div class="cd-ctxc" role="dialog" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>0% used</span>' + chev + '</div><div class="cd-ctxc-bar"></div><p class="cd-ctxc-n">No messages yet</p>' + (fold ? '' : '<p class="cd-ctxc-foot">The breakdown shows after Coder\'s first answer.</p>') + '</div>';
     const w = Number(c.window), by = Object.fromEntries((c.parts || []).map((x) => [x.name, Number(x.tokens) || 0]));
-    const rows = CTX_CARD.map(([k, label], i) => ({ k, label, n: by[k] || 0, i }));
+    const rows = CTX_CARD.map(([k], i) => ({ k, label: ctxSays(k), n: by[k] || 0, i }));
     const pc = (n) => CTX_PCT(n, w), row = (cls, label, n) => ctxRow(w, cls, label, n);
     const segs = rows.filter((x) => x.n > 0).map((x) => '<i class="cd-ctxc-s cd-ctxc-g' + x.i + '" style="width:' + ((x.n / w) * 100).toFixed(3) + '%"></i>').join('');
     const bar = '<div class="cd-ctxc-bar" aria-hidden="true">' + segs + '<i class="cd-ctxc-free"></i>' + (c.buffer > 0 ? '<i class="cd-ctxc-buf" style="width:' + ((c.buffer / w) * 100).toFixed(3) + '%"></i>' : '') + '</div>';
@@ -9906,15 +9908,15 @@
       const main = kid && kid.items.length ? group('cd-ctxc-g' + x.i, x.label, x.n, pc(x.n), kid) : row('cd-ctxc-g' + x.i, x.label, x.n);
       if (x.k !== 'System tools' || !KIDS.deferred.items.length) return main;
       // (Not counted in "used", the bar or the free space: tool search sends them only when Coder loads one. 2026-12-17.)
-      return main + group('cd-ctxc-sqfree', 'System tools (deferred)', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred, 'Loaded only when needed, so not counted in the window');
+      return main + group('cd-ctxc-sqfree', 'Tools loaded when needed', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred, 'Loaded only when needed, so not counted here');
     };
-    const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
+    const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', ctxSays('free'), c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', ctxSays('buffer'), c.buffer) : '') + '</ul>';
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);
     const can = !!(S.project && S.project.turn && !S.running && !S.sending);
-    const why = at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.', skills = c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '';
-    if (bare) return { used: ctxPctUsed(c), foot: why, bar, can, list: list + skills, tokens: CTX_FMT(Number(c.used)) + ' of ' + CTX_FMT(w) + ' tokens' };
-    const foot = '<div class="cd-ctxc-foot"><span>' + why + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
-    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + skills + foot) + '</div>';
+    const why = at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Coder doesn’t summarise this chat by itself.', skills = c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '';
+    if (bare) return { used: ctxPctUsed(c), foot: why, bar, can, list: list + skills, tokens: CTX_FMT(Number(c.used)) + ' of ' + CTX_FMT(w) + TEXT_OF };
+    const foot = '<div class="cd-ctxc-foot"><span>' + why + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Make room now</button>' : '') + '</div>';
+    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="' + CTX_T + '"><div class="cd-ctxc-h"><b>' + CTX_T + '</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + TEXT_OF + '</p>' + (fold ? '' : list + skills + foot) + '</div>';
   }
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
@@ -9964,14 +9966,14 @@
   function usageCmd() {
     const m = S.project && LOOP_USE.get(S.project.id);
     const rows = m ? [...m.entries()].map(([name, u]) => ({ name, runs: u.runs, tokens: u.tokens, last: u.last })) : [];
-    const text = rows.length ? 'Loops: ' + rows.map((r) => (loopDoes(r.name) || 'Loop') + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + CTX_FMT(Number(r.tokens) || 0) + ' used').join('; ') : 'No loops have run in this chat yet.';
+    const text = rows.length ? 'Loops: ' + rows.map((r) => (loopDoes(r.name) || 'Loop') + ' ran ' + r.runs + (r.runs === 1 ? ' time' : ' times') + ', ' + CTX_FMT(Number(r.tokens) || 0) + TEXT_OF + ' used').join('; ') : 'No loops have run in this chat yet.';
     S.events.push({ type: 'note', text, loopUse: rows, at: Date.now(), local: true });
     draw(true);
   }
   function usageHTML(rows) {
     const total = rows.reduce((a, r) => ({ runs: a.runs + (Number(r.runs) || 0), tokens: a.tokens + (Number(r.tokens) || 0) }), { runs: 0, tokens: 0 });
-    const li = rows.map((r) => '<li><b>' + esc(loopDoes(r.name) || 'Loop') + '</b><span>Ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(CTX_FMT(Number(r.tokens) || 0)) + ' used' + (r.runs > 1 ? ', about ' + esc(CTX_FMT(Math.round(r.tokens / r.runs))) + ' each time' : '') + (r.last ? ' · last at ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
-    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><div class="cd-ctxc-h"><b>Usage</b></div>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-ctxc-n">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(CTX_FMT(total.tokens)) + ' used</p>' : '<p class="cd-ctxc-n">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
+    const li = rows.map((r) => '<li><b>' + esc(loopDoes(r.name) || 'Loop') + '</b><span>Ran ' + esc(String(r.runs)) + (r.runs === 1 ? ' time' : ' times') + ' · ' + esc(CTX_FMT(Number(r.tokens) || 0)) + TEXT_OF + ' used' + (r.runs > 1 ? ', about ' + esc(CTX_FMT(Math.round(r.tokens / r.runs))) + ' each time' : '') + (r.last ? ' · last at ' + esc(lcClock(r.last)) : '') + '</span></li>').join('');
+    return '<div class="cd-ctx cd-usage" role="group" aria-label="Usage"><div class="cd-ctxc-h"><b>Usage</b></div>' + (rows.length ? '<ul class="cd-usage-list">' + li + '</ul><p class="cd-ctxc-n">All loops: ' + esc(String(total.runs)) + (total.runs === 1 ? ' run' : ' runs') + ' · ' + esc(CTX_FMT(total.tokens)) + TEXT_OF + ' used</p>' : '<p class="cd-ctxc-n">No loops have run in this chat yet. Start one with /loop.</p>') + '</div>';
   }
   function contextCmd() {
     const c = S.project && S.project.context;
@@ -10811,11 +10813,11 @@
   async function autoCompactCmd(arg) {
     if (!S.project) return;
     const id = S.project.id;
-    if (!arg.trim()) { const w = S.project.autoCompactWindow; return note('Auto-compact window: ' + (w ? Number(w).toLocaleString('en-US') + ' tokens (set for this chat with /autocompact)' : 'auto, the window tuned for the model') + '. Use /autocompact <tokens> (such as 500k) or /autocompact auto.'); }
+    if (!arg.trim()) { const w = S.project.autoCompactWindow; return note((w ? 'Coder sums this chat up before it is longer than ' + Number(w).toLocaleString('en-US') + TEXT_OF + ' (set here with /autocompact)' : 'Coder chooses by itself when to sum this chat up') + '. To change it: /autocompact with a size, such as /autocompact 500k, or /autocompact auto.'); }
     const r = await call('/projects/' + encodeURIComponent(id) + '/autocompact', { method: 'POST', body: JSON.stringify({ value: arg.trim() }) });
-    if (r.status !== 200) return note((r.data && r.data.error) || 'The auto-compact window could not be set.');
+    if (r.status !== 200) return note((r.data && r.data.error) || 'That could not be set. Try again.');
     if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
-    note(r.data.window ? 'Auto-compact window set to ' + Number(r.data.window).toLocaleString('en-US') + ' tokens for this chat.' : 'Auto-compact window set to auto, the window tuned for the model.');
+    note(r.data.window ? 'Coder now sums this chat up before it is longer than ' + Number(r.data.window).toLocaleString('en-US') + TEXT_OF + '.' : 'Coder now chooses by itself when to sum this chat up.');
   }
   function slashHTML() {
     const list = slashMatches();

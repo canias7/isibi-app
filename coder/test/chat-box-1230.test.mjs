@@ -42,7 +42,7 @@ test("CB3 while Coder works: stop in both shapes, send once there are words", sk
 });
 test("CB4 one plain list; the model, the effort and the mode are chosen in it and kept", skip, async () => {
   const c = await open(HI, { project: { context: CTX(30700) } }); await c.sheet(); assert.equal(await c.title(), "Chat settings");
-  assert.deepEqual(await c.rows(), [["Model", "Grok 4.7", true], ["Effort", "Low", true], ["Repo", "ana/my-shop", true], ["Branch", "main", false], ["Mode", "Manual", true], ["Context", "12%", true]]);
+  assert.deepEqual(await c.rows(), [["Model", "Grok 4.7", true], ["Effort", "Low", true], ["Repo", "ana/my-shop", true], ["Branch", "main", false], ["Mode", "Manual", true], ["How full it is", "12%", true]]);
   await c.p.tap('.cs [data-to="model"]'); assert.equal(await c.title(), "Model"); assert.equal(await c.p.getAttribute('.cs [data-model="grok-4.7"]', "aria-checked"), "true"); await c.p.tap(".cs-back");
   await c.p.tap('.cs [data-to="effort"]'); assert.deepEqual(await c.p.evaluate(() => [...document.querySelectorAll(".cs [data-effort] .cs-n")].map((e) => [e.firstChild.data, e.querySelector("small").textContent])), [["Low", "Fastest"], ["Medium", "Balanced"], ["High", "Thinks longer"], ["Extra high", "Thinks longest"]]);
   await c.p.tap('.cs [data-effort="high"]'); assert.equal((await c.rows())[1][1], "High"); assert.deepEqual(c.sent(/POST .*\/settings$/).map((b) => b.effort), ["high"]);
@@ -58,7 +58,7 @@ test("CB5 the chat's repositories: one more, from another branch, one out; what 
   await c.ctx.close();
   const r = await open([HI[0]], { running: true }); await r.sheet("repo"); assert.equal(await r.p.isDisabled('.cs [data-to="add"]'), true); assert.match(await r.p.textContent('.cs [data-to="add"]'), /Once Coder is done with this message/); await r.end();
 });
-test("CB6 the context: how full, compact now and what fills it; nearly full is amber, with a dot on the button", skip, async () => {
+test("CB6 how full the chat is, “Make room now” and what fills it; nearly full is amber, with a dot on the button", skip, async () => {
   const c = await open(HI, { project: { context: CTX(220000) } }); assert.equal(await c.p.locator("#gfApp .cb-open .cb-dot").count(), 1); await c.sheet(); assert.equal(await c.p.evaluate(() => getComputedStyle(document.querySelector(".cs .is-warn")).color), "rgb(138, 90, 8)");
   await c.p.tap('.cs [data-to="context"]'); assert.match(await c.p.textContent(".cs-ctx"), /^86% usedCoder summarises the chat at 84%, keeping your files and decisions\./); assert.equal(await c.p.locator(".cs-bd > ul").count(), 0);
   await c.p.tap(".cs [data-parts]"); assert.match(await c.p.textContent(".cs-bd > ul"), /Messages/); await c.p.tap(".cs [data-ctx-part]"); assert.match(await c.p.textContent(".cs-bd > ul"), /bash/);

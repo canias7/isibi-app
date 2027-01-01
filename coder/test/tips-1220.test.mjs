@@ -1,12 +1,12 @@
 // NO BLACK SYSTEM LABELS IN CODER'S PAGE (owner-approved fix, 2026-12-20, found live in the desktop app: hovering the 5% context
-// circle under the message box showed the system's black "Context window" label). The page's buttons and controls carry no
+// circle under the message box showed the system's black "How full this chat is" label). The page's buttons and controls carry no
 // `title`: their words are in `data-tip` (and in aria-label where the control has no words of its own), and the page shows them
 // in a small label of its own, light or dark, after a short wait on hover (coder.js setTip, coder.css .cd-tipbox). The desktop
 // app and the website show the same page, so this covers both.
 //   TP-1 the sources: no `title=` on an element in coder.js, coder-plugins.js and index.html but frames'; one helper; the label's
 //        style in both themes
 //   TP-2 in a browser, light and dark: the chat, the sidebar and Settings have no interactive element with a `title`; hovering the
-//        context circle shows the page's own label "Context window" (not at once: after a short wait), under or above the
+//        context circle shows the page's own label "How full this chat is" (not at once: after a short wait), under or above the
 //        circle, inside the window, light (or dark); moving away hides it; a `title` set later by any code is turned into a
 //        label too; an icon-only button gets its words as aria-label. TIPS_SHOTS=<folder> keeps a screenshot of each.
 // No network, no AI call.
@@ -36,7 +36,7 @@ test("TP-1 the sources: no title on the page's elements (frames keep theirs), on
   assert.match(JS, /window\.CoderTip = set;/);
   assert.match(JS, /attributeFilter: \['title'\]/);
   assert.match(JS, /const KEEP = \/\^\(IFRAME\|FRAME\|/);
-  assert.match(JS, /data-tip="Context window"/);
+  assert.ok(JS.includes("data-tip=\"' + CTX_T + '\"") && JS.includes("CTX_T = 'How full this chat is'"));
   assert.match(CSS, /\n\.cd-tipbox \{ position: fixed;[^}]*background: #ffffff;[^}]*pointer-events: none;/);
   assert.match(DARK, /\n\.cd-tipbox \{ background: #2[0-9a-f]{5};/, "the dark sheet has the label in the dark page's colours");
 });
@@ -97,14 +97,14 @@ for (const dark of [false, true]) {
       // The context circle: no label at once; the page's own after the wait, not the system's.
       const chip = await page.$("#cdCtxChip");
       assert.equal(await chip.getAttribute("title"), null);
-      assert.equal(await chip.getAttribute("data-tip"), "Context window");
+      assert.equal(await chip.getAttribute("data-tip"), "How full this chat is");
       await chip.hover();
       await page.waitForTimeout(120);
       assert.equal((await tipLook(page)).shown, false, "not at once");
       await page.waitForFunction(() => { const b = document.querySelector(".cd-tipbox"); return b && b.classList.contains("show"); }, null, { timeout: 3000 });
       await page.waitForTimeout(200);
       const t = await tipLook(page);
-      assert.equal(t.text, "Context window");
+      assert.equal(t.text, "How full this chat is");
       assert.ok(t.inside, "inside the window");
       assert.ok(t.near, "under or above the circle");
       if (dark) { assert.equal(t.bg, "rgb(38, 38, 38)"); } else { assert.equal(t.bg, "rgb(255, 255, 255)"); assert.equal(t.color, "rgb(42, 42, 42)"); }

@@ -191,7 +191,7 @@ test("MISS-62 the page: /context shows the grid, the parts and the memory files,
     await page.waitForSelector(".cd-ctx", { timeout: 5000 });
     const text = await page.textContent(".cd-ctx");
     // (Since 2026-12-31 in the words, rows and grays of the context window card, with plain names.)
-    assert.match(text, /^Context window8% usedGrok 4\.7 · 41\.2k of 500k/); assert.doesNotMatch(text, /tokens?|System|MCP|Autocompact|mcp__/);
+    assert.match(text, /^How full this chat is8% usedGrok 4\.7 · 41\.2k of 500k pieces of text/); assert.doesNotMatch(text, /tokens?|System|MCP|Autocompact|mcp__/);
     assert.deepEqual(await page.$$eval(".cd-ctx .cd-ctxc-list li", (l) => l.map((x) => [...x.querySelectorAll("span, b, em")].map((e) => e.textContent).join(" | "))), ["Coder’s instructions | 3.3k | 0.7%", "Tools (built-in) | 12.4k | 2.5%", "Connectors | 1.2k | 0.2%", "docs · search | 1.2k", "Memory files | 2.1k | 0.4%", "Project (CODER.md) | 1.8k", "Auto memory | 300", "Messages | 22.2k | 4.4%", "Free space | 426k | 85.2%", "Kept for the summary | 33k | 6.6%"], "an empty part is left out");
     assert.equal(await page.$$eval(".cd-ctx-grid i", (l) => l.length), 100);
     assert.equal(await page.$$eval(".cd-ctx-grid .cd-ctxc-sqbuf", (l) => l.length), 7);
@@ -209,7 +209,7 @@ test("MISS-62 the page: /context shows the grid, the parts and the memory files,
     await page.waitForFunction(() => document.body.textContent.includes("No context usage yet: it shows after Coder's next answer."), null, { timeout: 5000 });
   } finally { await b2.close(); }
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(src, /\['\/context', 'Visualize current context usage as a colored grid'\]/);
+  assert.match(src, /\['\/context', 'See how full this chat is, and what fills it'\]/);
 });
 
 // ── MISS-54: SHARE A CHAT BY ITS LINK ───────────────────────────────────────────────────────────────────────────────

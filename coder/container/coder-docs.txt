@@ -913,7 +913,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Coder's chats and Mates' chats look the same: the name and how it is going in the middle at the top, your messages in black, the answers in gray, and a small picture beside each. Code, tables and pictures in an answer use the whole width.
 
-- Coder's message box is one line. Tap it to write, and it gets a second row with the Chat settings button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and the context, with Compact now. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.
+- Coder's message box is one line. Tap it to write, and it gets a second row with the Chat settings button (two sliders). It opens a list: the model, the effort, the repository, its branch, the mode (Manual, Plan or Auto) and how full the chat is, with Make room now. On a computer these are under the box. A dot on the button means that the chat is nearly full or a repository could not be added.
 
 - The list of Mates has your first Mate beside the search, then your other Mates and groups; a black dot means there is something new. + makes a new Mate or group. The round button with two lines opens Schedule, Plugins and Permissions.
 
