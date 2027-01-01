@@ -210,6 +210,7 @@ test("MT15 found by words in any language, by exact names, several at once; an a
   const ex = searchAnswer(SHELF, "everything of Excel", []); assert.equal(ex.text, "Excel has 2 tools. Open the ones you need by name:\nmcp__excel__list_files: The workbooks there are.\nmcp__excel__read_range: Reads cells of a workbook."); assert.deepEqual(ex.found.map((t) => t.label), ["Excel: List files", "Excel: Read range"]);
   assert.deepEqual(searchAnswer(SHELF, "excel and google calendar", []).text.match(/^\S.* has \d+ tools?/gm), ["Google Calendar has 1 tool", "Excel has 2 tools"]);
   assert.match(searchAnswer(SHELF, "mcp__excel__write_range", []).text, /^Not found: no connected app has a tool named mcp__excel__write_range\. Names like it: mcp__excel__read_range/);
+  assert.equal(searchAnswer(connectorTools([tool("Clock", "now", { alwaysLoad: true })]), "mcp__clock__now", []).text, "On your list of tools already, call them by name: mcp__clock__now");
   // (The name people know it by, only where the tool's own doesn't say it.)
   const list = searchTool(SHELF).function.description.split("\n"); assert.ok(list.includes("mcp__excel__read_range") && list.includes("mcp__x__create_invoice (会計: 請求書を作成)"));
 });
