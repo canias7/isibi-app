@@ -4,7 +4,8 @@
 import { Say } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
 import { recipients, sameTitle } from "./ms365-mail.mjs";
-import { zoneOf, when, said, saidDay, wall, dayOf, msOf, graphZone } from "./ms365-time.mjs";
+import { plainOf, asHtml } from "./ms365-mail-more.mjs";
+import { zoneOf, when, said, saidDay, dueDay, wall, dayOf, msOf, graphZone } from "./ms365-time.mjs";
 
 // ── CONTACTS ──
 const KEEP = { headers: { prefer: "IdType=\"ImmutableId\"" } }, FIELDS = "id,displayName,givenName,surname,companyName,jobTitle,emailAddresses,mobilePhone,businessPhones,homePhones,personalNotes", ALL_MAX = 3000;
@@ -15,8 +16,10 @@ async function everybody(g) {
   for (const d of dirs) { const r = await g.list("/me/contactFolders/" + part(d.id) + "/contacts", { $top: 500, $select: FIELDS }, ALL_MAX - Math.min(ALL_MAX - 1, out.length), KEEP); out.push(...r.items.filter((x) => !out.some((y) => y.id === x.id))); more = more || r.more; }
   return { all: out, more };
 }
+const cutTo = (t, n) => (t.length > n ? t.slice(0, n).replace(/[\uD800-\uDBFF]$/, "") + "…" : t);
 const nameOf = (c) => c.displayName || [c.givenName, c.surname].filter(Boolean).join(" ") || c.companyName || ((c.emailAddresses || [])[0] || {}).address || "(no name)";
-const contactSaid = (c) => { const ph = [...(c.mobilePhone ? ["mobile " + c.mobilePhone] : []), ...(c.businessPhones || []).map((p) => "work " + p), ...(c.homePhones || []).map((p) => "home " + p)], mail = (c.emailAddresses || []).map((e) => e.address).filter(Boolean); return nameOf(c) + ([c.jobTitle, c.companyName].filter(Boolean).length ? " (" + [c.jobTitle, c.companyName].filter(Boolean).join(", ") + ")" : "") + "\n   " + ([...mail, ...ph].join(", ") || "no address or number") + (c.personalNotes ? "\n   Notes: " + String(c.personalNotes).replace(/\s+/g, " ").trim().slice(0, 300) : "") + "\n   id: " + c.id; };
+/** A contact in words: its name, addresses, numbers and notes (`full`: that much of them). */
+const contactSaid = (c, full = 300) => { const ph = [...(c.mobilePhone ? ["mobile " + c.mobilePhone] : []), ...(c.businessPhones || []).map((p) => "work " + p), ...(c.homePhones || []).map((p) => "home " + p)], mail = (c.emailAddresses || []).map((e) => e.address).filter(Boolean); return nameOf(c) + ([c.jobTitle, c.companyName].filter(Boolean).length ? " (" + [c.jobTitle, c.companyName].filter(Boolean).join(", ") + ")" : "") + "\n   " + ([...mail, ...ph].join(", ") || "no address or number") + (c.personalNotes ? "\n   Notes: " + cutTo(String(c.personalNotes).replace(/\s+/g, " ").trim(), full) : "") + "\n   id: " + c.id; };
 async function search(g, a) {
   const { all, more } = await everybody(g), words = plain(a.query).split(/\s+/).filter(Boolean), digits = String(a.query || "").replace(/\D/g, ""), max = a.count || 25;
   const hit = all.filter((c) => { const t = plain([c.displayName, c.givenName, c.surname, c.companyName, c.jobTitle, c.personalNotes, ...(c.emailAddresses || []).flatMap((e) => [e.name, e.address])].join("\n")); return words.every((w) => t.includes(w)) || (digits.length >= 5 && [c.mobilePhone, ...(c.businessPhones || []), ...(c.homePhones || [])].some((p) => String(p || "").replace(/\D/g, "").includes(digits))); }).sort((x, y) => nameOf(x).localeCompare(nameOf(y)));
@@ -32,16 +35,27 @@ async function add(g, a) {
   const c = card(a); if (!c.givenName && !c.surname && !c.companyName) throw new Say("Not done: say the contact’s name, or the company’s."); c.displayName = [c.givenName, c.surname].filter(Boolean).join(" ") || c.companyName;
   const r = await g.post("/me/contacts", c, KEEP); return "Added to the contacts:\n" + contactSaid({ ...c, ...r });
 }
+/** Whether an address was given with a name of its own: "Ana <ana@example.com>". */
+const named = (list, address) => list.some((x) => /<[^<>]+>\s*$/.test(x) && x.toLowerCase().includes(address.toLowerCase()) && !/^\s*</.test(x));
+/** A number that is given takes the place of the first; the others that are there stay. An empty one takes them away. */
+const numbers = (now, had) => (now.length ? [...now, ...(had || []).slice(1).filter((x) => x && !now.includes(x))] : now);
 async function change(g, a) {
   const old = await g.get("/me/contacts/" + part(a.id), { $select: FIELDS }, KEEP), c = card(a); if (!sameTitle(a.name, nameOf(old), "(no name)")) throw new Say("Not done: the contact with that id is “" + nameOf(old) + "”, not “" + String(a.name).slice(0, 100) + "”."); if (!Object.keys(c).length) throw new Say("Not done: say what is to change.");
   // (The name that is shown follows the two it is made of.)
   if (c.givenName !== undefined || c.surname !== undefined) c.displayName = [c.givenName ?? old.givenName, c.surname ?? old.surname].filter(Boolean).join(" ") || nameOf(old);
+  // (Unsaid, Outlook may put a name of its own making in place of the one that is shown.)
+  else if (old.displayName) c.displayName = old.displayName;
+  if (c.businessPhones) c.businessPhones = numbers(c.businessPhones, old.businessPhones); if (c.homePhones) c.homePhones = numbers(c.homePhones, old.homePhones);
+  if (c.emailAddresses) c.emailAddresses = c.emailAddresses.map((e) => { const had = (old.emailAddresses || []).find((x) => x.name && String(x.address).toLowerCase() === e.address.toLowerCase()); return had && !named(a.emails, e.address) ? { ...e, name: had.name } : e; });
   const r = await g.patch("/me/contacts/" + part(a.id), c, KEEP); return "Changed:\n" + contactSaid({ ...old, ...c, ...r });
 }
 
+const PLACES = { homeAddress: "Home address", businessAddress: "Work address", otherAddress: "Other address" }, REST = { birthday: "Birthday", nickName: "Nickname", title: "Title", middleName: "Middle name", generation: "Generation", department: "Department", officeLocation: "Office", profession: "Profession", manager: "Manager", assistantName: "Assistant", spouseName: "Partner", children: "Children", imAddresses: "Chat", businessHomePage: "Website", categories: "Categories" };
+/** What else Outlook keeps of somebody: said only when it goes. */
+const restSaid = (c) => [...Object.entries(PLACES).map(([k, n]) => [n, c[k] && [c[k].street, c[k].postalCode, c[k].city, c[k].state, c[k].countryOrRegion].filter(Boolean).join(", ")]), ...Object.entries(REST).map(([k, n]) => [n, k === "birthday" ? String(c[k] || "").slice(0, 10) : [].concat(c[k] || []).join(", ")])].filter(([, v]) => v).map(([n, v]) => "\n   " + n + ": " + String(v).replace(/\s+/g, " ").trim()).join("");
 async function remove(g, a) {
-  const c = await g.get("/me/contacts/" + part(a.id), { $select: FIELDS }, KEEP); if (!sameTitle(a.name, nameOf(c), "(no name)")) throw new Say("Not done: the contact with that id is “" + nameOf(c) + "”, not “" + String(a.name).slice(0, 100) + "”.");
-  await g.del("/me/contacts/" + part(a.id)); return "Deleted from the contacts. It can’t be taken back from here; it may still be in Outlook’s Deleted Items. This is what was in it:\n" + contactSaid(c).replace(/\n {3}id: .*$/, "");
+  const c = await g.get("/me/contacts/" + part(a.id), null, KEEP); if (!sameTitle(a.name, nameOf(c), "(no name)")) throw new Say("Not done: the contact with that id is “" + nameOf(c) + "”, not “" + String(a.name).slice(0, 100) + "”.");
+  await g.del("/me/contacts/" + part(a.id)); return "Deleted from the contacts. It can’t be taken back from here; it may still be in Outlook’s Deleted Items. This is what was in it:\n" + contactSaid(c, 30_000).replace(/\n {3}id: .*$/, "") + restSaid(c);
 }
 
 // ── TO DO ──
@@ -50,22 +64,25 @@ async function listOf(g, name) {
   const all = await lists(g), low = String(name || "").trim().toLowerCase(), hit = low ? all.filter((l) => String(l.displayName).toLowerCase() === low) : all.filter((l) => l.wellknownListName === "defaultList");
   if (hit.length !== 1) throw new Say("Not done: there " + (hit.length ? "are several lists" : "is no list") + " called “" + String(name || "Tasks").slice(0, 80) + "” in To Do. There are: " + all.map((l) => "“" + l.displayName + "”").join(", ") + "."); return hit[0];
 }
-/** The day a task is due. To Do keeps the midnight that begins it, in some zone: it is that day wherever it was written. */
-const dueDay = (d) => { if (!d || !d.dateTime) return ""; const ms = msOf(d.dateTime); if (d.timeZone && d.timeZone !== "UTC") return String(d.dateTime).slice(0, 10); return new Date(ms + (new Date(ms).getUTCHours() >= 12 ? 43_200_000 : 0)).toISOString().slice(0, 10); };
-const taskSaid = (t, tz, full = 300) => "“" + (t.title || "(no title)") + "”" + (t.status === "completed" ? ", finished" : "") + (dueDay(t.dueDateTime) ? ", due " + saidDay(dueDay(t.dueDateTime)) : "") + (t.importance === "high" ? ", important" : "") + (t.recurrence ? ", repeats" : "") + (t.isReminderOn && t.reminderDateTime ? ", reminder " + said(msOf(t.reminderDateTime.dateTime), tz) : "") + "\n   id: " + t.id + (t.body && t.body.content && t.body.content.trim() ? "\n   Notes: " + t.body.content.replace(/\s+/g, " ").trim().slice(0, full) : "");
+/** A task's notes as text. (To Do takes them as HTML only, and mostly gives them as text.) */
+const notesOf = (t) => { const b = t.body || {}, c = String(b.content || ""); return (/^html$/i.test(b.contentType || "") ? plainOf(c) : c).trim(); };
+/** A day alone, "2026-12-28". */
+const dayOnly = (s, what, more = "") => { const d = when(s, "UTC", what); if (!d.day) throw new Say("Not done: \"" + what + "\" is only a day, like 2026-12-28." + more); return dayOf(d.ms, "UTC"); };
+const taskSaid = (t, tz, full = 300) => "“" + (t.title || "(no title)") + "”" + (t.status === "completed" ? ", finished" : "") + (dueDay(t.dueDateTime, tz) ? ", due " + saidDay(dueDay(t.dueDateTime, tz)) : "") + (t.importance === "high" ? ", important" : "") + (t.recurrence ? ", repeats" : "") + (t.isReminderOn && t.reminderDateTime ? ", reminder " + said(msOf(t.reminderDateTime.dateTime), tz) : "") + "\n   id: " + t.id + (notesOf(t) ? "\n   Notes: " + cutTo(notesOf(t).replace(/\s+/g, " "), full) : "");
 async function tasks(g, a) {
-  const tz = zoneOf(a.time_zone, "UTC"), low = plain(a.query).trim(), which = a.list ? [await listOf(g, a.list)] : await lists(g), out = []; let n = 0, more = false;
+  const tz = zoneOf(a.time_zone, "UTC"), low = plain(a.query).trim(), by = a.due_by ? dayOnly(a.due_by, "due_by") : "", due = (t) => dueDay(t.dueDateTime, tz), which = a.list ? [await listOf(g, a.list)] : await lists(g), out = []; let n = 0, more = false;
   for (const l of which) {
-    if (n >= 300) { more = true; break; } const r = await g.list("/me/todo/lists/" + part(l.id) + "/tasks", { $top: 100, ...(a.finished ? {} : { $filter: "status ne 'completed'" }) }, 300 - n, { keep: (t) => (a.finished || t.status !== "completed") && (!low || plain(t.title + "\n" + ((t.body || {}).content || "")).includes(low)) && (!a.due_by || (dueDay(t.dueDateTime) && dueDay(t.dueDateTime) <= a.due_by)), seen: 3000 });
-    n += r.items.length; more = more || r.more; r.items.sort((x, y) => (dueDay(x.dueDateTime) || "9999").localeCompare(dueDay(y.dueDateTime) || "9999")); if (r.items.length || a.list || (!low && !a.due_by)) out.push("## " + l.displayName + "\n" + (r.items.map((t, i) => (i + 1) + ". " + taskSaid(t, tz)).join("\n") || "(nothing)"));
+    if (n >= 300) { more = true; break; } const r = await g.list("/me/todo/lists/" + part(l.id) + "/tasks", { $top: 100, ...(a.finished ? {} : { $filter: "status ne 'completed'" }) }, 300 - n, { keep: (t) => (a.finished || t.status !== "completed") && (!low || plain(t.title + "\n" + notesOf(t)).includes(low)) && (!by || (due(t) && due(t) <= by)), seen: 3000 });
+    n += r.items.length; more = more || r.more; r.items.sort((x, y) => (due(x) || "9999").localeCompare(due(y) || "9999")); if (r.items.length || a.list || (!low && !a.due_by)) out.push("## " + l.displayName + "\n" + (r.items.map((t, i) => (i + 1) + ". " + taskSaid(t, tz)).join("\n") || "(nothing)"));
   }
   return (out.join("\n\n") || "No tasks found.") + (more ? "\n\nThere are more. Ask for one list, or say what to look for." : "");
 }
 /** What was given of a task, as Graph has it. */
 function task(a) {
-  const out = {}, tz = a.time_zone ? zoneOf(a.time_zone) : "", day = (s) => { const d = when(s, "UTC", "due"); if (!d.day) throw new Say("Not done: \"due\" is only a day, like 2026-12-28. For a time of day use \"reminder\"."); return dayOf(d.ms, "UTC"); };
-  if (a.notes !== undefined && a.notes !== null) out.body = { contentType: "text", content: a.notes }; if (a.important !== undefined && a.important !== null) out.importance = a.important ? "high" : "normal";
-  if (a.due !== undefined && a.due !== null) out.dueDateTime = a.due === "" ? null : { dateTime: day(a.due) + "T00:00:00", timeZone: "UTC" };
+  const out = {}, tz = a.time_zone ? zoneOf(a.time_zone) : "";
+  if (a.notes !== undefined && a.notes !== null) out.body = { contentType: "html", content: asHtml(a.notes) }; if (a.important !== undefined && a.important !== null) out.importance = a.important ? "high" : "normal";
+  // (To Do keeps the day UTC has at that moment: written as UTC it is the same day everywhere.)
+  if (a.due !== undefined && a.due !== null) out.dueDateTime = a.due === "" ? null : { dateTime: dayOnly(a.due, "due", " For a time of day use \"reminder\".") + "T00:00:00", timeZone: "UTC" };
   if (a.reminder !== undefined && a.reminder !== null) { if (a.reminder === "") out.isReminderOn = false; else { const d = when(a.reminder, zoneOf(tz), "reminder"); if (d.day) throw new Say("Not done: \"reminder\" needs a time too, like 2026-12-28T10:05."); const z = graphZone(tz) || "UTC"; Object.assign(out, { isReminderOn: true, reminderDateTime: { dateTime: wall(d.ms, z) + ":00", timeZone: z } }); } } return out;
 }
 async function newTask(g, a) { const l = await listOf(g, a.list), t = { title: a.title, ...task(a) }, r = await g.post("/me/todo/lists/" + part(l.id) + "/tasks", t); return "Added to “" + l.displayName + "”: " + taskSaid({ ...t, ...r }, zoneOf(a.time_zone, "UTC")); }
@@ -79,7 +96,8 @@ async function finish(g, a) {
   if (!n) throw new Say(text); return text;
 }
 async function removeTask(g, a) {
-  const { at, t, l } = await taskAt(g, a); await g.del(at); return "Deleted from “" + l.displayName + "”. It can’t be taken back. This is what was in it: " + taskSaid(t, zoneOf(a.time_zone, "UTC"), 5000).replace(/\n {3}id: .*$/m, "") + ((t.checklistItems || []).length ? "\n   Steps: " + t.checklistItems.map((x) => x.displayName).join(", ") : "");
+  const { at, t, l } = await taskAt(g, a), steps = (await g.list(at + "/checklistItems", null, 200, { soft: [400, 404] })).items.map((x) => x.displayName + (x.isChecked ? " (done)" : "")); // (They don't come with the task itself.)
+  await g.del(at); return "Deleted from “" + l.displayName + "”. It can’t be taken back. This is what was in it: " + taskSaid(t, zoneOf(a.time_zone, "UTC"), 50_000).replace(/\n {3}id: .*$/m, "") + (steps.length ? "\n   Steps: " + steps.join(", ") : "") + (t.hasAttachments ? "\n   It had files with it, which are gone too." : "");
 }
 async function newList(g, a) {
   const name = String(a.name).trim(); if (!name) throw new Say("Not done: say the list’s name."); if ((await lists(g)).some((l) => String(l.displayName).toLowerCase() === name.toLowerCase())) throw new Say("Not done: there is already a list called “" + name + "”.");

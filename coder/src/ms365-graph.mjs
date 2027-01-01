@@ -96,12 +96,12 @@ export function graph(token, { fetchFn = fetch, signal = null, wait = pause } = 
     post: (path, body, o = {}) => ask("POST", path, { body, ...o }),
     patch: (path, body, o = {}) => ask("PATCH", path, { body, ...o }),
     del: (path, o = {}) => ask("DELETE", path, { as: "none", ...o }),
-    /** A list, page by page, until `max` of it (`keep`: only those count). → { items, more }: whether there were others. */
+    /** A list, page by page, until `max` of it (`keep`: only those count). → { items, more, next }: whether there were others, and the first of them if it was seen. */
     async list(path, query, max, { keep = null, seen = Infinity, ...o } = {}) {
       const items = []; let j = await g.get(path, query, o), looked = 0;
       for (let n = 1; ; n++) {
         const page = Array.isArray(j && j.value) ? j.value : [], next = j && j["@odata.nextLink"];
-        for (const x of page) { looked++; if (keep && !keep(x)) continue; if (items.length >= max) return { items, more: true }; items.push(x); }
+        for (const x of page) { looked++; if (keep && !keep(x)) continue; if (items.length >= max) return { items, more: true, next: x }; items.push(x); }
         if (!next) return { items, more: false };
         if (items.length >= max || n >= PAGES || looked >= seen) return { items, more: true };
         j = await g.get(String(next), null, o);
@@ -117,7 +117,7 @@ export function graph(token, { fetchFn = fetch, signal = null, wait = pause } = 
     async send(href, bytes, from, all) {
       const at = safe(href); let lost = false;
       for (let n = 1; ; n++) {
-        let r = null; try { r = await fetchFn(at, { method: "PUT", redirect: "manual", headers: { "content-range": "bytes " + from + "-" + (from + bytes.length - 1) + "/" + all }, body: bytes, signal: timed(ASK_MS * 5) }); } catch { r = null; lost = true; }
+        let r = null; try { r = await fetchFn(at, { method: "PUT", redirect: "manual", headers: { "content-type": "application/octet-stream", "content-range": "bytes " + from + "-" + (from + bytes.length - 1) + "/" + all }, body: bytes, signal: timed(ASK_MS * 5) }); } catch { r = null; lost = true; }
         if (r && [200, 201, 202].includes(r.status)) return { status: r.status, body: await r.json().catch(() => null) };
         // (The address is gone after an answer that was lost: that was the last piece, and the file is there.)
         if (r && r.status === 404 && lost) { await drop(r); throw new Say(LOST); }
