@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: one Microsoft tool that repeated another is gone (your pick)
+
+- OneDrive had two searches: one for your own files, one for files others shared with you. They are one tool now, "Search OneDrive", that does both. Microsoft 365 has 90 tools (OneDrive 10).
+- Nothing it could do is lost. Its card still says "Look for files shared with you in OneDrive?" when it looks there. Excel's search for workbooks already worked this way.
+- Looked at and kept, because each does something the other can't or asks for a different yes: adding an event and sending an invite, writing cells and adding rows, saving a text and uploading a file, drafting and sending a mail, OneDrive's search and Excel's (each app is connected on its own).
+- In Mates and Coder. Not live yet.
+
 ## 2027-01-01: plain words on all the Microsoft cards (your pick)
 
 - All 91 tools of the six Microsoft apps now ask a question a person would ask. "Use “Forward and send mail” in Outlook?" is "Forward this mail in Outlook?"; three mails at once is "Delete 3 mails from Outlook?", with each subject on its own line.

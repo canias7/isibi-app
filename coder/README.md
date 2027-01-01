@@ -3961,14 +3961,14 @@ that takes only an app registered with it by hand. Go Farther has its own app th
   tool of ours is refused with a 401, the sign-in is asked about by itself: still good, only that tool is said not to work, and nobody has to sign in again.
 
 *Microsoft 365* (`src/ms365*.mjs`) is the first, over Microsoft Graph 1.0, for personal, work and school accounts. It is the name over six connectors
-(2027-01-01), each with its own Connect, page, sign and tools, 91 in all, and only its own permissions (beside `offline_access` and `User.Read`):
+(2027-01-01), each with its own Connect, page, sign and tools, 90 in all, and only its own permissions (beside `offline_access` and `User.Read`):
 
 | Connector | Tools | It asks for |
 |---|---|---|
 | Outlook | 28: mail, rules, out of office, flags, categories, mail folders, contacts | `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite`, `Contacts.ReadWrite`, `Files.Read` |
 | Outlook Calendar | 9: events, invites and free time, in all calendars | `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared` |
 | Excel | 32: workbooks | `Files.ReadWrite`, `Files.ReadWrite.All` |
-| OneDrive | 11: files, Word, PowerPoint, PDF copies, what others shared | `Files.ReadWrite.All` |
+| OneDrive | 10: files, Word, PowerPoint, PDF copies, what others shared | `Files.ReadWrite.All` |
 | OneNote | 5: notes | `Notes.ReadWrite` |
 | Microsoft To Do | 6: tasks and lists | `Tasks.ReadWrite` |
 
@@ -3996,7 +3996,7 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
   line there**, unless the question `ask-card.js` makes from the title reads well; a new field whose name isn't plain English needs one in `NAMES`. Everything that is
   sent stays on the card: a value is left out of the box only where the question or a gray line says that very thing, and one not known there is shown as it came.
   Microsoft's ids are taken out before the text is made short (`named` in `container/connector-input.mjs`, the same rule as `noId`), so fifty mails fit.
-  Tests: `ask-words-0101` (a value of its own in every field of all 91 tools is on the card), `ms365-page-1231` MP9.
+  Tests: `ask-words-0101` (a value of its own in every field of all 90 tools is on the card), `ms365-page-1231` MP9.
 - A mail rule made here can't forward or redirect mail, nor delete it for good. One that does is listed as such, and can only be switched off or deleted.
 - A file is saved through an upload session, with the mark of the version that was seen, so nobody's change is written over. A Word or PowerPoint file
   goes to the computer as it is, is changed there and comes back through `start_upload`, an address of Microsoft's for that one file.

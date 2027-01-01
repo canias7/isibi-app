@@ -20,7 +20,7 @@ const card = (app, title, args, { mate = false, logo = LOGO[app], sure = null } 
 };
 
 test("AW1 every tool of the six apps asks a plain question: none by its tool's name in quotes, each with the app's name in it, and no name here is a tool's old one", () => {
-  const titles = new Set(ALL.map(([, t]) => t.title)); assert.equal(ALL.length, 91); assert.deepEqual(w.gfAskWords.tools.filter((t) => !titles.has(t)), []); assert.equal(titles.size, 91, "no two tools have one name");
+  const titles = new Set(ALL.map(([, t]) => t.title)); assert.equal(ALL.length, 90); assert.deepEqual(w.gfAskWords.tools.filter((t) => !titles.has(t)), []); assert.equal(titles.size, 90, "no two tools have one name");
   for (const [app, t] of ALL) for (const a of [{}, { mails: [{ id: ID, subject: "Lunch" }], read: true, flag: "on", path: "/a.xlsx", rows: "1:2", what: "colours", on: true }]) { const { q } = card(app, t.title, a); assert.match(q, /^[A-Z][^“”%]*\?$/, t.name + ": " + q); assert.ok(q.includes(app), q); assert.doesNotMatch(q, /\bor\b|colour/i, t.name + ": " + q); if (!Object.keys(a).length) break; }
 });
 
@@ -93,6 +93,7 @@ test("AW7 several fields that say one thing are one line: how it repeats, a sort
   assert.match(box("Excel", "Write cells of a workbook", { ...P, start: "B12", rows: [["Rent", 1200, null], ["Food, drinks", true, "=SUM(B2:B3)"]] }), /\nFrom cell: B12\nRow 12: Rent \| 1200 \| \(as it is\)\nRow 13: Food, drinks \| TRUE \| =SUM\(B2:B3\)\n/); assert.match(box("Excel", "Add rows to a workbook", { ...P, rows: [["a", null]] }), /\nNew row: a \| \(empty\)\n/);
   assert.match(box("Outlook", "Make an Inbox rule", { name: "Bills", mails: { from: ["bank@b.test"], with_attachments: true }, not: { words: ["ad"] }, then: { move_to: "Bills", mark_read: true } }), /^Bills\nMail from: bank@b\.test\nMail with attachments: Yes\nBut not mail with the words: ad\nThen move it to: Bills\nThen mark it as read: Yes\n$/);
   assert.match(box("Outlook", "Send mail", { to: ["bo@shop.test"], subject: "Offer", body: "Hi Bo", attachments: [{ file: "/a.pdf", size: "1 MB" }, { name: "list.csv", text: "a,b" }, { mail_id: ID, attachment: "Plan.docx" }] }), new RegExp("\\nAttachments: /a\\.pdf \\(1 MB\\)\\nAttachment: list\\.csv\\nWhat is in it: a,b\\nAttachment: Plan\\.docx\\nFrom the mail: " + ID + "\\nHi Bo\\n$"));
+  assert.equal(card("OneDrive", "Search OneDrive", { query: "plan" }).q, "Search OneDrive?"); let s = card("OneDrive", "Search OneDrive", { query: "plan", shared: true }); assert.equal(s.q, "Look for files shared with you in OneDrive?"); assert.doesNotMatch(s.box, /Shared/); // (one tool looks in both)
   assert.match(box("Outlook", "Send a draft", { id: ID, subject: "Offer", to: ["bo@shop.test"], attachments: ["March.pdf (1.2 MB)", "Prices.xlsx (12 KB)"] }), /\nAttachments: March\.pdf \(1\.2 MB\), Prices\.xlsx \(12 KB\)\n$/);
   assert.match(box("Excel", "Read cells of a workbook", { path: "shared:Budget.xlsx|b!x9|01ABC" }), /^Workbook: Budget\.xlsx \(shared with you\)\n$/); assert.match(box("Excel", "Read cells of a workbook", { path: "shared:Budget.xlsx|b!x9|01ABC|more" }), /01ABC\|more/);
 });
