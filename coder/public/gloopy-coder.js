@@ -7,7 +7,7 @@
 //   trusted waits for Coder's own question: nothing here trusts one. What was handed over is kept on this computer.
 (function () {
   const WORD = { waiting: 'Waiting', working: 'Working', needs: 'Needs you', done: 'Done', stopped: 'Stopped', deleted: 'Deleted' };
-  const HEAD = { waiting: 'Coder starts soon: ', working: 'Coder is building: ', needs: 'Coder needs you: ', done: 'Coder built: ', stopped: 'Coder stopped: ', deleted: 'Coder: ' };
+  const HEAD = { waiting: 'Coder starts soon: ', working: 'Coder is building: ', needs: 'Coder asks: ', done: 'Coder built: ', stopped: 'Coder stopped: ', deleted: 'Coder: ' };
   const OPEN = (s) => s === 'waiting' || s === 'working' || s === 'needs';
   const PAGE_LINK = /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/, PIC = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
   // (The answers its chat's bubble may send: a card's others, like "and allow Coder to edit its own settings", are given in Coder.)
@@ -48,25 +48,27 @@
     const draft = (pid, k) => { let d = drafts.get(pid); if (!d) drafts.set(pid, d = []); return d[k] || (d[k] = { picked: [], other: '' }); };
     const cardOf = (x) => { try { return x && x.card && window.CoderView && window.CoderView.cardFor ? window.CoderView.cardFor(x.card) : null; } catch (e) { return null; } };
     const say = (s) => String(s).replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'' })[k]);
-    function questionHTML(c, off) {
+    // (Its buttons as on every gray card, ask-card.css: the white ones, then the black one last; in one row, or each on a row of its own. 2026-12-31.)
+    const goHTML = (chat, main) => '<button type="button" class="gf-askc-' + (main ? 'yes' : 'no') + '" data-coder-open="' + esc(chat) + '">Open in Coder</button>';
+    const row = (l) => '<div class="gf-askc gls-cb"><div class="gf-askc-b' + (l.length > 3 ? ' is-many' : '') + '">' + l.join('') + '</div></div>';
+    function questionHTML(c, off, go) {
       return c.questions.map((q, k) => { const d = draft(c.pid, k);
         return '<fieldset class="gls-cq"' + off + '><legend>' + esc(q.text || q.header) + '</legend>' + q.options.map((o, n) => '<label><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="gcq-' + esc(c.pid) + '-' + k + '" data-gcq="' + k + '" value="' + n + '"' + (d.picked.includes(n) ? ' checked' : '') + '><span>' + esc(o) + '</span></label>').join('') +
           '<input type="text" class="gls-in" data-gco="' + k + '" maxlength="2000" autocomplete="off" placeholder="Something else" aria-label="' + esc('Your own answer: ' + (q.header || q.text)) + '" value="' + esc(d.other) + '"></fieldset>'; }).join('') +
-        '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-gca="answers"' + off + '>Answer</button><button type="button" class="cd-card-no" data-gca="skip"' + off + '>Skip</button>';
+        row([go, '<button type="button" class="gf-askc-no" data-gca="skip"' + off + '>Skip</button>', '<button type="button" class="gf-askc-yes" data-gca="answers"' + off + '>Answer</button>']);
     }
     // (A command stands whole in the box below: said once, not also cut short in the line above it.)
     const askOf = (c) => { const a = c.ask || c.title || c.what || '', m = /^Run ([^]+)$/.exec(a), one = (s) => String(s).replace(/…$/, '').replace(/\s+/g, ' ').trim(); return m && c.body && one(c.body).startsWith(one(m[1])) ? 'Coder wants to run a command' : a || 'Coder asks for your OK'; };
     function cardHTML(chat, c) {
       const off = sent.has(c.pid) ? ' disabled' : '', err = errs.get(c.pid);
-      const top = '<div class="gls-cc" data-gc-chat="' + esc(chat) + '" data-gc-pid="' + esc(c.pid) + '">', end = '</div>' + (err ? '<p class="gls-err" role="alert">' + esc(err) + '</p>' : '') + '</div>';
-      const go = '<button type="button" class="cd-card-no" data-coder-open="' + esc(chat) + '">Open in Coder</button>';
-      if (c.kind === 'question') return top + questionHTML(c, off) + go + end;
+      const top = '<div class="gls-cc" data-gc-chat="' + esc(chat) + '" data-gc-pid="' + esc(c.pid) + '">', end = (err ? '<p class="gls-err" role="alert">' + esc(err) + '</p>' : '') + '</div>', go = goHTML(chat);
+      if (c.kind === 'question') return top + questionHTML(c, off, go) + end;
       // (THE ASK CARD, 2026-12-30: the same card as in Coder's own chat, in this bubble. ask-card.js.)
       const ev = (seen.get(chat) || {}).card, opts = (c.options || []).filter(([k]) => CHOICES.includes(k)), A = window.gfAskCard && askX ? window.gfAskCard.coder(ev, { ...askX(), picks: () => opts.map(([k, l]) => [k, say(l)]) }) : null;
-      if (A) return top + window.gfAskCard.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '' }) + '<div class="cd-secret-btns">' + go + '</div></div>';
+      if (A) return top + window.gfAskCard.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '', go }) + '</div>';
       return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : askOf(c)) + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
         (c.cut ? '<p class="gls-cy">Not all of it fits here: see the rest in Coder.</p>' : '') +
-        '<div class="cd-secret-btns">' + opts.map(([k, label], n) => '<button type="button" class="' + (n ? 'cd-card-no' : 'cd-card-yes') + '" data-gca="' + esc(k) + '"' + off + '>' + esc(k === 'no' && c.kind !== 'plan' ? 'No' : say(label)) + '</button>').join('') + go + end;
+        row([go, ...opts.map(([k, label], n) => '<button type="button" class="gf-askc-' + (n ? 'no' : 'yes') + '" data-gca="' + esc(k) + '"' + off + '>' + esc(k === 'no' && c.kind !== 'plan' ? 'No' : say(label)) + '</button>').reverse()]) + end;
     }
     async function answer(chat, pid, choice, note) {
       const x = seen.get(chat), c = cardOf(x); if (!c || c.pid !== pid || sent.has(pid)) return;
@@ -92,11 +94,12 @@
     });
 
     // ── WHAT CAME OF IT: its page as it is now, its address, or the last picture Coder took. ──
-    function resultHTML(x) {
+    /** (`go`: "Open in Coder", in the last page's own row.) */
+    function resultHTML(x, go = '') {
       const pages = (x.pages || []).filter((p) => PAGE_LINK.test(p.link));
-      if (pages.length) return pages.map((p) => '<div class="gls-cr"><button type="button" class="gls-cp" data-page-win="' + esc(p.link) + '" data-page-title="' + esc(p.title) + '" aria-label="' + esc('Open ' + p.title) + '"><iframe' + (window.gfThumbs && window.gfThumbs.has(p.link + '?v=' + p.version) ? ' class="is-shown"' : '') + ' src="' + esc(p.link + '?v=' + p.version) + '" data-pthumb tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></button><b>' + esc(p.title) + '</b><a class="gls-cl" href="' + esc(p.link) + '" target="_blank" rel="noopener noreferrer">' + esc(p.link.replace(/^https:\/\//, '')) + '</a>' +
-        '<small>' + (p.version > 1 ? 'Version ' + p.version + ' · ' : '') + (p.shared ? 'Shared' : 'Only you can open it. Share it from its page.') + '</small><div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-page-win="' + esc(p.link) + '" data-page-title="' + esc(p.title) + '">Open</button><button type="button" class="cd-card-no" data-page-copy="' + esc(p.link) + '">Copy link</button></div></div>').join('');
-      return PIC.test(x.pic || '') ? '<img class="gls-cpic" src="' + x.pic + '" alt="' + esc('What Coder made: ' + (x.title || '')) + '">' : '';
+      if (pages.length) return pages.map((p, n) => '<div class="gls-cr"><button type="button" class="gls-cp" data-page-win="' + esc(p.link) + '" data-page-title="' + esc(p.title) + '" aria-label="' + esc('Open ' + p.title) + '"><iframe' + (window.gfThumbs && window.gfThumbs.has(p.link + '?v=' + p.version) ? ' class="is-shown"' : '') + ' src="' + esc(p.link + '?v=' + p.version) + '" data-pthumb tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></button><b>' + esc(p.title) + '</b><a class="gls-cl" href="' + esc(p.link) + '" title="' + esc(p.link) + '" target="_blank" rel="noopener noreferrer">' + esc(p.link.replace(/^https:\/\//, '')) + '</a>' +
+        '<small>' + (p.version > 1 ? 'Version ' + p.version + ' · ' : '') + (p.shared ? 'Shared' : 'Only you can open it. Share it from its page.') + '</small>' + row([...(go && n === pages.length - 1 ? [go] : []), '<button type="button" class="gf-askc-no" data-page-copy="' + esc(p.link) + '">Copy link</button>', '<button type="button" class="gf-askc-yes" data-page-win="' + esc(p.link) + '" data-page-title="' + esc(p.title) + '">Open</button>']) + '</div>').join('');
+      return PIC.test(x.pic || '') ? '<img class="gls-cpic" src="' + x.pic + '" alt="' + esc('What Coder made: ' + (x.title || '')) + '">' + (go ? row([go]) : '') : go ? row([go]) : '';
     }
     const OUTCOME = /^Coder (finished|stopped on|could not start) “([\s\S]*)”$/;
     /** The chat an outcome's line is about: the last of that name handed over before it. */
@@ -114,8 +117,7 @@
       const st = x ? x.state : '', title = (x && x.title) || e.title || 'Coder chat', c = st === 'needs' ? cardOf(x) : null, off = missed > 1;
       return '<div class="cd-secret gls-coder" role="group" aria-label="' + esc('Coder: ' + title) + '"><b class="cd-secret-t">' + (HEAD[st] || 'Coder: ') + '<span>' + esc(title) + '</span></b><p class="gls-coder-st' + (st ? ' is-' + st : '') + (off ? ' is-off' : c ? ' is-card' : '') + '" role="status"><i aria-hidden="true"></i><span>' + (off ? 'Can’t see how it goes right now. Trying again…' : (WORD[st] || 'Looking…') + (st === 'working' && x.now ? '<em> · ' + esc(x.now) + '</em>' : '')) + '</span></p>' +
         (c ? cardHTML(e.chat, c) : (st === 'needs' ? '<p>' + (x.kind === 'trust' ? 'Coder asks if you trust the folder first.' : x.kind === 'secret' ? 'Coder asks for a key. You add it in Coder.' : 'Coder waits for your answer.') + '</p>' : '') +
-        (st === 'done' && lastOutcome(e.chat) < i ? resultHTML(x) : '') +
-        (st === 'deleted' ? '' : '<div class="cd-secret-btns"><button type="button" class="' + (st === 'needs' ? 'cd-card-yes' : 'cd-card-no') + '" data-coder-open="' + esc(e.chat) + '">Open in Coder</button></div>')) + '</div>';
+        (st === 'done' && lastOutcome(e.chat) < i ? resultHTML(x, goHTML(e.chat)) : st === 'deleted' ? '' : row([goHTML(e.chat, st === 'needs')]))) + '</div>';
     }
     /** The words of the note on one of these cards, with its no. */
     const note = (pid, words) => { const x = [...seen].find(([, v]) => v && v.card && v.card.pid === pid); return x ? answer(x[0], pid, 'no', words) : null; };

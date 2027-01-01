@@ -2598,10 +2598,10 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
 test("GL58 (2026-11-09) on the page: a webhook's card shows its address, and its key only when the owner asks; a webhook's approval card is its own OK (no Always allow)", async () => {
   const ui = pageWords();
   const block = /else if \(e\.type === 'hook'\) \{[\s\S]*?\n      \}\n/.exec(ui)[0];
-  assert.match(block, /<b class="cd-secret-t">Webhook: ' \+ esc\(e\.name \|\| ''\) \+ '<\/b>/);
-  assert.match(block, /<code class="cd-hook-v">' \+ esc\(e\.url \|\| ''\) \+ '<\/code>/);
-  assert.match(block, /\(key \? '<code class="cd-hook-v">' \+ esc\(key\) \+ '<\/code>' : '<button type="button" class="cd-card-no cd-hook-show" data-hook-key="' \+ esc\(e\.id\) \+ '">Show key<\/button>'\)/);
-  assert.match(block, /Send the key as the header <code>Authorization: Bearer &lt;key&gt;<\/code>\. For a GitHub webhook: the address as the Payload URL, content type application\/json, and the key as the Secret\./);
+  assert.match(block, /<b class="gf-askc-q">Web address for alerts: ' \+ esc\(e\.name \|\| ''\) \+ '<\/b>/);
+  assert.match(block, /<span class="cd-hook-v">' \+ esc\(e\.url \|\| ''\) \+ '<\/span>/);
+  assert.match(block, /\(key \? '<span class="cd-hook-v">' \+ esc\(key\) \+ '<\/span>' : '<span class="cd-hook-no">Hidden<\/span>'\) \+ keys\(\(key \? '' : '<button type="button" class="gf-askc-no" data-hook-key="' \+ esc\(e\.id\) \+ '">Show key<\/button>'\)/);
+  assert.match(block, /Send the key as the header <code>Authorization: Bearer &lt;key&gt;<\/code>\.<\/p><p>For a GitHub webhook: the address as the Payload URL, content type application\/json, and the key as the Secret\./);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/webhooks', \{ method: 'POST', body: JSON\.stringify\(\{ reveal: id \}\) \}\)/);
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| e\.kind === 'connector'\);[\s\S]{0,4000}\(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always"/);
   const { pushesFor } = await import("../src/coder-push.mjs");
@@ -3730,8 +3730,8 @@ test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's 
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\) \+ '\/view'\)/);
   assert.match(ui, /if \(e\.key === 'Escape' && S\.view\) \{ S\.view = null; draw\(\); \}/);
   // The sign-ins card.
-  assert.match(ui, /data-signout="' \+ esc\(x\.site\) \+ '">Sign out<\/button>/);
-  assert.match(ui, /data-login-forget="' \+ esc\(l\.id\) \+ '">Forget<\/button>/);
+  assert.match(ui, /data-signout="' \+ esc\(x\.site\) \+ '" aria-label="' \+ esc\('Sign out of ' \+ x\.site\) \+ '">Sign out<\/button>/);
+  assert.match(ui, /data-login-forget="' \+ esc\(l\.id\) \+ '" aria-label="' \+ esc\('Forget the login for ' \+ l\.site\) \+ '">Forget<\/button>/);
   // The welcome: true in every setting.
   assert.doesNotMatch(ui, /I always ask before I send, buy or delete anything/);
   assert.match(ui, /I never see your passwords or card numbers, and when I work on my own, I ask before I send, buy or delete anything\./);
@@ -4046,7 +4046,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
   assert.match(ui, /S\.draft = 'Edit your schedule “' \+ e\.currentTarget\.dataset\.schedEdit \+ '”: '; draw\(\);/);
   assert.match(ui, /if \(!\(await askSure\('Delete this schedule\?', '“' \+ b\.dataset\.name \+ '” won’t run again\.', 'Delete'\)\)\) return;\n\s+schedCall\(\{ remove: b\.dataset\.schedRemove \}, b\);/);
   assert.match(ui, /l\.outcome === 'succeeded' \? '<b class="cd-run-ok">Succeeded<\/b>' : l\.outcome === 'failed' \? '<b class="cd-run-bad">Failed<\/b>' \+ \(l\.why \? ': ' \+ esc\(l\.why\) : ''\) : l\.outcome === 'waiting' \? '<b class="cd-run-wait">Waiting for you<\/b>' : going \? '<b class="cd-run-wait">Running<\/b>'/);
-  assert.match(css, /\.cd-sched-task\{/);
+  assert.match(readFileSync(new URL("../public/ask-card.css", import.meta.url), "utf8"), /\.cd-sched-task \{ display: -webkit-box/);
   // Resume after a stop (dots' Pause and Resume): on the last stop only, in Coder too since 2026-12-31 (chat-notes-1231.test.mjs opens it in both).
   assert.match(ui, /else if \(turnStopped\(e\)\) out\.push\('<div class="cd-note">Stopped\.' \+ \(!S\.running && !S\.sending && i === S\.events\.length - 1 && canWrite\(\) \? ' <button type="button" class="gls-pill is-sm" data-resume="1">Resume<\/button>' : ''\) \+ '<\/div>' \+ \(GLOOPY \? hereUndoHTML\(i\) : ''\)\);/);
   assert.match(ui, /on\('\[data-resume\]', 'click', \(e\) => \{[\s\S]{0,400}: 'Carry on with what you were doing when I stopped you\.'\);/);
@@ -6209,7 +6209,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + inBubbles(proseKept(e.text)) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? hereUndoHTML(i) : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
   assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) { const t = S.events.slice(lastUser + 1), asks = !!(S.project && S.project.here && schedWaiting(S.events || [])) || appAsks(lastUser); if (asks || !t.some("));
-  assert.ok(ui.includes("(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser));"), "\"Thinking… 12s\" as in Coder (2026-12-31); the old line only where the new look is missing");
+  assert.ok(ui.includes("if (!GLS()) out.push(statusLine(t, results, asks)); else if (!asks && !(S.drafting && S.drafting.text)) out.push(thinkHTML(lastUser));"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);

@@ -92,7 +92,7 @@ html #gfGloopyApp.gls.gls .gls-head > .gls-pc.is-on { background: var(--gl-you);
 #gfGloopyApp.gls .gls-undo button:disabled { opacity: .5; cursor: default; }
 .gls-hi { text-align: center; margin: 26px 0 24px; }
 .gls-hi h2 { margin: 8px 0 0; font: 700 22px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-tx); overflow-wrap: anywhere; }
-.gls-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.gls-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; } @media (max-width: 345px) { .gls-picks > .gls-pill { padding-left: 10px; padding-right: 10px; } } /* (the three times stay side by side on the smallest phone) */
 #gfGloopyApp.gls .cd-log { padding: 20px 24px 16px; } #gfGloopyApp.gls .cd { background: var(--gl-hm); }
 #gfGloopyApp.gls .cd-thread { max-width: 720px; padding: 0; gap: 7px; }
 #gfGloopyApp.gls .cd-ai { box-sizing: border-box; width: fit-content; max-width: 88%; margin: 0; padding: 9px 16px; border-radius: 22px; background: var(--gl-it); color: var(--gl-tx); font: 16px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
@@ -124,7 +124,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 #gfGloopyApp.gls .gls-start p { margin: 0 0 26px; font-size: 16.5px; line-height: 1.45; color: var(--gl-dm); } html.ph #gfGloopyApp.gls .gls-start p { font-size: 16px; }
 #gfGloopyApp.gls .gls-start .gls-pill { display: inline-flex; align-items: center; gap: 9px; height: 50px; padding: 0 28px; border: 0; border-radius: 25px; background: var(--gl-go); font-size: 16.5px; font-weight: 600; }
 .gls-bare .gls-hi { margin: 0 0 34px; display: flex; flex-direction: column; align-items: center; }
-#gfGloopyApp.gls .gls-line { box-sizing: border-box; max-width: 100%; margin: 20px 0 0; font: 600 32px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; color: var(--gl-tx); white-space: nowrap; }
+#gfGloopyApp.gls h1.gls-line { box-sizing: border-box; max-width: 100%; margin: 20px 0 0; font: 600 32px/1.25 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.035em; color: var(--gl-tx); white-space: nowrap; }
 #gfGloopyApp.gls#gfGloopyApp .cd-compose { min-height: 62px; padding: 9px 10px; gap: 10px; border-radius: 32px; box-shadow: 0 10px 30px -18px #00000033; }
 #gfGloopyApp.gls#gfGloopyApp .cd-compose > :is(.cd-attach, .cd-mic, .cd-vmode, .cd-send) { width: 42px; height: 42px; border-radius: 50%; place-items: center; }
 #gfGloopyApp.gls.gls-home .cd-compose:not(.has-text, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-main-send, #gfGloopyApp.gls.gls-home .cd-compose:is(.has-text, :has(> .cd-boxatt)) > .cd-vmode { display: none; }
@@ -392,7 +392,9 @@ html.ph .is-mate .gls-del { margin-top: 6px; } html.ph .is-mate .gls-sub { font-
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
 
 /* ── Coding it handed to Coder (gloopy-coder.js): a bubble with the Coder chat's name and how it goes ── */
-#gfGloopyApp.gls .gls-coder { min-width: min(260px, 100%); }
+/* (As wide as every other gray card, ask-card.css, and its buttons as theirs: in one row, or each on a row of its own. 2026-12-31.) */
+#gfGloopyApp.gls .gls-coder.gls-coder.gls-coder { width: 100%; max-width: 430px; } html.ph #gfGloopyApp.gls .gls-coder.gls-coder.gls-coder { width: calc(100% - 8px); max-width: 430px; }
+#gfGloopyApp .gls-coder .gf-askc-b.gf-askc-b:has(> button:nth-child(3)) > button { flex-basis: calc((19em - 100%) * 999); padding: 4px 9px; } #gfGloopyApp .gls-coder .gf-askc-b.gf-askc-b.is-many.is-many > button { flex-basis: 100%; }
 #gfGloopyApp.gls .gls-coder .gls-coder-st { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: var(--gl-dm); }
 .gls-coder-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 #gfGloopyApp.gls .gls-coder .gls-coder-st:is(.is-working, .is-done) { color: var(--gl-live); }
@@ -406,7 +408,6 @@ html.ph .is-mate .gls-del { margin-top: 6px; } html.ph .is-mate .gls-sub { font-
 .gls-set section > .cd-gset-foot { margin: 8px 6px 4px; }
 
 /* ── Its phone calls and meetings (gloopy-calls.js): the same bubble, with the words as they are said ── */
-#gfGloopyApp.gls .gls-line { width: 420px; max-width: min(88%, 420px); min-width: 0; }
 #gfGloopyApp.gls .gls-line :is(.gls-line-no, .gls-line-sub) { margin: 2px 0 0; font-size: 13.5px; color: var(--gl-dm); }
 #gfGloopyApp.gls .gls-line .gls-coder-st + p { margin-top: 6px; }
 #gfGloopyApp.gls .gls-line .gls-coder-st span { font-variant-numeric: tabular-nums; }
@@ -439,16 +440,15 @@ html.ph .is-mate .gls-del { margin-top: 6px; } html.ph .is-mate .gls-sub { font-
 .gls-cq label input { flex: none; width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--gl-you); }
 /* (Several answers: round markers with a dark dot, as on Coder's own question, never tick boxes. 2026-12-31.) */
 .gls-cq input[type="checkbox"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; border: 1px solid #767676; border-radius: 50%; background: var(--gl-bx); } .gls-cq input[type="checkbox"]:checked { border-color: var(--gl-you); background: var(--gl-you); box-shadow: inset 0 0 0 2.5px var(--gl-bx); }
-.gls-cq .gls-in { margin-top: 6px; } .gls-cq:disabled { opacity: .6; }
+.gls-cq .gls-in { margin-top: 6px; border-color: transparent; border-radius: 19px; padding: 8px 15px; } .gls-cq:disabled { opacity: .6; }
 .gls-cc .gls-err { margin-top: 8px; }
 .gls-cr + .gls-cr { margin-top: 16px; }
 #gfGloopyApp.gls .gls-cr { margin-top: 10px; } #gfGloopyApp.gls .gls-coder-r > .gls-cr:first-child { margin-top: 0; }
 #gfGloopyApp.gls .gls-cp { position: relative; display: block; box-sizing: border-box; width: 300px; max-width: 100%; aspect-ratio: 3 / 2; margin: 0 0 9px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--gl-on); cursor: pointer; }
 .gls-cp iframe { position: absolute; left: 0; top: 0; width: 900px; height: 600px; border: 0; transform: scale(.3334); transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity .15s; } .gls-cp iframe.is-shown { opacity: 1; }
 .gls-cr > b { display: block; overflow-wrap: anywhere; } .gls-cr > small { display: block; font-size: 12.5px; color: var(--gl-dm); }
-#gfGloopyApp.gls .gls-cl { display: block; font-size: 13.5px; color: var(--gl-tx); overflow-wrap: anywhere; }
+#gfGloopyApp.gls .gls-cl { display: block; font-size: 13.5px; color: var(--gl-tx); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gls-cpic { display: block; width: 300px; max-width: 100%; height: auto; margin-top: 10px; border-radius: 12px; }
-#gfGloopyApp.gls .gls-coder .cd-secret-btns > button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 /* (With its card open the title says it already; still there for a screen reader.) */
 #gfGloopyApp.gls .gls-coder-st.is-card { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 

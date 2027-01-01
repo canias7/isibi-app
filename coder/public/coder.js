@@ -1298,7 +1298,7 @@
   const asksHere = () => { const w = S.running && S.project ? schedWaiting(S.events || []) : null; return !!w && (!!S.project.here || w.type === 'elicit'); };
   const anyWaits = () => (!!S.project && !S.running && gloopyWaits(S.project)) || asksHere() || (S.gloopys || []).some((g) => g.asking && !(S.project && g.id === S.project.id)) || (S.mgroups || []).some((g) => g.needs);
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, rules: (el) => showGloopySettings(el), draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), pageLink: (id) => pageLinkOf(id, { mate: 'gloopy-main' }), openPage: (id, at, title) => openPage(id, false, at, title), pageVersions: (o) => pageVersions({ ...o, post: (b) => call('/projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }) }), vault: { secret: (id) => secretField(id), get PM_OFF() { return PM_OFF; }, get MASKS() { return MASKS; }, csv: (t, l) => loginsFromCsv(t, l), shrink: (f) => shrink(f), github: (n) => GH_MARK(n), saved: (l) => { S.cards = l; }, closed: () => { if (S.project) reloadChat(S.project.id); } }, prose: (t) => prose(t), think: (at, says) => thinkSince(at, says), tell: (t) => note(t), look: () => { draw(true); lookNow(); }, waits: gloopyWaits, doing: stepOn, mark: () => { if (S.project) markGloopy(anyWaits()); }, load: () => load(), shown: () => (onNow() ? S.project.id : ''), question: (kinds = ['question', 'secret']) => !!(S.project && !S.running && !S.sending && (S.events || []).slice((S.events || []).findLastIndex((e) => e && e.type === 'user') + 1).some((e) => e && kinds.includes(e.type) && !e.pid)), asks: () => asksHere(), scrOn: () => scrOn() && !S.web.mini, pcOn: () => pcOn(),
     voice: () => MV, badge: (...a) => cxBadge(...a),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -7270,13 +7270,15 @@
         // A WEBHOOK GLOOPY SET UP (2026-11-09: "2"; Grok Bot's routine webhook fields): its address, and its key when the
         // owner asks for it, to paste into the service that should call it.
         const key = S.hookKey && S.hookKey.id === e.id ? S.hookKey.key : '';
-        out.push('<div class="cd-secret cd-hook"><div class="cd-secret-icon">' + ICON.hook + '</div><b class="cd-secret-t">Webhook: ' + esc(e.name || '') + '</b>' +
-          (e.task ? '<p class="cd-secret-why">' + esc(e.task) + '</p>' : '') +
-          '<p class="cd-secret-p">' + meH() + ' does this task whenever a service calls this address with its key. Paste both into that service.</p>' +
-          '<span class="cd-secret-l">Address</span><code class="cd-hook-v">' + esc(e.url || '') + '</code>' +
-          '<span class="cd-secret-l">Key</span>' + (key ? '<code class="cd-hook-v">' + esc(key) + '</code>' : '<button type="button" class="cd-card-no cd-hook-show" data-hook-key="' + esc(e.id) + '">Show key</button>') +
-          '<p class="cd-hook-how">Send the key as the header <code>Authorization: Bearer &lt;key&gt;</code>. For a GitHub webhook: the address as the Payload URL, content type application/json, and the key as the Secret.</p>' +
-          (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') + '</div>');
+        // (In the gray card of ask-card.js, in plain words, a round Copy beside each; what a developer needs is under Details. 2026-12-31.)
+        const more = 'hook:' + e.id, box = (name, inner) => '<div class="cd-el-f"><span class="cd-el-l">' + name + '</span><div class="gf-askc-in cd-hook-b">' + inner + '</div></div>', keys = (h) => '<div class="gf-askc-b">' + h + '</div>';
+        out.push('<div class="gf-askc cd-hook" role="group" aria-label="' + esc('Web address for alerts: ' + (e.name || '')) + '"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.hook + '</span><b class="gf-askc-q">Web address for alerts: ' + esc(e.name || '') + '</b></div>' +
+          (e.task ? '<p class="gf-askc-l cd-hook-task">' + esc(e.task) + '</p>' : '') +
+          '<p class="gf-askc-l">' + meH() + ' does this each time another service calls this address with its key. Paste both into that service.</p>' +
+          box('Address', '<span class="cd-hook-v">' + esc(e.url || '') + '</span>' + keys('<button type="button" class="gf-askc-no" data-hook-copy="' + esc(e.url || '') + '" aria-label="Copy the address">Copy</button>')) +
+          box('Key', (key ? '<span class="cd-hook-v">' + esc(key) + '</span>' : '<span class="cd-hook-no">Hidden</span>') + keys((key ? '' : '<button type="button" class="gf-askc-no" data-hook-key="' + esc(e.id) + '">Show key</button>') + '<button type="button" class="gf-askc-no" data-hook-keycopy="' + esc(e.id) + '" aria-label="Copy the key">Copy</button>')) +
+          (S.cardMsg && S.cardMsg.id === e.id ? '<p class="gf-askc-err" role="alert">' + esc(meSay(S.cardMsg.text)) + '</p>' : '') +
+          '<details class="cd-key-more" data-ask-more="' + esc(more) + '"' + (S.askMore && S.askMore[more] ? ' open' : '') + '><summary class="gf-askc-all">Details</summary><div class="gf-askc-in is-all cd-hook-how"><p>This is a webhook. Send the key as the header <code>Authorization: Bearer &lt;key&gt;</code>.</p><p>For a GitHub webhook: the address as the Payload URL, content type application/json, and the key as the Secret.</p></div></details></div>');
       }
       else if (e.type === 'signins') {
         // WHERE GLOOPY'S BROWSER IS SIGNED IN (the audit, 2026-11-10), as /signins showed it: Sign out for each site (its
@@ -7285,12 +7287,14 @@
         const d = newest && S.signins ? S.signins : { sites: e.sites || [], saved: e.saved || [] };
         const HOW = { form: 'You signed in on the card', saved: 'With your saved login', code: 'With a code', 'took over': 'You signed in yourself' };
         const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-        out.push('<div class="cd-sched cd-signins"><div class="cd-sched-head"><b>Where Mate is signed in</b></div>' +
-          (d.sites.length ? d.sites.map((x) => '<div class="cd-sched-row"><div class="cd-sched-t"><b>' + esc(x.site) + '</b><small>' + esc(HOW[x.how] || 'Signed in') + (x.at ? ' · ' + esc(when(x.at)) : '') + '</small></div>' + (newest ? '<div class="cd-sched-btns"><button type="button" class="cd-card-no cd-sched-btn" data-signout="' + esc(x.site) + '">Sign out</button></div>' : '') + '</div>').join('')
-            : '<p class="cd-sched-none">Mate hasn’t signed in anywhere for you yet.</p>') +
-          '<p class="cd-sched-none">For any other site: type /signout and the site, like /signout shop.example.</p>' +
-          (d.saved.length ? '<div class="cd-sched-log"><small>Saved logins</small>' + d.saved.map((l) => '<div class="cd-signins-saved"><span>' + esc(l.site) + (l.username ? ' · ' + esc(l.username) : '') + '</span>' + (newest ? '<button type="button" class="cd-card-no cd-sched-btn" data-login-forget="' + esc(l.id) + '">Forget</button>' : '') + '</div>').join('') + '</div>' : '') +
-          (newest && S.signinsMsg ? '<p class="cd-secret-err">' + esc(S.signinsMsg) + '</p>' : '') + '</div>');
+        // (In the gray card, by the Mate's own name; signing out of another site is on a page, so nothing is typed. 2026-12-31.)
+        const its = (t, small, btn) => '<div class="gf-askc-r"><div class="gf-askc-t"><b>' + esc(t).replace(/\.(?=\w)/g, '.<wbr>') + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>' + (newest ? '<div class="gf-askc-b">' + btn + '</div>' : '') + '</div>';
+        out.push('<div class="gf-askc cd-signins" role="group" aria-label="Where ' + meH() + ' is signed in"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.globe + '</span><b class="gf-askc-q">Where ' + meH() + ' is signed in</b></div>' +
+          (d.sites.length ? d.sites.map((x) => its(x.site, (HOW[x.how] || 'Signed in') + (x.at ? ' · ' + when(x.at) : ''), '<button type="button" class="gf-askc-no" data-signout="' + esc(x.site) + '" aria-label="' + esc('Sign out of ' + x.site) + '">Sign out</button>')).join('')
+            : '<p class="gf-askc-l">' + meH() + ' hasn’t signed in anywhere for you yet.</p>') +
+          (d.saved.length ? '<p class="gf-askc-l gf-askc-s">Saved logins</p>' + d.saved.map((l) => its(l.site, l.username || '', '<button type="button" class="gf-askc-no" data-login-forget="' + esc(l.id) + '" aria-label="' + esc('Forget the login for ' + l.site) + '">Forget</button>')).join('') : '') +
+          '<p class="gf-askc-l gf-askc-s">To sign out of any other site, open Mate settings, then Computer.</p>' +
+          (newest && S.signinsMsg ? '<p class="gf-askc-err" role="alert">' + esc(meSay(S.signinsMsg)) + '</p>' : '') + '</div>');
       }
       else if (e.type === 'schedules') {
         const runWords = (l, log) => {
@@ -7306,16 +7310,17 @@
         if (newest && !S.sched && !S.schedLoading && S.project) { S.schedLoading = true; call('/projects/' + encodeURIComponent(S.project.id) + '/schedules').then((r) => { S.schedLoading = false; if (r.status === 200 && r.data) { S.sched = { items: r.data.schedules || [], paused: !!r.data.paused, log: r.data.log || [] }; draw(); } }); }
         const d = newest && S.sched ? S.sched : { items: e.items || [], paused: !!e.paused, log: e.log || [] };
         const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-        out.push('<div class="cd-sched"><div class="cd-sched-head"><b>Your schedules</b>' +
-          (newest ? '<button type="button" class="cd-card-no cd-sched-btn" data-sched-all="' + (d.paused ? 'resume' : 'pause') + '">' + (d.paused ? 'Resume all' : 'Pause all') + '</button>' : '') + '</div>' +
-          (d.paused ? '<p class="cd-sched-paused">Paused: no schedule, wake-up or webhook call runs until you resume.</p>' : '') +
+        // (In the gray card: each one's buttons in one row, or two and two; Pause all is the card's own, under them. 2026-12-31.)
+        out.push('<div class="gf-askc cd-scheds" role="group" aria-label="Your schedules"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + SIDE_ICON.clock + '</span><b class="gf-askc-q">Your schedules</b></div>' +
+          (d.paused ? '<p class="gf-askc-l gf-askc-w">Paused: no schedule, later check or alert from a web address runs until you resume.</p>' : '') +
           // Each one's task too, as Grok Bot's routine shows its Instruction; Edit starts the words in the box, Delete asks first.
-          (d.items.length ? d.items.map((x) => '<div class="cd-sched-row' + (x.paused ? ' is-paused' : '') + '"><div class="cd-sched-t"><b>' + esc(x.name) + '</b><small>' + esc(x.when) + (x.paused ? ' · Paused' : x.nextLocal ? ' · Next: ' + esc(x.nextLocal) : '') + '</small>' + (x.task ? '<span class="cd-sched-task">' + esc(x.task) + '</span>' : '') + '</div>' +
-            (newest ? '<div class="cd-sched-btns"><button type="button" class="cd-card-no cd-sched-btn" data-sched-run="' + esc(x.id) + '"' + (S.running ? ' disabled' : '') + '>Run now</button><button type="button" class="cd-card-no cd-sched-btn" data-sched-' + (x.paused ? 'resume' : 'pause') + '="' + esc(x.id) + '">' + (x.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="cd-card-no cd-sched-btn" data-sched-edit="' + esc(x.name) + '">Edit</button><button type="button" class="cd-card-no cd-sched-btn cd-sched-del" data-sched-remove="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Delete</button></div>' : '') + '</div>').join('')
-            : '<p class="cd-sched-none">No schedules yet. Ask ' + meH() + ' to do something every day or week.</p>') +
+          (d.items.length ? d.items.map((x) => '<div class="cd-scheds-i' + (x.paused ? ' is-paused' : '') + '"><div class="gf-askc-t"><b>' + esc(x.name) + '</b><small>' + esc(x.when) + (x.paused ? ' · Paused' : x.nextLocal ? ' · Next: ' + esc(x.nextLocal) : '') + '</small>' + (x.task ? '<span class="cd-sched-task">' + esc(x.task) + '</span>' : '') + '</div>' +
+            (newest ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sched-run="' + esc(x.id) + '"' + (S.running ? ' disabled' : '') + '>Run now</button><button type="button" class="gf-askc-no" data-sched-' + (x.paused ? 'resume' : 'pause') + '="' + esc(x.id) + '">' + (x.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="gf-askc-no" data-sched-edit="' + esc(x.name) + '">Edit</button><button type="button" class="gf-askc-no cd-sched-del" data-sched-remove="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Delete</button></div>' : '') + '</div>').join('')
+            : '<p class="gf-askc-l">No schedules yet. Ask ' + meH() + ' to do something every day or week.</p>') +
           // RECENT RUNS, each with how it went (Grok Bot's run history: Running, Succeeded or Failed, with the reason).
-          (d.log.length ? '<div class="cd-sched-log"><small>Recent runs</small>' + d.log.slice(-6).reverse().map((l) => '<div>' + esc(when(l.at)) + ' · ' + esc(l.name) + ' · ' + runWords(l, d.log) + '</div>').join('') + '</div>' : '') +
-          (newest && S.schedMsg ? '<p class="cd-secret-err">' + esc(S.schedMsg) + '</p>' : '') + '</div>');
+          (d.log.length ? '<p class="gf-askc-l gf-askc-s">Recent runs</p><div class="gf-askc-in is-all cd-scheds-log">' + d.log.slice(-6).reverse().map((l) => '<div>' + esc(when(l.at)) + ' · ' + esc(l.name) + ' · ' + runWords(l, d.log) + '</div>').join('') + '</div>' : '') +
+          (newest && S.schedMsg ? '<p class="gf-askc-err" role="alert">' + esc(S.schedMsg) + '</p>' : '') +
+          (newest ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sched-all="' + (d.paused ? 'resume' : 'pause') + '">' + (d.paused ? 'Resume all' : 'Pause all') + '</button></div>' : '') + '</div>');
       }
       else if (e.type === 'page') {
         // A PAGE GLOOPY MADE (2026-11-09; Grok Bot's page card, "the page's title and Open"): it opens the latest version;
@@ -7637,7 +7642,7 @@
     return Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
   }
   /** "Thinking… 12s", the same line in Coder and with a Mate. */
-  const thinkHTML = (lastUser) => '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(turnFrom(lastUser)) + '</div>';
+  const thinkSince = (from, says) => '<div class="cd-sf-live cd-thinkline" role="status"' + (says ? ' aria-label="' + esc(says) + '"' : '') + '><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(from) + '</div>', thinkHTML = (lastUser) => thinkSince(turnFrom(lastUser)); // (a group of Mates has it too: mate-groups.js)
   function waitHTML(lastUser) {
     const from = turnFrom(lastUser);
     // (AN APP'S OWN QUESTION IS WAITING FOR YOU: nobody thinks meanwhile, as under every other card that asks. 2026-12-30.)
@@ -7764,11 +7769,13 @@
   }
   // (The counter and the times tick on their own, between redraws.)
   /** How long the step that runs has run, in Coder and with a Mate; also in a phone's panel, which is outside the chat. */
-  function stepTick() { document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; }); }
+  function stepTick() {
+    document.querySelectorAll('[data-tl-from]').forEach((n) => { const t = tlTime(Number(n.dataset.tlFrom)); if (n.textContent !== t) n.textContent = t; });
+    if (S.root && S.root.isConnected) S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
+  }
   function metaTick() {
     stepTick();
     if (!S.root || !S.root.isConnected) return;
-    S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
@@ -8059,8 +8066,8 @@
     document.addEventListener('pointerup', () => { const a = pageArm; if (a && !a.el.isConnected && Date.now() - a.at < 2000) { pageArm = null; pageBtnAct(a.d, null); } }, true);
     document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; if (!PAGE_MINE(b)) return; pageArm = null; e.preventDefault(); pageBtnAct({ ...b.dataset }, b); }, true);
   }
-  function copyPageLink(btn, url) {
-    const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy link'; }, 1800); };
+  function copyPageLink(btn, url, back = 'Copy link') {
+    const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = back; }, 1800); };
     const fallback = () => {
       const t = document.createElement('textarea');
       t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
@@ -20757,13 +20764,24 @@
       cardAnswer(e.currentTarget.dataset.paySkip, 'card', { skip: true }, 'Your answer could not be sent.');
     });
     // A WEBHOOK'S KEY, shown on its card when the owner asks (2026-11-09).
+    const hookKeyOf = async (id) => {
+      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/webhooks', { method: 'POST', body: JSON.stringify({ reveal: id }) });
+      if (r.status !== 200 || !r.data || !r.data.key) { S.cardMsg = { id, text: (r.data && r.data.error) || 'The key could not be shown.' }; return ''; }
+      S.cardMsg = null; return r.data.key;
+    };
     on('[data-hook-key]', 'click', async (e) => {
       const id = e.currentTarget.dataset.hookKey;
       if (!S.project) return;
       e.currentTarget.disabled = true;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/webhooks', { method: 'POST', body: JSON.stringify({ reveal: id }) });
-      if (r.status !== 200 || !r.data || !r.data.key) { S.cardMsg = { id, text: (r.data && r.data.error) || 'The key could not be shown.' }; return draw(); }
-      S.cardMsg = null; S.hookKey = { id, key: r.data.key }; draw();
+      const key = await hookKeyOf(id); if (key) S.hookKey = { id, key }; draw();
+    });
+    // (Copy, 2026-12-31: the address, and the key, which stays hidden when it is only copied.)
+    on('[data-hook-copy]', 'click', (e) => copyPageLink(e.currentTarget, e.currentTarget.dataset.hookCopy, 'Copy'));
+    on('[data-hook-keycopy]', 'click', async (e) => {
+      const b = e.currentTarget, id = b.dataset.hookKeycopy; if (!S.project) return;
+      const key = S.hookKey && S.hookKey.id === id ? S.hookKey.key : await hookKeyOf(id); if (!key) return draw();
+      try { await navigator.clipboard.writeText(key); } catch (x) { S.cardMsg = { id, text: 'It could not be copied. Show it, then copy it from there.' }; return draw(); }
+      if (b.isConnected) { b.textContent = 'Copied'; setTimeout(() => { if (b.isConnected) b.textContent = 'Copy'; }, 1500); }
     });
     on('[data-handoff-open]', 'click', () => { if (S.web) { S.web.card = false; webTake(); } else webOpen(true); });
     on('[data-handoff-done]', 'click', (e) => {

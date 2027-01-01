@@ -1404,6 +1404,9 @@ whole-screen tool.
   Who answers is picked by words in the name and the job, with no AI call.
 - **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
   member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+  While one works the group shows the line of a chat, "Thinking… 12s" (`think`, `coder.js`'s `thinkSince`), beside its face; the clock ticks by itself
+  (`since`, `stepTick`), so the group is not drawn again for it. One that waits has the gray ask card, "Travel asks you something", with the button to its chat
+  (`need`; 2026-12-31). The people's typing dots in Messages are still `mg-dotsb`.
 - **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
 - **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
   runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
@@ -1539,7 +1542,9 @@ with the switches above and below; no switch of its own.
 - **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
   information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
 - **The bubble** (`.gls-coder` in `gloopys.css`): "Coder is building: …", its state with the step it is on, and "Open in Coder"; also Waiting (no
-  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it. A chat that waits for the person says
+  "Coder asks: …". The bubble is as wide as every gray card and its buttons are the ask card's own row (`ask-card.css`): the white ones, then the black
+  one last, in one row or each on a row of its own; "Open in Coder" is in that row (`go` of `gfAskCard.card`). Phone calls and meetings have the same card.
 - **Coder's cards in Gloopy's chat** (2026-12-25): a step, a plan or a question shows in the bubble as Coder's page reads it (`CoderView.cardFor`),
   and the person's answer goes to Coder's own `/answer`; Gloopy can't give one. A key and "Trust this folder?" open Coder instead.
 - **The result:** under "Coder finished …", the page Coder published (preview, address, Open, Copy link), always the newest version, or the last
@@ -3758,6 +3763,8 @@ the rest is only under `html.ph`. Coder's top is a Mate's (`headHTML`: `.cl-chip
 layer of its own so its menus still open over a pane; tests: `test/chat-top-1230.test.mjs`), its words are in bubbles: `gfChatLook.say(html)` wraps each run of an answer's words in a `.cl-say` and leaves code, tables and pictures
 between them at the whole width (`inBubbles` in `coder.js`, also for an answer that is coming). The Mates have the small logos (`sides` in
 `gloopys.js`, `its` in `mate-groups.js`). Tests: `test/chat-look-1230.test.mjs`.
+What has no ground of its own (a line, and since 2026-12-31 what a Mate found or paid, a picture it made and the page Coder starts from) starts 14 px in, where the
+words in the bubbles start; a gray card starts at the bubble's edge. Tests: `test/cards-three-mates-1231.test.mjs`.
 Where a logo stands is one rule for both, phone and computer ("WHERE A LOGO STANDS" at the end of `chat-look.css`): the middle of the first line, worked
 out from its sizes (`--lv-y`); a block's top when there is no line. `withMe` in `coder.js` puts your picture before the bubble. A new kind of thing an
 answer can start with, if it is a line of words, needs its place there. Tests: `test/chat-logos-1230.test.mjs`.
@@ -3779,6 +3786,8 @@ browser would type, and a copy of the folder (a worktree) with work in it: Enter
 Coder's plan is one of them (`tool: "plan"`, `is-plan`, 2026-12-31): the plan in the box as an answer reads, as wide as one, cut with Show all when it is long, so
 its buttons stay in view; Edit plan turns the box into its text; what is written in the field goes with whichever button is pressed. It has no `cd-pl`, so Enter
 never approves it. A Mate's chat and Remote Control show it with the choices that chat gives, without the field and Edit plan.
+A Mate's lists are the card too (2026-12-31): the address for alerts (`.cd-hook`; "webhook", the header and GitHub's names under Details, and Copy beside the address and
+the key, which stays hidden when it is only copied), where it is signed in (`.cd-signins`) and its schedules (`.cd-scheds`). `.gf-askc-r` is a row with its own button.
 Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's shared guide (`.cpx-guide`) are `gf-askc` cards too, and the list of tasks is the same
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
