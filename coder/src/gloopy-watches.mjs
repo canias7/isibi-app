@@ -25,7 +25,7 @@ import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent,
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
 import { keysUnder, some } from "./host-cloud.mjs";
 import { seesRepo } from "./coder-ghcloud.mjs";
-import { isOwnText } from "./coder-github.mjs";
+import { isOwnText, githubOffNow } from "./coder-github.mjs";
 import { alertsClock } from "./alerts-clock.mjs";
 import { alertEnded } from "./signin-ended.mjs";
 import { codesMode, blankCodes, isMail } from "../container/gloopy-codes.mjs";
@@ -428,7 +428,8 @@ function githubSaid(n, p) {
  * WHY A CONNECTOR'S ONE CAN'T BE LOOKED AT NOW, as the connector is at this moment (`cs`), or "": a permission given or a sign-in made shows at
  * once, as in Coder's alerts, not at the next look, which may be a day off. 2026-12-29. What only a look can tell (`trouble`) stays till then.
  */
-function troubleNow(w, cs) {
+function troubleNow(w, cs, hub = "") {
+  if (w.kind === "github" && !w.ended && hub) return hub;
   if (!cs || ["page", "github"].includes(w.kind) || w.ended) return w.trouble || "";
   const c = appNow(w, cs), state = STOPPED.test(w.trouble || "") || NOT_LET.test(w.trouble || "");
   const why = !c ? (w.when || w.connector ? "Connect " + (w.app || w.connector) + " in Plugins first." : appFor(w, cs).error || "") : c.noneOn ? "No account of " + c.name + " is ticked in Plugins." : c.disabled ? offWords(c) : c.status === "auth" ? "Connect " + c.name + " again in Plugins."
@@ -437,19 +438,21 @@ function troubleNow(w, cs) {
   const one = c && w.account ? (c.every || []).find((a) => a.id === w.account) : null, still = c && (c.needScope || (one ? one.status === "auth" || !one.on : (c.every || []).some((a) => a.on && a.status === "auth")) || (w.account && c.every && !one));
   return why || (state && !still ? "" : w.trouble || "");
 }
-/** (`cs`: the Mates' connectors as they are now, where they are at hand.) */
-export const shownWatch = (w0, cs = null) => { const w = { ...w0, trouble: troubleNow(w0, cs) || undefined }; return ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" }); };
+/** Why GitHub's news reaches no alert now, or "": signed out or turned off since, one on a repository said nothing at all, and heard nothing. 2027-01-01. */
+const hubWhy = async (bucket, uid) => { if (await githubOffNow(bucket, uid)) return "GitHub is turned off in Plugins."; const g = await getJson(bucket, "coder/" + uid + "/github.json", null); return g && g.login ? "" : "Connect GitHub in Plugins first."; };
+/** (`cs`: the Mates' connectors as they are now, where they are at hand; `hub`: hubWhy.) */
+export const shownWatch = (w0, cs = null, hub = "") => { const w = { ...w0, trouble: troubleNow(w0, cs, hub) || undefined }; return ({ ...Object.fromEntries(["id", "name", "task", "kind", "url", "text", "from", "subject", "repo", "number", "by", "branch", "connector", "tool", "minutes", "on", "again", "until", "ended", "trouble", "when", "title", "app", "notify"].filter((k) => w[k] !== undefined).map((k) => [k, w[k]])), chat: chatOf(w), words: watchWords(w), every: everyWords(w.minutes), checked: Number(w.checked) || 0, found: Number(w.found) || 0, times: Number(w.times) || 0, ...(w.paused ? { paused: true } : {}), ...(w.rest ? { rest: w.rest } : {}), instructions: w.instructions || saidOf(w), notifyOn: w.notifyOn !== false, notify: w.notify || "" }); };
 /** One from before "What to do", as those words: when it starts, and what to do then. */
 const saidOf = (w) => [watchWords(w).replace(/[.\s]*$/, "."), w.task || ""].filter(Boolean).join(" ");
 /** And for the page: the times it alerted, newest last. */
-const onPage = (w, cs) => ({ ...shownWatch(w, cs), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
+const onPage = (w, cs, hub) => ({ ...shownWatch(w, cs, hub), at: Number(w.at) || 0, alerts: (Array.isArray(w.alerts) ? w.alerts : []).map(({ at, what, told }) => ({ at, ...(what ? { what } : {}), ...(told ? { told: true } : {}) })) });
 /** The Mates' connectors for the page's form. One that works but has no list on Allow is there too, with why it can't be picked (as Coder's alerts show theirs). */
 const listsOf = (cs, uid) => cs.filter((c) => !c.disabled && (c.status || "ok") === "ok").map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), ...(canWatch(c) ? {} : canWatch(c, (k, t) => !!t.readOnly && !asksAlways(k, t)) ? { why: "Set one of its reading tools to Always allow in Permissions first." } : { none: true }) })).filter((c) => !c.none);
 /** Which of the older kinds are ready to use, for the page's form: { mail: { ok, name } | { ok: false, why } … }. */
-async function appsReady(bucket, uid, cs) {
+async function appsReady(bucket, uid, cs, hub) {
   const out = {};
   for (const k of ["mail", "calendar", "linear", "sentry", "pagerduty"]) { const f = appFor({ kind: k, on: ["new"] }, cs); out[k] = f.error ? { ok: false, why: f.error } : { ok: true, name: f.c.name }; }
-  const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = g && g.login ? { ok: true, name: String(g.login) } : { ok: false, why: "Connect GitHub in Plugins first." };
+  const g = await getJson(bucket, "coder/" + uid + "/github.json", null); out.github = hub ? { ok: false, why: hub } : { ok: true, name: String(g.login) };
   return out;
 }
 /** Why one more doesn't fit, or "". */
@@ -468,7 +471,7 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   const b = body && typeof body === "object" ? { ...body } : {}, no = (error) => ({ ok: false, error });
   if (!page) for (const k of ["task", "when"]) if (typeof b[k] === "string") b[k] = inTheirWords(b[k]);
   const all = await readWatches(env, uid, now), about = (w) => page || chatOf(w) === chat;
-  if (!b.action || b.action === "list") { const cs = await connectorsNow(bucket, uid, "mates").catch(() => null); return { ok: true, watches: all.filter(about).map((w) => (page ? onPage : shownWatch)(w, cs)), ...(page ? { apps: await appsReady(bucket, uid, cs || []), connectors: listsOf(cs || [], uid), devices: await devicesOf(env, uid) } : {}) }; }
+  if (!b.action || b.action === "list") { const cs = await connectorsNow(bucket, uid, "mates").catch(() => null), hub = await hubWhy(bucket, uid); return { ok: true, watches: all.filter(about).map((w) => (page ? onPage : shownWatch)(w, cs, hub)), ...(page ? { apps: await appsReady(bucket, uid, cs || [], hub), connectors: listsOf(cs || [], uid), devices: await devicesOf(env, uid) } : {}) }; }
   const was = b.action === "add" ? null : all.find((w) => w.id === String(b.id || "") && about(w));
   if (b.action !== "add" && !was) return no("Nothing here has that id.");
   if (b.action === "remove") {
