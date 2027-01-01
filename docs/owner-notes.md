@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the six Microsoft connectors, looked at a second time (you asked)
+
+A helper used all 90 tools the way the AI does, one step after the other, and held every card against what then happens. 14 faults were found and fixed. The ones that matter most:
+
+- **OneDrive:** a file is never moved or renamed onto another one. It says "already there", and both stay.
+- **Calendar:** "move the whole series to Saturday" used to say "Changed" when only the time had changed. It now says no, and why.
+- **When Microsoft's answer gets lost,** mails and tasks are said to be "not known". Before, it said "Nothing was changed", which could be wrong.
+- **Cards:** they say which sheet of a workbook is meant, and no longer show a thing as taken away when the AI just left it empty. The out of office card of a personal account says that everybody who writes gets the text.
+- **Free time** is no longer called "free for everybody" when somebody's calendar can't be seen.
+- A mail or a file is found by its name also when the AI writes the quotes or dashes a little differently.
+- Tried only with a made-up Microsoft. Six short tries with a real account are still to do. Not live yet.
+
 ## 2027-01-01: the "New email" alert and the sign-in codes work with our Outlook (you said yes)
 
 - **New email alert.** It now finds Outlook by itself, as it does Gmail. You can ask for one sender, a subject, or words in the mail. It tells of each new mail once, looks only in the Inbox, and only reads.
