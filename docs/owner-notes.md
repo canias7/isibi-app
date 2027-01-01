@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: watch Coder's browser in a cloud chat, and take it over (you asked)
+
+Before, Coder's browser on the cloud computer could not be seen. When a site wanted a sign-in or a check that you are a person, Coder sent you to a window that wasn't there, and got stuck.
+
+- **A Browser button** beside Terminal and Preview (on a phone: in ⋯) shows Coder's browser live, with its tabs and the address. It looks like the one of a Mate.
+- **Take control**: you click, drag, type, go to an address, change tabs or give the page a file. Coder's browser waits meanwhile. **Hand it back**, closing the view or sending a message gives it back. It also goes back by itself when nobody looked at it for 15 minutes.
+- **A card, "Do this step for me?"**, when a site needs you: it says the site and the step. **Open the browser** opens it with your control on that page; **Done, hand it back** lets Coder go on. **Not now** lets Coder go on without it.
+- A scheduled task, an alert or GitHub never takes the browser from you while you use it.
+- When you look and the cloud computer sleeps, it stays asleep. Take control wakes it.
+- Chats on your own computer are as before: there you use the Browser pane itself.
+
+Tested with a real browser and made-up answers, on a computer and a phone, light and dark. Not tried with the real AI on a real cloud computer yet: that needs the live site and the update on the cloud's PC. Not online yet.
+
 ## 2027-01-01: after you decline, a Mate shows what Coder shows (you asked)
 
 - When you said no to a card, a Mate left a small gray line and put your note in a black bubble of your own. Now it leaves the same row as Coder: the app's logo or sign, what it was in bold, "Declined", and your note in quotes under it.

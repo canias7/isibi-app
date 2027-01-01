@@ -44,11 +44,12 @@ test("BV2 take-over blocks Coder's browser tools; hand-back is told once in the 
 
 test("BV3 the machine wires it: Coder's chats get the take-over checks", () => {
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /chrome: coderBrowserHub\(\), chromeTaken: \(\) => !!coderControl, chromeHandedBack:/);
-  assert.match(src, /if \(had\) coderHandedBack = true;/);
+  // (By behaviour, with a real browser: cloud-browser-0101.test.mjs.)
+  assert.match(src, /chrome: coderBrowserHub\(\), chromeTaken: \(\) => \{ coderChats\.add\(project\); return coderTaken\(\); \}, chromeHandedBack: \(\) => coderBack\.delete\(project\), chromeGiven:/);
+  assert.match(src, /if \(had\) for \(const p of coderChats\) if \(p !== but\) coderBack\.add\(p\);/);
 });
 
-test("BV4 the machine's routes: none on the small image; a look never starts the browser; no take-over or input while it is closed", async () => {
+test("BV4 the machine's routes: none on the small image; a look never starts the browser; no input before Take control", async () => {
   const { createApp } = await import("../container/server.mjs");
   const mk = async (p) => ({ root: await mkdtemp(join(tmpdir(), "coder-" + p + "w-")), gitRoot: await mkdtemp(join(tmpdir(), "coder-" + p + "g-")), memRoot: await mkdtemp(join(tmpdir(), "coder-" + p + "m-")), bgRoot: await mkdtemp(join(tmpdir(), "coder-" + p + "b-")) });
   const on = async (app) => { const srv = http.createServer(app); await new Promise((r) => srv.listen(0, r)); return { srv, base: "http://127.0.0.1:" + srv.address().port }; };
@@ -63,13 +64,14 @@ test("BV4 the machine's routes: none on the small image; a look never starts the
   const full = await on(createApp({ ...(await mk("bvf")), env: { ...process.env, CODER_IMAGE: "full" }, browserRoot, send: async () => ({}) }));
   try {
     assert.deepEqual(await get(full.base, "/browser/screen?project=shop-bv4"), [200, { closed: true, control: false }], "a look does not start it");
-    assert.deepEqual(await post(full.base, "/browser/control", { take: true }), [409, { error: "Coder hasn't opened a browser in this chat yet." }]);
-    assert.deepEqual(await post(full.base, "/browser/input", { kind: "click", x: 1, y: 1 }), [409, { error: "Take over first." }]);
+    assert.deepEqual(await get(full.base, "/browser/screen?project=shop-bv4&stream=1&lane=2"), [200, { closed: true, control: false }], "nor a stream of it");
+    // (Take control starts it since 2027-01-01, as a Mate's: cloud-browser-0101.test.mjs, with a real one.)
+    assert.deepEqual(await post(full.base, "/browser/input", { kind: "click", x: 1, y: 1 }), [409, { error: "Take control first." }]);
     assert.deepEqual(await post(full.base, "/browser/control", { take: false }), [200, { control: false, had: false }]);
   } finally { full.srv.close(); }
 });
 
-test("BV5 the Worker: signed in, in CODER_USERS, the chat's owner; a sleeping machine is not woken for a look; Wake, take over, input, hand back", async () => {
+test("BV5 the Worker: signed in, in CODER_USERS, the chat's owner; a sleeping machine is not woken for a look; take control, input, hand back", async () => {
   const { handleCoder } = await import("../src/coder-routes.mjs");
   const bucket = fakeBucket();
   const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
@@ -95,16 +97,19 @@ test("BV5 the Worker: signed in, in CODER_USERS, the chat's owner; a sleeping ma
   assert.equal((await look()).status, 404, "not this person's chat");
   who = { id: "u1", email: "me@x.y" };
   assert.deepEqual(machine, []);
-  // Asleep: said, not woken; take over and input refused.
+  // Asleep: said, not woken; input refused, and there is nothing to hand back.
   assert.deepEqual(await (await look()).json(), { ok: true, asleep: true });
-  assert.equal((await act({ take: true })).status, 409);
+  assert.deepEqual(await (await look("?stream=1&lane=1")).json(), { ok: true, asleep: true });
   assert.equal((await act({ input: { kind: "click", x: 1, y: 1 } })).status, 409);
+  assert.deepEqual(await (await act({ take: false })).json(), { ok: true, control: false, asleep: true });
   assert.deepEqual(machine, [], "the machine is not asked");
-  // Wake: asked on purpose.
-  answer = { "/browser/screen": { closed: true, control: false } };
-  assert.deepEqual(await (await act({ wake: true })).json(), { ok: true, closed: true, control: false });
-  assert.deepEqual(machine.at(-1), { name: "u1-shop-bv5", path: "/browser/screen?project=shop-bv5", body: null });
+  // Take control wakes it (since 2027-01-01, as a Mate's; there is no Wake of its own any more).
+  answer = { "/browser/control": { control: true, shot: "AAAA", hash: "h0" } };
+  assert.equal((await act({ wake: true })).status, 409); assert.deepEqual(machine, []);
+  assert.equal((await (await act({ take: true })).json()).control, true);
+  assert.deepEqual(machine.at(-1), { name: "u1-shop-bv5", path: "/browser/control", body: { take: true, project: "shop-bv5" } });
   awake = true;
+  assert.equal((await act({ wake: true })).status, 400);
   answer = { "/browser/screen": { url: "https://shop.example/", title: "Shop", hash: "abc", shot: "AAAA", w: 1280, h: 800, control: false } };
   const r = await (await look("?since=ab%3Cx%3E")).json();
   assert.equal(r.url, "https://shop.example/");
@@ -117,7 +122,17 @@ test("BV5 the Worker: signed in, in CODER_USERS, the chat's owner; a sleeping ma
   assert.deepEqual(machine.at(-1).body, { kind: "click", x: 10, y: 20, project: "shop-bv5" }, "only the input's own fields");
   await act({ input: { kind: "open", url: "https://example.com/" } });
   assert.deepEqual(machine.at(-1).body, { kind: "open", url: "https://example.com/", project: "shop-bv5" });
-  assert.equal((await act({ input: { kind: "file", name: "x", data: "AA" } })).status, 400);
+  await act({ input: { kind: "drag", x: 1, y: 2, x2: 30, y2: 40, lane: 2 } });
+  assert.deepEqual(machine.at(-1).body, { kind: "drag", x: 1, y: 2, x2: 30, y2: 40, lane: 2, project: "shop-bv5" });
+  await act({ input: { kind: "file", name: "x", data: "AA", url: 5 } });
+  assert.deepEqual(machine.at(-1).body, { kind: "file", name: "x", data: "AA", project: "shop-bv5" });
+  await act({ input: { kind: "tab", id: 3 } });
+  assert.deepEqual(machine.at(-1).body, { kind: "tab", id: 3, project: "shop-bv5" });
+  const asked = machine.length;
+  for (const kind of ["newtab", "describe", "eval", ""]) assert.equal((await act({ input: { kind } })).status, 400, kind);
+  assert.equal(machine.length, asked, "what is not on the list never reaches the machine");
+  await act({ take: true, lane: 9, url: "javascript:alert(1)" });
+  assert.deepEqual(machine.at(-1).body, { take: true, lane: 4, project: "shop-bv5" }, "only a web address");
   answer = { "/browser/control": { control: false, had: true } };
   assert.deepEqual(await (await act({ take: false })).json(), { ok: true, control: false, had: true });
   assert.deepEqual(machine.at(-1).body, { take: false, project: "shop-bv5" });

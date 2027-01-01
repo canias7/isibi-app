@@ -57,6 +57,7 @@ export const GOOD = {
   repl: { code: "1" },
   reply_review: { comment_id: 1, body: "ok" },
   report_findings: { findings: [{ file: "a.txt", line: 1, summary: "One", failure_scenario: "Two" }] },
+  browser_handoff: { task: "Sign in to your account" },
   request_access: { url: "https://shop.test/" },
   request_secret: { host: "api.shop.test", reason: "to test" },
   resize_window: { width: 800, height: 600 },
@@ -110,6 +111,7 @@ export const NEEDS = {
 };
 /** The tools a local chat doesn't have, and why. */
 export const NOT_IN_A_LOCAL_CHAT = {
+  browser_handoff: "a cloud chat's browser: here the person uses the Browser pane itself",
   remote_trigger: "scheduled runs in the cloud: paused",
   request_secret: "a cloud machine's keys: paused",
   undo_last_job: "/undo and the page's own undo instead",
@@ -155,6 +157,8 @@ export const NAMED = { upload_image: /no image/, artifact: /^error: edit 1 must 
  */
 export const NO_TEST_CALL = {
   remote_trigger: ["*"], request_secret: ["*"], undo_last_job: ["*"], reply_review: ["*"],
+  // (A cloud chat's only: cloud-browser-0101.test.mjs.)
+  browser_handoff: ["*"],
   // (Left out of a local chat's browser tools: its range is the other tools' own.)
   resize_window: ["tabId (minimum)", "tabId (maximum)"],
 };

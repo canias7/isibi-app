@@ -410,7 +410,7 @@ test("BL10 no cloud wording in what a local chat's Coder is told: its instructio
   } finally { await r.close(); c.done(); }
   // Every tool Coder can have, said for the computer; the cloud's own texts are as they were (they still compile and read the same).
   const local = localTools(CODER_TOOLS), names = local.map((t) => t.function.name);
-  for (const n of LOCAL_BROWSER_OFF) { assert.equal(names.includes(n), false, n + ": the Browser pane's size follows the window"); assert.ok(CODER_TOOLS.some((t) => t.function.name === n)); }
+  for (const n of LOCAL_BROWSER_OFF) { assert.equal(names.includes(n), false, n + ": the Browser pane's size follows the window, and the person uses the pane itself"); assert.ok(CODER_TOOLS.some((t) => t.function.name === n)); }
   const allLocal = JSON.stringify([...local, localTool(SEND_MESSAGE_TOOL), localTool(WORKFLOW_TOOL)]);
   for (const w of CLOUD_WORDS) assert.equal(allLocal.includes(w), false, w);
   assert.ok(allLocal.includes("the Browser pane of the desktop app, beside this chat: its tabs"));

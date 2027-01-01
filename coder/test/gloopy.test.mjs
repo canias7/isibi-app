@@ -803,14 +803,15 @@ function robotSite() {
 test("GL21 (2026-11-09) the owner's input is checked: a click inside the page, 1 to 1000 characters typed, one key, a scroll, or Back", async () => {
   const { checkInput, OWNER_INPUTS, VIEW } = await import("../container/gloopy-browser.mjs");
   // (Since the second docs check, 2026-11-10, also Forward, Reload, an address and a file: GL90.)
-  // (2026-11-12: and Gloopy's tabs, GL122.)
-  assert.deepEqual(OWNER_INPUTS, ["click", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
+  // (2026-11-12: and Gloopy's tabs, GL122. 2027-01-01: and a drag, from one place to another.)
+  assert.deepEqual(OWNER_INPUTS, ["click", "drag", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
   assert.deepEqual(checkInput({ kind: "click", x: 210.6, y: 140.2, text: "ignored" }), { kind: "click", x: 211, y: 140 });
+  assert.deepEqual(checkInput({ kind: "drag", x: 10.4, y: 20, x2: 200.6, y2: 21, text: "ignored" }), { kind: "drag", x: 10, y: 20, x2: 201, y2: 21 });
   assert.deepEqual(checkInput({ kind: "type", text: "red shoes" }), { kind: "type", text: "red shoes" });
   assert.deepEqual(checkInput({ kind: "key", key: "Control+A" }), { kind: "key", key: "Control+A" });
   assert.deepEqual(checkInput({ kind: "scroll", dy: 99999 }), { kind: "scroll", dy: 3000 });
   assert.deepEqual(checkInput({ kind: "back", x: 1 }), { kind: "back" });
-  for (const bad of [{ kind: "click", x: -1, y: 5 }, { kind: "click", x: VIEW.width, y: 5 }, { kind: "click", y: 5 }, { kind: "type", text: "" }, { kind: "type", text: "x".repeat(1001) }, { kind: "key", key: "rm -rf /" }, { kind: "scroll", dy: 0 }, { kind: "drag" }, null]) assert.throws(() => checkInput(bad), JSON.stringify(bad));
+  for (const bad of [{ kind: "click", x: -1, y: 5 }, { kind: "click", x: VIEW.width, y: 5 }, { kind: "click", y: 5 }, { kind: "type", text: "" }, { kind: "type", text: "x".repeat(1001) }, { kind: "key", key: "rm -rf /" }, { kind: "scroll", dy: 0 }, { kind: "drag" }, { kind: "drag", x: 10, y: 20 }, { kind: "drag", x: 10, y: 20, x2: VIEW.width, y2: 20 }, null]) assert.throws(() => checkInput(bad), JSON.stringify(bad));
 });
 
 test("GL22 (2026-11-09) the live view and the owner's hands, for real (where Chromium is installed): a look never starts the browser; taking over does; an unchanged page is not sent again; clicks land where the owner clicked; typing, keys, scrolling and Back work", async (t) => {
@@ -4510,7 +4511,7 @@ test("GL89 (2026-11-10) all of it, for real (where Chromium is installed): in th
 test("GL90 (2026-11-10) the parts: the owner's new inputs (an address, Forward, Reload, a file from their device), what a form holds in words for the check, opening checked when there are rules, QR codes handed over, a marked part and a taught task in Mate's words, and app notes never counted as the owner's words", async () => {
   const B = await import("../container/gloopy-browser.mjs");
   const C = await import("../container/gloopy-check.mjs");
-  assert.deepEqual(B.OWNER_INPUTS, ["click", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
+  assert.deepEqual(B.OWNER_INPUTS, ["click", "drag", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
   assert.deepEqual(B.checkInput({ kind: "open", url: "example.com/a" }), { kind: "open", url: "https://example.com/a" });
   assert.throws(() => B.checkInput({ kind: "open", url: "file:///etc/passwd" }), /only http and https pages open/);
   assert.throws(() => B.checkInput({ kind: "open", url: "http://169.254.169.254/" }), /the machine's own settings service/);

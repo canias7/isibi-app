@@ -25,9 +25,9 @@ async function bodyOf(res) {
   return Buffer.concat(out);
 }
 
-/** A cloud with GitHub connected and one repository, ana/shop. */
-export async function world({ connected = true } = {}) {
-  const R = await ghRig(), api = R.g.api, f0 = R.deps.fetchFn;
+/** A cloud with GitHub connected and one repository, ana/shop. (More: the rig's own, as `app`, the machine's settings.) */
+export async function world({ connected = true, ...opts } = {}) {
+  const R = await ghRig(opts), api = R.g.api, f0 = R.deps.fetchFn;
   const j = (d) => new Response(JSON.stringify(d), { status: 200, headers: { "content-type": "application/json" } });
   const hub = async (p, init) => {
     if (p.startsWith("/user/installations?")) return j({ total_count: 1, installations: [{ id: 1 }] });

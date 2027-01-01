@@ -100,8 +100,8 @@
     // (A cloud chat's Files: the open file, then the list, then the chat.)
     const F = D.getElementById('cfPane');
     if (seen(F)) { const b = [...F.querySelectorAll('[data-cf="back"], [data-cf="shut"]')].filter(seen); (b.find((e) => e.dataset.cf === 'back') || b[0] || F).click(); return 'files'; }
-    // (Its Terminal and Preview: the chat again.)
-    for (const [id, s] of [['ctPane', '[data-ct="shut"]'], ['cvPane', '[data-cv="shut"]']]) { const e = D.getElementById(id); if (seen(e)) { e.querySelector(s).click(); return 'pane'; } }
+    // (Its Terminal, Preview and Browser: the chat again.)
+    for (const [id, s] of [['ctPane', '[data-ct="shut"]'], ['cvPane', '[data-cv="shut"]'], ['cwPane', '[data-cw="shut"]']]) { const e = D.getElementById(id); if (seen(e)) { e.querySelector(s).click(); return 'pane'; } }
     const G = window.CoderPage;
     if (G && G.cur) { if (G.cur.step && G.cur.step()) return 'step'; if (G.cur.set && G.up) G.up(); else if (G.cur.set && G.back) G.back(); else G.close(); return 'page'; }
     // (A chat and the profile lead back to the list; from there the app is left: phone-view.js.)

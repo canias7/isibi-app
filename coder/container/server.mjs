@@ -76,7 +76,7 @@ import { FIND_TOOL } from "./gloopy-buying.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, WATCH_RULES, eventsFor, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, HERE_HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
-import { closeChromeTabs } from "./coder-chrome.mjs";
+import { closeChromeTabs, TABS_MAX as CHROME_TABS_MAX } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { listWork, readWork, bytesOf, zipWork, madeWork, storedWork, removeWork, diskOf } from "./coder-cloudfiles.mjs";
@@ -6613,6 +6613,8 @@ export function unpackWork(dir, buf, { uid = RUN_UID, gid = RUN_GID } = {}) {
  * something is sent at least every SCREEN_BEAT_MS (its state, when no picture came); a helper's tab, which has no frames
  * of its own, is looked at every SCREEN_LANE_MS.
  */
+/** How long the owner's hold on Coder's browser lasts with nobody looking at it. */
+export const CODER_HOLD_MS = 15 * 60_000;
 export const SCREEN_STREAM_MS = 25_000, SCREEN_BEAT_MS = 5000, SCREEN_LANE_MS = 700;
 export const SETUP_ROOT = STATE_ROOT + "/coder-setup";
 export function dataDirs(data, { setupRoot = SETUP_ROOT, owner = 0, dev = DEV } = {}) {
@@ -7576,9 +7578,15 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
   const gloopyWorks = () => [...turns.values()].some((x) => x && x.running && x.gloopy === true);
   let browserBy = "";
   const cardMoved = (project) => !!browserBy && browserBy !== project;
-  // THE OWNER HAS TAKEN OVER CODER'S OWN BROWSER (owner, 2026-11-30: the Browser page): Coder's browser tools are refused
-  // until they hand it back; then its next browser tool result says the owner changed the page.
-  let coderControl = null, coderHandedBack = false;
+  // THE OWNER HAS TAKEN OVER CODER'S OWN BROWSER (owner, 2026-11-30): Coder's browser tools are refused until they hand it back (a new
+  // message of theirs does too, as with a Mate); then the next browser step of each chat that uses it says the owner changed the page. (A
+  // cloud chat has a service, and so a browser, of its own: coder-hub.mjs. Where one service has several chats, they share it.) Control nobody
+  // has looked at the browser with for CODER_HOLD_MS is over: a closed laptop kept Coder out for good. 2027-01-01.
+  let coderControl = null;
+  const coderChats = new Set(), coderBack = new Set();
+  const coderHandBack = (but = "") => { const had = !!coderControl; coderControl = null; if (had) for (const p of coderChats) if (p !== but) coderBack.add(p); return had; };
+  const coderTaken = () => { if (coderControl && Date.now() - coderControl.seen > CODER_HOLD_MS) coderHandBack(); return !!coderControl; };
+  const coderLook = async (x) => { const r = await coderBrowserHub().screen(x); if (coderControl) coderControl.seen = Date.now(); return r; };
   const chatSites = new Map(), chatSitesOf = (id, anew) => { if (anew || !chatSites.has(id)) chatSites.set(id, new Map()); return chatSites.get(id); };
   const notWhileOwner = () => { if (ownerControl) throw new Error("the owner has taken over your browser: wait for their next message before you use it"); };
   // THROUGH THE OWNER'S OWN COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through this
@@ -7611,12 +7619,13 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     if (b.last) b.last = { did: b.last.did, ago: b.last.ago };
     return { ...b, lanes: [], ...s, view: "screen" };
   });
-  const screenStream = async (res, url, project) => {
+  // (`own`: another browser's view, Coder's: { look, state }. 2027-01-01.)
+  const screenStream = async (res, url, project, own = null) => {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", "x-coder-machine": "1" });
     let gone = false;
     res.on("close", () => { gone = true; });
     const lane = Math.max(0, Math.min(4, Math.round(Number(url.searchParams.get("lane")) || 0)));
-    const look = lookOf(url);
+    const look = own ? own.look : lookOf(url);
     let since = String(url.searchParams.get("since") || "").replace(/[^a-f0-9]/g, "").slice(0, 40);
     const until = Date.now() + Math.max(1000, Number(streamMs) || SCREEN_STREAM_MS);
     let sentAt = 0, sentKey = "";
@@ -7626,7 +7635,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       catch (e) { r = { error: String((e && e.message) || e).slice(0, 300) }; }
       if (gone) break;
       const t = turns.get(project);
-      const out = { ...r, control: !!ownerControl, working: !!(t && t.running) || gloopyWorks(), ...routeNow() };
+      const out = own ? { ...r, ...own.state() } : { ...r, control: !!ownerControl, working: !!(t && t.running) || gloopyWorks(), ...routeNow() };
       if (typeof out.hash === "string" && out.hash) since = out.hash;
       // Its state without the picture (and without how long ago Gloopy's last step was).
       const key = JSON.stringify({ ...out, shot: undefined, hash: undefined, same: undefined, last: out.last ? { did: out.last.did, box: out.last.box } : undefined });
@@ -7702,6 +7711,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     pending.delete(project);
     // The owner's message hands the browser back to Gloopy.
     if (body.agent === "gloopy") { if (ownerControl) handing = handBack().catch(() => {}); ownerControl = null; }
+    // (And to Coder: a message of their own, not a turn that starts by itself (`wake`, `unasked`: the Worker says so) nor a card's answer. 2027-01-01.)
+    else if (body.auto !== true && body.wake !== true && body.unasked !== true && !takeUp) coderHandBack();
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
@@ -9722,7 +9733,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         ...(LOCAL && !gloopy ? { localChat: true } : {}),
         // (The sites allowed on a web page's card, for this chat: its helpers' too. As long as the browser's own, a /clear included, 2026-12-30.)
         ...(!gloopy ? { chatSites: chatSitesOf(project, body.cleared === true) } : {}),
-        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; }, ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}) } : {}),
+        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => { coderChats.add(project); return coderTaken(); }, chromeHandedBack: () => coderBack.delete(project), chromeGiven: () => { coderChats.add(project); coderHandBack(project); coderBack.delete(project); }, ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}) } : {}),
       };
       // (Kept for the chat's SessionEnd hooks, run when this machine stops: sessionEnd.)
       t.turnDeps = turnDeps; t.hooksLast = turnHooks; t.home0 = home0; t.fileEdits = repoSet.defaultMode === "acceptEdits";
@@ -10404,30 +10415,36 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         if (env.CODER_IMAGE !== "full") return send(200, { none: true });
         const hubC = coderBrowserHub();
         const on = await hubC.running().catch(() => false);
+        // (Its tabs, 2027-01-01: Coder's tab n is lane n - 1.)
+        const laneOf = (v) => Math.max(0, Math.min(CHROME_TABS_MAX - 1, Math.round(Number(v)) || 0)), lane = laneOf(url.searchParams.get("lane"));
+        const state = () => ({ control: coderTaken(), working: !!(t && t.running) });
         if (url.pathname === "/browser/screen" && req.method === "GET") {
-          if (!on) return send(200, { closed: true, control: !!coderControl });
-          try { return send(200, { ...(await hubC.screen({ since: url.searchParams.get("since") || "" })), control: !!coderControl, working: !!(t && t.running) }); }
-          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: !!coderControl }); }
+          if (!on) return send(200, { closed: true, control: coderTaken() });
+          if (url.searchParams.get("stream") === "1") return screenStream(res, url, project, { look: coderLook, state });
+          try { return send(200, { ...(await coderLook({ since: url.searchParams.get("since") || "", wait: Number(url.searchParams.get("wait")) || 0, lane })), ...state() }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: coderTaken() }); }
         }
         // THE CHAT IS DELETED (the Worker, before its machine goes; 2026-11-30): Coder's tabs closed.
-        if (url.pathname === "/browser/close" && req.method === "POST") { coderControl = null; coderHandedBack = false; return send(200, { ok: true, ...(await closeChromeTabs(hubC)) }); }
+        if (url.pathname === "/browser/close" && req.method === "POST") { coderControl = null; coderChats.delete(project); coderBack.clear(); return send(200, { ok: true, ...(await closeChromeTabs(hubC)) }); }
+        // (Taken over, it is started when it was closed, as a Mate's is. `url`: the page a step was handed to the owner on, opened again in its
+        // tab when that tab has closed or gone to another site meanwhile.)
         if (url.pathname === "/browser/control" && req.method === "POST") {
-          if (body.take !== true) {
-            const had = !!coderControl;
-            coderControl = null;
-            if (had) coderHandedBack = true;
-            return send(200, { control: false, had });
-          }
-          if (!on) return send(409, { error: "Coder hasn't opened a browser in this chat yet." });
-          coderControl = { since: Date.now() };
-          try { return send(200, { ...(await hubC.screen({})), control: true }); }
-          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: true }); }
+          if (body.take !== true) return send(200, { control: false, had: coderHandBack() });
+          const at = laneOf(body.lane), want = typeof body.url === "string" && /^https?:\/\//i.test(body.url) ? body.url.slice(0, 4000) : "", hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };
+          try {
+            const now = on ? await hubC.screen({ lane: at }) : { off: true };
+            if (want && (now.off || hostOf(now.url) !== hostOf(want))) await hubC.act({ action: "open", url: want }, at);
+            else if (!on) await hubC.wake();
+            coderControl = { since: Date.now(), seen: Date.now() }; coderChats.add(project); // (told at its next browser step, even one that had not used it yet)
+            return send(200, { ...(await hubC.screen({ lane: at })), ...state() });
+          } catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), ...state() }); }
         }
         if (url.pathname === "/browser/input" && req.method === "POST") {
-          if (!coderControl) return send(409, { error: "Take over first." });
+          if (!coderTaken()) return send(409, { error: "Take control first." });
           if (!on) return send(409, { error: "The browser is closed." });
-          try { return send(200, { ...(await hubC.input(body)), control: true }); }
-          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
+          coderControl.seen = Date.now();
+          try { return send(200, { ...(await hubC.input(body, laneOf(body.lane))), ...state() }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), ...state() }); }
         }
         return send(404, { error: "no such browser route" });
       }

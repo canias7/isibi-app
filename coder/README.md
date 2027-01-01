@@ -5169,6 +5169,16 @@ Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test
   nowhere. Saved keys work in one between messages (`src/coder-termkeys.mjs`), never after a job started from GitHub.
 - **Continue in cloud:** page `public/cloud-continue.js`, desktop app `desktop/cloud-handoff.js`, Worker `src/coder-handoff.mjs`, computer
   `container/coder-handoff.mjs`. The files are not stored by the Worker: they go to the chat's computer and into its folder at the first message.
+- **Coder's browser, live** (2027-01-01): page `public/cloud-browser.js`, Worker `coderBrowser` in `src/coder-routes.mjs` (`/projects/<id>/browser`),
+  computer `/browser/*` in `container/server.mjs`, browser `container/gloopy-browser.mjs`. The pane shows the tab Coder works in, and its other
+  tabs. **Take control** starts the browser when it is closed (and the computer when it sleeps): clicks, drags, typing, keys, an address, tabs and a
+  file are the person's, and Coder's browser steps are refused until they hand it back. They do with **Hand it back** or their next message; a
+  scheduled prompt, an alert, a page's comment or a job from GitHub does not (`unasked`). Control ends by itself when nobody has looked at the
+  browser for 15 minutes (`CODER_HOLD_MS`). A look never wakes a sleeping computer. What is typed there is not kept in the chat.
+- **A step handed to the person** (`browser_handoff`, `container/coder-chrome.mjs`): for a sign-in, a CAPTCHA or a code, Coder asks with a card on
+  the page it is on; the turn waits, and pauses like any card's. Done: Coder looks at the page and goes on. "Not now" or other words: the turn goes on
+  too. With nobody there (a scheduled prompt) no card is shown, and its answer says what is left to do. Cloud chats of Coder only: a local chat has
+  the Browser pane itself, and helpers don't get it. Tests: `test/cloud-browser-0101.test.mjs` (a real browser).
 - **The app preview:** page `public/cloud-preview.js`, Worker `src/coder-apppreview.mjs`, computer `container/coder-apppreview.mjs`. OFF until
   `CODER_PREVIEW_HOST` is set; the pane then says "Preview isn't set up yet". Its limits: no WebSockets (an app's own live reload doesn't work;
   the pane reloads when Coder finishes) and 48 MB for one file.

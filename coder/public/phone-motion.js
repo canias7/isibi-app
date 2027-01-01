@@ -191,7 +191,7 @@
 
   // ── THE PULL FROM THE LEFT EDGE ── in the iPhone's app, which has none of its own; Safari's and Android's are the system's.
   let drag = null, took = false;
-  const OVER = '.ph-veil, .gls-veil, .mks-veil, .plus-veil, .tm-over, .mg-veil, .mg-new, .gf-ph-ask, .mg-menu, .gls-menu, .ms-menu, .cd-sure:not(.cd-in-page), #cdPageView, #cdPhX, #cdPcMin, #cfPane, #ctPane, #cvPane, .cd-peek, .phv, .cd-mdd, .cd-chatmore, .mcx-menu';
+  const OVER = '.ph-veil, .gls-veil, .mks-veil, .plus-veil, .tm-over, .mg-veil, .mg-new, .gf-ph-ask, .mg-menu, .gls-menu, .ms-menu, .cd-sure:not(.cd-in-page), #cdPageView, #cdPhX, #cdPcMin, #cfPane, #ctPane, #cvPane, #cwPane, .cd-peek, .phv, .cd-mdd, .cd-chatmore, .mcx-menu';
   const seen = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   function lift() {
     const now = cur = snap(), P = W.CoderPage; if (!now || !on() || now.kind === 'list' || !now.depth && now.kind === 'chat' || (P && P.unsaved && P.unsaved()) || [...D.querySelectorAll(OVER)].some(seen)) return false;

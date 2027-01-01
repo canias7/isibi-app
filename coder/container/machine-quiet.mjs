@@ -5,6 +5,7 @@ export const QUIET = Object.freeze({
   "GET /busy": () => ({ busy: false, working: 0, unsaved: 0, asleep: true }),
   "GET /bgstate": () => ({ running: false, background: [], asleep: true }),
   "GET /gloopy/screen": () => ({ asleep: true }),
+  "GET /browser/screen": () => ({ asleep: true }),
   "POST /stop": () => ({ ok: true, running: false, asleep: true }),
   "POST /claim": () => ({ ok: false, asleep: true }),
   "POST /queue": () => ({ ok: false, asleep: true }),

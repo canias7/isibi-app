@@ -2650,9 +2650,9 @@ const LOCAL_TOOL_WORDS = [
   ["Save as personal command (kept on their account, in every repository, visible only to them)", "Save as personal command (~/.coder/workflows/<name>.js on this computer, in every project, visible only to them)"],
   [": never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list)", ""],
 ];
-/** The browser tools the desktop app's Browser pane cannot do: its size follows the window. (tabs_create_mcp is on since
- *  2026-12-17: the pane has tabs.) */
-export const LOCAL_BROWSER_OFF = Object.freeze(["resize_window"]);
+/** The browser tools the desktop app's Browser pane cannot do or has no need of: its size follows the window, and the owner uses the
+ *  pane themselves, so no step is handed to them. (tabs_create_mcp is on since 2026-12-17: the pane has tabs.) */
+export const LOCAL_BROWSER_OFF = Object.freeze(["resize_window", "browser_handoff"]);
 /** A browser tool's tabId in a local chat: the pane's tabs, the selected one when it is left out. */
 export const LOCAL_TAB_ID = Object.freeze({ type: "integer", minimum: 1, maximum: PANE_TABS_MAX, description: "The tab (tabs_context_mcp lists them); the selected tab when omitted" });
 const swapWords = (text, pairs) => pairs.reduce((t, [a, b]) => (typeof a === "string" ? t.split(a).join(b) : t.replace(a, b)), String(text || ""));
@@ -7851,7 +7851,8 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
     rounds = rec.rounds;
     if (MODES.includes(rec.told)) toldMode = rec.told;
     again = { msg: round.msg, at, call: rec.call, mode: MODES.includes(rec.mode) ? rec.mode : "", notes: rec.notes, shown: rec.shown, post: null };
-    const no = rec.kind === "permission" && ans.choice === "no" ? { choice: "no", comment: scrub(ans.comment || "").trim().slice(0, 2000) } : null;
+    // ("Not now" on a step handed to the owner ends nothing: its call is done again and reads the answer, coder-chrome.mjs handOver. 2027-01-01.)
+    const no = rec.kind === "permission" && ans.choice === "no" && rec.call.name !== "browser_handoff" ? { choice: "no", comment: scrub(ans.comment || "").trim().slice(0, 2000) } : null;
     if (no) {
       const c = Object.assign(readCalls(round.msg)[at], rec.call);
       emit({ type: "permanswer", pid: rec.pid, choice: "no", ...(no.comment ? { comment: no.comment } : {}) });
@@ -9384,7 +9385,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
       if (!offered && !mcpByName.has(c.name) && Object.hasOwn(tsGone, c.name) && tsGone[c.name] === "denied") { reply("Error: No such tool available: " + c.name); continue; }
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, as send_user_file did until 2026-12-17. 2026-12-04.)
-      if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal) || (triggersOff && c.name === "remote_trigger"))) { reply("Error: No such tool available: " + c.name); continue; }
+      if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name) || c.name === "browser_handoff")) || cloudGhOff(c.name, isLocal) || (triggersOff && c.name === "remote_trigger"))) { reply("Error: No such tool available: " + c.name); continue; }
       // (READ ONLY, 2026-12-19: any other tool called anyway is refused here, before any check, card or hook. coder-readonly.mjs.)
       if (roChat && !readOnlyKeeps(c.name)) { reply(readOnlyRefusal(c.name)); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
@@ -13558,7 +13559,7 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
           askedByRule = true;
         }
-        const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, stepCheck: browserStepCheck(c),
+        const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, again: !!taking && !taking.used && taking.callId === c.id, stepCheck: browserStepCheck(c),
           typedText: typedKept.text(c), typedStep: (n, sName, sInput) => typedKept.step(c, n, sName, sInput), typedWas: (is, n) => typedKept.was(c, n, is), unattended: turnScheduled || skipAsks === true || github,
           // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
           uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, saidReply, answerOutcome, review: browserReview,

@@ -5,5 +5,5 @@ html.ph-net .phn { padding-top: env(safe-area-inset-top, 0px); }
 .phn > span { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: calc(100vw - 32px); margin: 3px 0; padding: 3px 12px; border-radius: 99px; background: var(--ph-bx); color: var(--ph-tx); font: 13px/18px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .phn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .phn svg { flex: none; } .phn .ph-dot { width: 7px; height: 7px; margin: 0 2px; }
 html.ph.ph-net body { padding-top: calc(env(safe-area-inset-top, 0px) + var(--ph-net, 0px)); }
-html.ph.ph-net :is(.gf-sidewrap, #phYou, .cd-pageview, .cf-pane, .ct-pane, .cv-pane, .cd-scr.ph-scr) { top: var(--ph-net) !important; }
+html.ph.ph-net :is(.gf-sidewrap, #phYou, .cd-pageview, .cf-pane, .ct-pane, .cv-pane, .cw-pane, .cd-scr.ph-scr) { top: var(--ph-net) !important; }
 html.ph.ph-net .gf-gate.signing .gf-card::before { top: var(--ph-net) !important; }

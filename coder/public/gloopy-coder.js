@@ -65,7 +65,9 @@
       if (c.kind === 'question') return top + questionHTML(c, off, go) + end;
       // (THE ASK CARD, 2026-12-30: the same card as in Coder's own chat, in this bubble. ask-card.js.)
       const ev = (seen.get(chat) || {}).card, opts = (c.options || []).filter(([k]) => CHOICES.includes(k)), A = window.gfAskCard && askX ? window.gfAskCard.coder(ev, { ...askX(), picks: () => opts.map(([k, l]) => [k, say(l)]) }) : null;
-      if (A) return top + window.gfAskCard.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '', go }) + '</div>';
+      // (A step in Coder's browser is done in Coder's own chat: the black button goes there. 2027-01-01.)
+      const step = ev && ev.tool === 'browser_handoff' ? '<button type="button" class="gf-askc-no" data-gca="no"' + off + '>Not now</button>' + goHTML(chat, true) : '';
+      if (A) return top + window.gfAskCard.card(c.pid, A, askX(), { by: 'gca', sent: off, err: err || '', go, btns: step }) + '</div>';
       return top + '<p class="gls-ca">' + esc(c.kind === 'plan' ? 'Coder’s plan is ready. Go ahead?' : askOf(c)) + '</p>' + (c.body ? '<pre class="gls-cw" tabindex="0">' + esc(c.body) + '</pre>' : '') + (c.why ? '<p class="gls-cy">' + esc(c.why) + '</p>' : '') +
         (c.cut ? '<p class="gls-cy">Not all of it fits here: see the rest in Coder.</p>' : '') +
         row([go, ...opts.map(([k, label], n) => '<button type="button" class="gf-askc-' + (n ? 'no' : 'yes') + '" data-gca="' + esc(k) + '"' + off + '>' + esc(k === 'no' && c.kind !== 'plan' ? 'No' : say(label)) + '</button>').reverse()]) + end;

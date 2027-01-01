@@ -190,8 +190,8 @@ export function outlineInView(text, { max = OUTLINE_MAX, width = VIEW.width, hei
 /** Coder's resize_window: the sizes its browser's window may have (2026-11-30). */
 export const VIEW_MIN = Object.freeze({ width: 320, height: 240 }), VIEW_MAX = Object.freeze({ width: 2560, height: 1600 });
 /** What Coder is told on a sign-in page or a captcha (2026-11-30; Claude in Chrome stops and asks the user at these). */
-export const LOGIN_NOTE = "This page asks to sign in. You never type passwords: ask the owner to sign in themselves (Take over in the Browser window), and go on once they hand it back.";
-export const CAPTCHA_NOTE = "This page shows a CAPTCHA (a check that a person is there). You never solve those: ask the owner to do it themselves (Take over in the Browser window), and go on once they hand it back.";
+export const LOGIN_NOTE = "This page asks to sign in. You never type passwords: when the task needs the owner signed in here, call browser_handoff (they sign in themselves, in your browser, and hand it back), then go on.";
+export const CAPTCHA_NOTE = "This page shows a CAPTCHA (a check that a person is there). You never solve those: call browser_handoff for the owner to do it themselves in your browser, then go on.";
 /** How long one action may take, how long the browser may take to start, and after how long unused it closes itself. */
 export const ACT_MS = 45_000, START_MS = 30_000, IDLE_MS = 30 * 60 * 1000;
 /** A PAGE THAT STOPS ANSWERING (2026-12-26): how long a look at whether it does may take, and the most one step may (under ACT_MS). */
@@ -224,7 +224,7 @@ export const BLANKED = "••••••";
  * since the second docs check (2026-11-10: dots' Take over gives "its mouse and keyboard", Grok Bot's "take control"),
  * also an address of their own, Forward, Reload, and a file from their own device when the page asks for one.
  */
-export const OWNER_INPUTS = Object.freeze(["click", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
+export const OWNER_INPUTS = Object.freeze(["click", "drag", "type", "key", "scroll", "back", "forward", "reload", "open", "file", "tab", "closetab", "newtab"]);
 /** How long a page's request for a file waits for the owner to pick one. */
 export const CHOOSER_MS = 2 * 60 * 1000;
 /** The live view's frames (2026-11-10): at most one every CAST_GAP_MS; stopped CAST_IDLE_MS after the last look; a look waits at most CAST_WAIT_MS for the next. */
@@ -306,11 +306,10 @@ export function checkInput(a, view = VIEW) {
   const x = a && typeof a === "object" ? a : {};
   const kind = String(x.kind || "");
   if (!OWNER_INPUTS.includes(kind)) throw new Error("kind is one of: " + OWNER_INPUTS.join(", "));
-  if (kind === "click") {
-    const px = Number(x.x), py = Number(x.y);
-    if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0 || px >= view.width || py >= view.height) throw new Error("click inside the page");
-    return { kind, x: Math.round(px), y: Math.round(py) };
-  }
+  const inside = (a, b) => { const px = Number(a), py = Number(b); if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0 || px >= view.width || py >= view.height) throw new Error("click inside the page"); return [Math.round(px), Math.round(py)]; };
+  if (kind === "click") { const [px, py] = inside(x.x, x.y); return { kind, x: px, y: py }; }
+  // (A slider, as some checks that a person is there have: 2027-01-01.)
+  if (kind === "drag") { const [px, py] = inside(x.x, x.y), [x2, y2] = inside(x.x2, x.y2); return { kind, x: px, y: py, x2, y2 }; }
   if (kind === "type") { if (typeof x.text !== "string" || !x.text || x.text.length > 1000) throw new Error("type 1 to 1000 characters"); return { kind, text: x.text }; }
   if (kind === "key") { const key = String(x.key || ""); if (!KEY_RE.test(key)) throw new Error("that key cannot be pressed"); return { kind, key }; }
   if (kind === "scroll") { const dy = Math.round(Number(x.dy)); if (!Number.isFinite(dy) || !dy) throw new Error("scroll up or down"); return { kind, dy: Math.max(-3000, Math.min(3000, dy)) }; }
@@ -501,7 +500,7 @@ export async function serve(dir) {
   // lanes are tabs of this one browser, so the owner's sign-ins are theirs too.
   // DOWNLOADS (fix 2), per lane: the ones going, the ones done (waiting to be handed over) and what to say about the others.
   // `key`: a page of the lane waiting for the owner's security key (see keyAsked); `keyNote`: a helper's page asked for one.
-  const laneState = () => ({ crashed: false, notes: [], dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null, told: new Map(), later: "" });
+  const laneState = () => ({ crashed: false, notes: [], dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", mine: false, chooser: null, gif: null, told: new Map(), later: "" });
   const L0 = Object.assign(laneState(), { id: 0 });
   Object.defineProperty(L0, "page", { get: () => page, set: (p) => { page = p; } });
   const lanes = new Map();
@@ -523,6 +522,11 @@ export async function serve(dir) {
     if (list.length < 2) return null;
     return Promise.all(list.slice(0, TABS_MAX).map(async (p) => ({ id: tabId(p), title: (await titleOf(p)).slice(0, 120), url: p.url().slice(0, 500), ...(p === page ? { on: true } : {}) })));
   };
+  // CODER'S TABS FOR THE OWNER'S LIVE VIEW (2027-01-01; Coder's own browser only): each of its tabs, and a page a site opened from it, in one
+  // list. `lane` is the tab's place (Coder's tab n is lane n - 1), `id` the page's own number, `on` the page that tab is on.
+  let usedLane = 0; // (the tab of Coder's its last step was in: the live view follows it)
+  const pagesOf = (L) => (L === L0 ? mainTabs() : [...L.pages].filter((p) => !p.isClosed()));
+  const pagesNow = async () => (await Promise.all([L0, ...[...lanes.values()].filter((L) => L.page).sort((a, b) => a.id - b.id)].map((L) => Promise.all(pagesOf(L).slice(0, TABS_MAX).map(async (p) => ({ lane: L.id, id: tabId(p), title: (await titleOf(p)).slice(0, 120), url: p.url().slice(0, 500), ...(p === L.page ? { on: true } : {}) })))))).flat();
   const laneOpen = (k) => {
     const L = Object.assign(laneState(), { id: k, page: null, pages: new Set() });
     L.ready = ctx.newPage().then((p) => { watch(p); L.page = p; L.pages.add(p); });
@@ -647,7 +651,7 @@ export async function serve(dir) {
     p.on("dialog", (d) => {
       const type = d.type(), message = String(d.message()).replace(/\s+/g, " ").trim().slice(0, 300);
       const L = laneOf(p) || L0;
-      const yes = type === "alert" || (["confirm", "beforeunload"].includes(type) && (L.armed || (L === L0 && ownerHand)));
+      const yes = type === "alert" || (["confirm", "beforeunload"].includes(type) && (L.armed || L.mine || (L === L0 && ownerHand)));
       L.dialogs.push({ type, message, yes });
       (yes ? d.accept() : d.dismiss()).catch(() => {});
     });
@@ -670,7 +674,7 @@ export async function serve(dir) {
     // A PAGE ASKING FOR A FILE is always caught here (found 2026-11-10: one left to Chromium opens a box no one can see in
     // a headless browser, and blocks the next): the owner's own click gets a file prompt in their live view; Gloopy's
     // upload step gives its file; any other is said in the step's answer.
-    p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
+    p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (L.mine) L.chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
     // A link that opens a new tab: that tab is its lane's page from then on (Gloopy's own, or a helper's).
     p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
     // WHETHER THE PAGE CAME FROM A PLAIN ADDRESS (a GET), for the owner's Reload: a page a form sent (an order's "thank
@@ -1677,8 +1681,11 @@ export async function serve(dir) {
     const lane = x && Number.isInteger(x.lane) && x.lane > 0 ? x.lane : 0;
     if (lane) {
       const L = lanes.get(lane);
-      if (!L || !L.page || L.page.isClosed()) return { off: true, lane, lanes: others };
-      const where = { url: L.page.url(), title: await titleOf(L.page), lane, lanes: others };
+      if (!L || !L.page || L.page.isClosed()) return { off: true, lane, lanes: others, ...(evalOn ? { used: usedLane, pages: await pagesNow() } : {}) };
+      // (A tab of Coder's that is being looked at is not closed for being idle.)
+      L.last = Date.now();
+      if (L.chooser && Date.now() - L.chooser.at > CHOOSER_MS) L.chooser = null;
+      const where = { url: L.page.url(), title: await titleOf(L.page), lane, lanes: others, ...(evalOn ? { used: usedLane, pages: await pagesNow(), ...(L.chooser ? { chooser: { multiple: L.chooser.multiple } } : {}) } : {}) };
       const shot = await L.page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
       if (!shot) return { ...where, same: true };
       const hash = createHash("sha1").update(shot).digest("hex").slice(0, 16);
@@ -1692,7 +1699,7 @@ export async function serve(dir) {
     const last = lastAct && Date.now() - lastAct.at < 20_000 ? { did: lastAct.did, ...(lastAct.box ? { box: lastAct.box } : {}), ago: Date.now() - lastAct.at } : null;
     if (chooser && Date.now() - chooser.at > CHOOSER_MS) chooser = null;
     const tabs = await tabsNow();
-    const where = { url: page.url(), title: await titleOf(page), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}) };
+    const where = { url: page.url(), title: await titleOf(page), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}), ...(evalOn ? { used: usedLane, pages: await pagesNow() } : {}) };
     if (x && x.bare === true) return where; // (the whole screen's view has its own picture)
     if (wait && newest.from === "cast" && newest.page === page && newest.hash) return x.since === newest.hash ? { ...where, same: true, hash: newest.hash } : { ...where, hash: newest.hash, shot: newest.shot, w: viewNow.width, h: viewNow.height };
     const shot = await page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
@@ -1713,48 +1720,50 @@ export async function serve(dir) {
   // THE OWNER'S OWN CLICKS, TYPING, KEYS, SCROLLING AND BACK, while they have control; then the page as it is. A page's
   // "Are you sure?" after their own click is answered OK (their click is their own decision; the live view cannot show
   // the box), and said with the page (`said`).
-  const input = async (x) => {
+  // (`L`: in one of Coder's tabs, 2027-01-01; a Mate's helpers' tabs are only looked at.)
+  const input = async (x, L = L0) => {
     const i = checkInput(x, viewNow);
-    L0.dialogs = [];
-    ownerHand = true;
+    L.dialogs = [];
+    if (L === L0) ownerHand = true; else L.mine = true;
     // A file field the owner clicks asks them for a file (the page shows no box of its own here: see watch).
-    await teachWrite(i);
+    if (L === L0) await teachWrite(i);
     try {
-      if (i.kind === "click") await page.mouse.click(i.x, i.y);
-      else if (i.kind === "type") await page.keyboard.type(i.text);
-      else if (i.kind === "key") await page.keyboard.press(i.key);
-      else if (i.kind === "scroll") await page.mouse.wheel(0, i.dy);
-      else if (i.kind === "back") await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
-      else if (i.kind === "forward") await page.goForward({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+      if (i.kind === "click") await L.page.mouse.click(i.x, i.y);
+      else if (i.kind === "drag") { const m = L.page.mouse; await m.move(i.x, i.y); await m.down(); try { await m.move(i.x2, i.y2, { steps: 12 }); } finally { await m.up(); } }
+      else if (i.kind === "type") await L.page.keyboard.type(i.text);
+      else if (i.kind === "key") await L.page.keyboard.press(i.key);
+      else if (i.kind === "scroll") await L.page.mouse.wheel(0, i.dy);
+      else if (i.kind === "back") await L.page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+      else if (i.kind === "forward") await L.page.goForward({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
       // A page not known to come from a plain address is opened again at its address: a form is never sent twice.
-      else if (i.kind === "reload") await (plainPage.get(page) ? page.reload({ waitUntil: "domcontentloaded", timeout: 20000 }) : page.goto(page.url(), { waitUntil: "domcontentloaded", timeout: 20000 })).catch(() => {});
-      else if (i.kind === "open") await page.goto(i.url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch((e) => { if (!/Download is starting/.test(String((e && e.message) || e))) throw e; });
-      else if (i.kind === "tab") { const p = mainTabs().find((q) => tabId(q) === i.id); if (!p) throw new Error("that tab is closed"); page = p; await p.bringToFront().catch(() => {}); }
+      else if (i.kind === "reload") await (plainPage.get(L.page) ? L.page.reload({ waitUntil: "domcontentloaded", timeout: 20000 }) : L.page.goto(L.page.url(), { waitUntil: "domcontentloaded", timeout: 20000 })).catch(() => {});
+      else if (i.kind === "open") await L.page.goto(i.url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch((e) => { if (!/Download is starting/.test(String((e && e.message) || e))) throw e; });
+      else if (i.kind === "tab") { const p = pagesOf(L).find((q) => tabId(q) === i.id); if (!p) throw new Error("that tab is closed"); L.page = p; await p.bringToFront().catch(() => {}); }
       else if (i.kind === "closetab") {
-        const p = mainTabs().find((q) => tabId(q) === i.id);
+        const p = pagesOf(L).find((q) => tabId(q) === i.id);
         if (!p) throw new Error("that tab is closed");
-        if (mainTabs().length < 2) throw new Error("the last tab stays open");
-        if (p === page) page = newestTab(p);
+        if (pagesOf(L).length < 2) throw new Error("the last tab stays open");
+        if (p === L.page) L.page = L === L0 ? newestTab(p) : pagesOf(L).filter((q) => q !== p).pop();
         await p.close().catch(() => {});
-        await page.bringToFront().catch(() => {});
+        await L.page.bringToFront().catch(() => {});
       }
       else if (i.kind === "newtab") {
-        if (mainTabs().length >= TABS_MAX) throw new Error("at most " + TABS_MAX + " tabs: close one first");
+        if (pagesOf(L).length >= TABS_MAX) throw new Error("at most " + TABS_MAX + " tabs: close one first");
         const p = await ctx.newPage();
-        page = p;
+        L.page = p; if (L !== L0) { watch(p); L.pages.add(p); }
         if (i.url) await p.goto(i.url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
       }
       else if (i.kind === "file") {
-        if (!chooser || Date.now() - chooser.at > CHOOSER_MS) { chooser = null; throw new Error("the page is not asking for a file now: click its file field or upload button first"); }
-        const fc = chooser.fc;
-        chooser = null;
-        await fc.setFiles({ name: i.name, mimeType: "application/octet-stream", buffer: Buffer.from(i.data, "base64") });
+        const asked = L === L0 ? chooser : L.chooser;
+        if (L === L0) chooser = null; else L.chooser = null;
+        if (!asked || Date.now() - asked.at > CHOOSER_MS) throw new Error("the page is not asking for a file now: click its file field or upload button first");
+        await asked.fc.setFiles({ name: i.name, mimeType: "application/octet-stream", buffer: Buffer.from(i.data, "base64") });
       }
-      await page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(350);
-    } finally { ownerHand = held; }
-    const said = L0.dialogs.splice(0).map((g) => (g.type === "prompt" ? "The page asked for text and it was cancelled" : g.type === "beforeunload" ? "The page asked whether to leave it, and it was left" : g.type === "alert" ? "The page showed a message" : "The page asked to confirm, and it was answered OK") + (g.message ? ": " + quote(g.message, 200) : "") + ".").join(" ");
-    return { ...(await screen({})), ...(said ? { said } : {}) };
+      await L.page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {});
+      await L.page.waitForTimeout(350);
+    } finally { if (L === L0) ownerHand = held; else L.mine = false; }
+    const said = L.dialogs.splice(0).map((g) => (g.type === "prompt" ? "The page asked for text and it was cancelled" : g.type === "beforeunload" ? "The page asked whether to leave it, and it was left" : g.type === "alert" ? "The page showed a message" : "The page asked to confirm, and it was answered OK") + (g.message ? ": " + quote(g.message, 200) : "") + ".").join(" ");
+    return { ...(await screen(L === L0 ? {} : { lane: L.id })), ...(said ? { said } : {}) };
   };
   let last = Date.now(), busy = Promise.resolve();
   const sock = join(dir, "ctl.sock");
@@ -1798,16 +1807,21 @@ export async function serve(dir) {
       try { const x0 = JSON.parse(body || "{}"); xl = x0 && Number.isInteger(x0.lane) && x0.lane > 0 && x0.lane <= LANES_MAX ? x0.lane : 0; } catch { xl = 0; }
       if (req.url === "/halt") { let x = {}; try { x = JSON.parse(body || "{}"); } catch { x = {}; } if (typeof x.step === "string" && x.step) halt(x.step); res.writeHead(200, { "content-type": "application/json" }); res.end("{\"ok\":true}"); return; }
       if (xl && req.url !== "/ping") {
+        // (The owner's own hand in a tab of Coder's that closed meanwhile: said, never a new tab.)
+        const own = (() => { try { return JSON.parse(body).action === "input"; } catch { return false; } })();
+        if (own && !(evalOn && lanes.has(xl))) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "that tab is closed" })); return; }
         const L = lanes.get(xl) || laneOpen(xl);
         L.busy = L.busy.then(async () => {
           let out, ask = null;
           try {
             await L.ready;
             const x = JSON.parse(body || "{}");
+            if (!["describe", "input"].includes(x.action)) usedLane = xl;
             out = await timed(L, x, async () => {
               if (x.action === "describe") return describe(x, L);
               if (x.action === "evaluate") return evaluate(x, L);
               if (x.action === "cc") return cc(x, L);
+              if (x.action === "input") return input(x, L);
               ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Mate will do it"); return run(ask, L);
             });
           } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
@@ -1824,6 +1838,7 @@ export async function serve(dir) {
         let out, ask = null;
         try {
           const x = JSON.parse(body || "{}");
+          if (!["describe", "input"].includes(x.action)) usedLane = 0;
           out = await timed(L0, x, async () => {
             if (x.action === "describe") return describe(x);
             if (x.action === "evaluate") return evaluate(x);
@@ -1860,7 +1875,8 @@ export async function serve(dir) {
     keepSession(); // (each minute too, for a computer that stops at once)
     if (Date.now() - last > IDLE_MS) return shutdown();
     // A helper's tab with nothing to do for a while is closed (its helper is long done).
-    for (const [k, L] of lanes) if (Date.now() - L.last > LANE_IDLE_MS) laneDrop(k);
+    // (Coder's own tabs stay as long as its browser does: one may wait for the owner, a step handed to them. 2027-01-01.)
+    if (!evalOn) for (const [k, L] of lanes) if (Date.now() - L.last > LANE_IDLE_MS) laneDrop(k);
   }, 60_000);
   process.on("SIGTERM", shutdown);
   await new Promise((ok) => server.listen(sock, ok));
@@ -2177,7 +2193,8 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     hand: async (on, title = "") => { if ((await ask(sock, "/ping", {}, 2000)).ok) await call({ action: "hand", on: on === true, title: String(title).slice(0, 500) }); },
     where: async () => { const r = await ask(sock, "/screen", { bare: true }, 5000); return r && !r.down && !r.error ? r : {}; },
     // The owner's own click, typing, key, scroll or Back; then the page as it is.
-    input: (x) => call({ action: "input", ...checkInput(x) }),
+    // (`lane`: in one of Coder's own tabs, 2027-01-01.)
+    input: (x, lane = 0) => call({ action: "input", ...checkInput(x), ...(Number.isInteger(lane) && lane > 0 && lane <= LANES_MAX ? { lane } : {}) }),
     // What is inside a box the owner marked on the page (dots' annotations): { x, y, w, h } in the screenshot's pixels.
     area: ({ x, y, w, h }) => call({ action: "area", x, y, w, h }),
     // Teach a task (Grok Bot's): on, then off (the owner's steps written down).

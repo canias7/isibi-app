@@ -3924,7 +3924,9 @@ export async function handleCoder(request, env, ctx, deps) {
       Object.assign(next, hookNow.seen);
       if (ccloud) await openTriggers(bucket, uid, user.email).catch(() => {});
       const scheduleOn = { schedule: { ...(await cronTurnOn(env, bucket, uid, id, ownTz).catch(() => ({}))), repo: meta.repo, ...(coderPaused ? { noTriggers: true } : {}) } };
-      const wakeOn = wake ? { wake: true } : {}, shellOn = shell ? { shell } : {}, compactOn = compactJob ? { compact: compactJob } : {};
+      // (`unasked`: a turn the person did not send, a scheduled prompt, an alert, GitHub, a page's comment or a Mate: it does not take Coder's browser back from them. 2027-01-01.)
+      const unasked = fromNotice || !!byGloopy || body.fromGithub === true || body.autofix === true || !!body.alert || notTyped(body.text);
+      const wakeOn = wake ? { wake: true } : unasked ? { unasked: true } : {}, shellOn = shell ? { shell } : {}, compactOn = compactJob ? { compact: compactJob } : {};
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
       // (/goal: the chat's active goal, checked at the end of the job's turns: container/coder-goal.mjs.)
@@ -7453,37 +7455,42 @@ export function changedNote(changed) {
 export const ranNote = (ran) => "(Note from Mate's app, not the owner: while they had your computer, the owner ran these commands in your terminal, in your folder: " + ran.slice(-20).map((c) => "`" + String(c).replace(/`/g, "'").slice(0, 300) + "`").join(", ") + ". What they changed may be in your folder.)";
 
 /**
- * CODER'S BROWSER, ON THE BROWSER PAGE (owner, 2026-11-30): GET is the page Coder's browser shows now (a sleeping machine
- * is never woken for a look: { asleep: true }); POST { wake: true } wakes it, { take: true | false } takes the browser over
- * or hands it back, and { input: { kind, ... } } is the owner's click, scroll, typing, key, Back, Reload or address while
- * they have it. Behind sign-in, CODER_USERS and the chat being this person's (handleCoder, the meta read above).
+ * CODER'S BROWSER IN A CLOUD CHAT, LIVE (owner, 2026-11-30; shown beside the chat since 2027-01-01, as a Mate's is: public/coder.js): GET is
+ * the page it shows now, one look, one that waits for a change (`wait`), or a stream of pictures (`stream=1`), of one of its tabs (`lane`: tab n
+ * is n - 1); a sleeping machine is never woken for a look: { asleep: true }. POST { take: true | false } takes the browser over (waking the
+ * machine and starting the browser when they were not on; `url`: the page a step was handed over on) or hands it back, and { input: { kind, ... } }
+ * is the owner's click, scroll, typing, key, Back, Reload, address, tab or file while they have it. Behind sign-in, CODER_USERS and the chat
+ * being this person's (handleCoder, the meta read above).
  */
-export const BROWSER_KINDS = Object.freeze(["click", "type", "key", "scroll", "back", "forward", "reload", "open"]);
+export const BROWSER_KINDS = Object.freeze(["click", "drag", "type", "key", "scroll", "back", "forward", "reload", "open", "tab", "closetab", "file"]);
 async function coderBrowser({ request, url, call, post, awake }) {
   const asleep = async () => !!awake && !(await awake().catch(() => true));
   const out = async (r) => { const o = r ? await r.json().catch(() => null) : null; return o ? json({ ok: r.ok && !o.error, ...o }, r.ok ? 200 : r.status) : json({ error: "Coder's machine could not be reached." }, 502); };
+  const laneOf = (v) => Math.max(0, Math.min(4, Math.round(Number(v)) || 0));
   if (request.method === "GET") {
     if (await asleep()) return json({ ok: true, asleep: true });
-    const since = String(url.searchParams.get("since") || "").replace(/[^a-f0-9]/g, "").slice(0, 40);
+    const q = url.searchParams, since = String(q.get("since") || "").replace(/[^a-f0-9]/g, "").slice(0, 40), wait = Math.max(0, Math.min(8000, Math.round(Number(q.get("wait"))) || 0)), lane = laneOf(q.get("lane")), stream = q.get("stream") === "1";
+    const ask = [since && "since=" + since, wait && !stream && "wait=" + wait, lane && "lane=" + lane, stream && "stream=1"].filter(Boolean).join("&");
     let r = null;
-    try { r = await call("/browser/screen" + (since ? "?since=" + since : ""), { method: "GET" }); } catch { r = null; }
+    try { r = await call("/browser/screen" + (ask ? "?" + ask : ""), { method: "GET" }); } catch { r = null; }
+    if (stream && r && r.ok && r.body && /^text\/event-stream/.test(r.headers.get("content-type") || "")) return new Response(r.body, { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
     return out(r);
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  if (body.wake === true) { let r = null; try { r = await call("/browser/screen", { method: "GET" }); } catch { r = null; } return out(r); }
-  if (await asleep()) return json({ error: "Coder's machine is asleep.", asleep: true }, 409);
   const input = body.input && typeof body.input === "object" ? body.input : null;
+  // (Only Take control wakes a machine that sleeps; handing back what a sleeping one no longer holds is done already.)
+  if (body.take !== true && (await asleep())) return body.take === false && !input ? json({ ok: true, control: false, asleep: true }) : json({ error: "Your cloud computer is asleep.", asleep: true }, 409);
   if (input) {
     const kind = String(input.kind || "");
     if (!BROWSER_KINDS.includes(kind)) return json({ error: "bad input" }, 400);
-    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-    const ask = { kind, x: num(input.x), y: num(input.y), dy: num(input.dy), ...(typeof input.text === "string" ? { text: input.text.slice(0, 1000) } : {}), ...(typeof input.key === "string" ? { key: input.key.slice(0, 40) } : {}), ...(typeof input.url === "string" ? { url: input.url.slice(0, 4000) } : {}) };
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined), lane = laneOf(input.lane);
+    const ask = { kind, x: num(input.x), y: num(input.y), dy: num(input.dy), ...(kind === "drag" ? { x2: num(input.x2), y2: num(input.y2) } : {}), ...(typeof input.text === "string" ? { text: input.text.slice(0, 1000) } : {}), ...(typeof input.key === "string" ? { key: input.key.slice(0, 40) } : {}), ...(typeof input.url === "string" ? { url: input.url.slice(0, 4000) } : {}), ...(lane ? { lane } : {}), ...(Number.isInteger(input.id) && input.id > 0 ? { id: input.id } : {}), ...(kind === "file" && typeof input.name === "string" && typeof input.data === "string" ? { name: input.name.slice(0, 120), data: input.data.slice(0, 7_100_000) } : {}) };
     let r = null; try { r = await post("/browser/input", ask); } catch { r = null; }
     return out(r);
   }
   if (typeof body.take !== "boolean") return json({ error: "bad request" }, 400);
-  let r = null; try { r = await post("/browser/control", { take: body.take }); } catch { r = null; }
+  let r = null; try { r = await post("/browser/control", { take: body.take, ...(body.take && laneOf(body.lane) ? { lane: laneOf(body.lane) } : {}), ...(body.take && typeof body.url === "string" && /^https?:\/\//i.test(body.url) ? { url: body.url.slice(0, 4000) } : {}) }); } catch { r = null; }
   return out(r);
 }
 

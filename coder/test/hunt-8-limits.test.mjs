@@ -8,7 +8,7 @@ const CH = await import("../container/coder-chrome.mjs");
 const base = {
   tabs_close_mcp: { tabId: 1 }, navigate: { url: "https://a.example" }, find: { query: "x" }, computer: { action: "screenshot" }, form_input: { ref: "e1", value: "x" },
   javascript_tool: { text: "1" }, resize_window: { width: 800, height: 600 }, file_upload: { paths: ["a"], ref: "e1" }, upload_image: { imageId: "s" }, update_plan: { domains: ["a.example"], approach: ["x"] },
-  gif_creator: { action: "clear" }, preview_stop: { serverId: "w" }, preview_logs: { serverId: "w" }, request_access: { url: "https://a.example" }, browser_batch: { actions: [{ tool: "find", input: { query: "x" } }] },
+  gif_creator: { action: "clear" }, preview_stop: { serverId: "w" }, preview_logs: { serverId: "w" }, request_access: { url: "https://a.example" }, browser_handoff: { task: "Sign in" }, browser_batch: { actions: [{ tool: "find", input: { query: "x" } }] },
 };
 const check = (n, more) => CH.checkBrowserInput(n, { ...(base[n] || {}), ...more });
 

@@ -136,7 +136,7 @@ export const REFUSED_NOTE = Object.freeze({
   account: "Coder's browser doesn't create accounts",
   card: "Coder's browser doesn't handle credit card or ID details",
 });
-export const refusedText = (r) => REFUSED_NOTE[r.kind] + " (" + r.what + "). Don't try another way: tell the owner, who can do this step themselves (Take over in the browser window).";
+export const refusedText = (r) => REFUSED_NOTE[r.kind] + " (" + r.what + "). Don't try another way: tell the owner, who can do this step themselves in the browser beside this chat.";
 
 // ── THE SAFETY CHECKER ON WRITE ACTIONS, IN EVERY MODE (2026-12-19, review P4-18) ────────────────────────────────────────
 // The reference app's desktop docs, "Browse external sites": "its safety classifiers review Claude's write actions on external

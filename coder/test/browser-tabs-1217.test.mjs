@@ -47,7 +47,8 @@ const lastAct = (h) => h.seen.filter((x) => x.action).at(-1);
 const THREE = [{ id: 1, url: "http://localhost:3000/", title: "Shop" }, { id: 2, url: "https://developer.mozilla.org/", title: "MDN" }, { id: 3, url: "https://github.com/acme/shop/issues", title: "Issues" }];
 
 test("TB1 tabs_create_mcp is offered in local chats; every browser tool's tabId is 1 to 10, the selected tab when left out; the inputs are the reference's", () => {
-  assert.deepEqual([...LOCAL_BROWSER_OFF], ["resize_window"]);
+  // (browser_handoff, 2027-01-01: a cloud chat's; here the person uses the Browser pane itself.)
+  assert.deepEqual([...LOCAL_BROWSER_OFF], ["resize_window", "browser_handoff"]);
   const local = localTools(CODER_TOOLS), by = (n) => local.find((t) => t.function.name === n);
   assert.ok(by("tabs_create_mcp"), "offered locally");
   assert.deepEqual(by("tabs_create_mcp").function.parameters.properties, {}, "no inputs, as the reference's");

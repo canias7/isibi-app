@@ -1,7 +1,7 @@
 // THE BUILT-IN BROWSER'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; tool group 13 of the test program: tabs_context_mcp,
 // tabs_create_mcp, navigate, read_page, find, get_page_text, computer (the browser's own click, type, key, scroll, drag, wait,
 // zoom and screenshot), form_input, javascript_tool, read_console_messages, read_network_requests, file_upload, upload_image,
-// update_plan, gif_creator, preview_start, request_access, browser_batch; resize_window is left out of a local chat). Each check
+// update_plan, gif_creator, preview_start, request_access, browser_batch; resize_window and browser_handoff are left out of a local chat). Each check
 // says what is right (Claude Code's way where its docs or its program say so, else what the tool's own text promises), so a check
 // that fails is a finding: docs/tool-by-tool.md, section 20 (IDs BR…).
 //

@@ -92,6 +92,10 @@ export const WINDOW_MIN = Object.freeze({ width: 320, height: 240 }), WINDOW_MAX
 export const COMPUTER_ACTIONS = Object.freeze(["left_click", "right_click", "double_click", "triple_click", "hover", "type", "key", "scroll", "scroll_to", "left_click_drag", "wait", "zoom", "screenshot"]);
 export const TAKEN_NOTE = "The user has taken over the browser; wait until they hand it back.";
 export const HANDED_BACK_NOTE = "(The user took over the browser and has handed it back: they may have changed the page. Look at it again before you go on.)";
+/** What browser_handoff says: no page to hand over, nobody there to do it, and the owner's "Not now". */
+export const HANDOFF_NO_PAGE = "no page is open in that tab: open the site first, go to the step the owner should do, then hand it over";
+export const HANDOFF_NOBODY = "Nobody is there to do it now. Go on with what you can do without it, and say in your answer which step is left for the owner, and on which site.";
+export const HANDOFF_NOT_NOW = "The owner can't do that now. Go on without it if you can; else say in your answer what is left for them to do. Don't ask for the same step again until they write.";
 /**
  * PAGE TEXT, WRAPPED AS UNTRUSTED DATA (coder-browser-safety.mjs; Claude in Chrome's safety page: "We scan all untrusted
  * content entering Claude's context and flag potential injections"). scan: also ask the browser for the page's hidden text.
@@ -139,6 +143,8 @@ export const CHROME_TOOLS = Object.freeze([
   fn("preview_list", "List the dev servers running for this project: each one's serverId, name, port, address and who started it (you can stop only one you started).", {}),
   fn("preview_logs", "Read what a running dev server printed (its output and its errors), the newest last. level \"error\" gives only what looks like an error or came on its error output; search, only the lines that hold those words.", { serverId: { type: "string", description: "The server, as preview_start and preview_list name it" }, lines: { type: "integer", minimum: 1, maximum: 500, description: "At most this many lines, the newest (50 when omitted)" }, level: { type: "string", enum: ["all", "error"], description: "all (the default) or error" }, search: { type: "string", description: "Only lines holding these words, in any case" } }, ["serverId"]),
   fn("request_access", "Ask the owner to allow the browser to use a site, when a browser tool answered that the site is not allowed yet. The owner gets a card (Allow or Deny); wait for it, then retry the tool. scope \"site\" (the default) keeps the approval for that site; \"once\" allows the next opening only. If the owner denies, tell them and move on: don't retry.", { url: { type: "string", description: "The site's address (https://example.com)" }, scope: { type: "string", enum: ["once", "site"] } }, ["url"]),
+  // (2027-01-01: a Mate's `handoff`, for Coder's browser in the cloud. In a local chat the owner uses the Browser pane itself.)
+  fn("browser_handoff", "Ask the owner to do one step themselves in your browser: a sign-in, a CAPTCHA, a code only they have. Open the page and go to that step first. They get a card, take control of the browser, do the step and hand it back; this call waits for that, then look at the page again. Only for a step you may not or cannot do yourself.", { task: { type: "string", description: "What they should do, in a few words (\"Sign in to your account\"), at most 200 characters" }, reason: { type: "string", description: "Why it is needed, in one short sentence, at most 300 characters" }, tabId }, ["task"]),
   fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, tabs_close_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
 ]);
 const LOGS_MAX = 20000, ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
@@ -432,7 +438,8 @@ export async function chromeTool(name, ctx) {
     if (o === "no" || o === "time") { reply("The owner said no: no tab was opened."); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return "no"; }
     planned = true;
   }
-  // THE OWNER HAS TAKEN OVER THE BROWSER (the Browser page, 2026-11-30): refused until they hand it back; the first result
+  if (name === "browser_handoff") return handOver(args, ctx, say);
+  // THE OWNER HAS TAKEN OVER THE BROWSER (2026-11-30): refused until they hand it back; the first result
   // after that says they changed the page.
   if (deps && typeof deps.chromeTaken === "function" && deps.chromeTaken()) return say(TAKEN_NOTE, false);
   const back = deps && typeof deps.chromeHandedBack === "function" && deps.chromeHandedBack() ? HANDED_BACK_NOTE + "\n\n" : "";
@@ -454,6 +461,40 @@ export async function chromeTool(name, ctx) {
     if (e && e.reviewBlock) { emit({ type: "result", id, code: -1, ran: false, output: String(e.shown || e.message).slice(0, 2000), ...(e.notRun ? { notRun: e.notRun } : {}) }); reply(back + e.message); return ""; }
     return say(back + "error: " + String((e && e.message) || e).replace(/^error: /, ""), false);
   }
+}
+
+/**
+ * A STEP HANDED TO THE OWNER (browser_handoff, 2027-01-01): the card "Do this step for me?"; its Yes is "Done, hand it back" in the live view
+ * of the browser (public/coder.js). The turn waits for it as for any card, and pauses after a while; "Not now" ends nothing: Coder goes on.
+ */
+async function handOver(args, ctx, say) {
+  const { id, deps, emit, reply } = ctx, scrub = ctx.scrub || ((s) => s), hub = deps.chrome;
+  const one = (v, n) => scrub(String(v || "")).replace(/\s+/g, " ").trim().slice(0, n), task = one(args.task, 200), reason = one(args.reason, 300);
+  if (!task) return say("error: give task: what the owner should do in your browser, in a few words", false);
+  const n = Number.isInteger(args.tabId) ? args.tabId : 1;
+  // (A card answered after its job paused is read before anything of the page: the browser may have been closed since.)
+  const at = async () => { try { return typeof hub.running === "function" && !(await hub.running()) ? null : await hub.describe("", n - 1); } catch { return null; } };
+  const nobody = ctx.unattended || typeof ctx.askOwner !== "function" || (typeof ctx.canAsk === "function" && !ctx.canAsk());
+  const was = await at(), site = was ? siteOfUrl(was.url) : "";
+  if (!ctx.again && !site) return say("error: " + HANDOFF_NO_PAGE, false);
+  if (nobody) return say(HANDOFF_NOBODY, false);
+  // (The address is kept with the card, to open the page again when its tab has gone: without what it may carry of a sign-in.)
+  const url = was ? (hideTokens(was.url) === was.url ? was.url : was.url.replace(/[?#].*$/s, "")).slice(0, 2000) : "";
+  const a = await ctx.askOwner({ tool: "browser_handoff", id, site, url, tab: n, task, ...(reason ? { reason } : {}), what: "Do this step for me? " + task, why: reason || "Coder needs you to do a step in its browser.", told: HANDOFF_NOBODY, strict: true, hooksMayAllow: false }, { hooks: false });
+  const o = a ? ctx.answerOutcome(a) : "time";
+  if (o === "stop") return "stop";
+  const auto = !!a && (a.denied || a.unseen || a.bySetting), none = !a || o === "time" || a.choice === "none";
+  // (Nobody answered: what the owner may be doing in the browser meanwhile stays theirs.)
+  if (none) { emit({ type: "result", id, code: -1, ran: false, output: "Not run: nobody answered." }); reply(HANDOFF_NOBODY); return ""; }
+  // (Answered in any way, the browser is Coder's again: a message they wrote instead says what to do, as any message does.)
+  if (!auto && typeof deps.chromeGiven === "function") deps.chromeGiven();
+  if (o !== "go") {
+    emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." });
+    reply(auto ? noWith(ctx, a) : a.comment ? "The owner answered with their own words instead of handing the browser back: " + a.comment + "\nDo what they say. If they say it is done, look at the page." : HANDOFF_NOT_NOW);
+    return "";
+  }
+  const now = await at(), where = now ? siteOfUrl(now.url) : "";
+  return say("The owner says it is done and handed the browser back." + (where ? " Tab " + n + " is on " + where + " now." : " Its page is not open any more: open the site again.") + " Look at the page before you go on.");
 }
 
 class OwnerAnswer extends Error {}

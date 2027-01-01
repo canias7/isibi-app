@@ -6239,7 +6239,7 @@
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const bare = GLOOPY && state === 'bad' && e.tool === 'browser' && BARE_STEP[e.verb] ? (/^not done: /.test(String((r && r.output) || '')) ? 'Didn’t ' : 'Couldn’t ') + BARE_STEP[e.verb] : '';
     const rej = state === 'bad' ? rejectedStep(e, r) : null;
-    const as = rej && rej.card && e.tool === 'connector' ? askedAs(rej.card) : null; // (A connector's: its card's words and logo.)
+    const step = e.chrome === 'browser_handoff', as = rej && rej.card && (e.tool === 'connector' || step) ? askedAs(rej.card) : null; // (A connector's: its card's words and logo. "Do this step for me?" too, 2027-01-01.)
     const said = r && typeof r.label === 'string' && r.label ? (GLOOPY ? noRef(cardWords(r.label)) : r.label) : bare;
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
     // …" read as if its name was what it searched for).
@@ -6249,7 +6249,7 @@
     // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
     // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
-      : rej ? rejMark(rej.ans && rej.ans.comment)
+      : rej ? rejMark(rej.ans && rej.ans.comment, step && rej.ans && rej.ans.comment ? 'Answered' : 'Declined')
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       // (Set to Never on Mate's Permissions page, 2026-12-25: not done, as the person chose; no error.)
@@ -6598,7 +6598,7 @@
   // A BROWSER STEP IN PLAIN WORDS (live test 2026-12-12; mockup 44d): "Opened https://example.com", "Read the page text",
   // "Clicked on the page", "Ran a script on the page". Its tool's name is on the step (`chrome`, coder-chrome.mjs); older
   // steps are read from their verb and words.
-  const BR_NAMES = { get_page_text: 'Read the page text', read_page: 'Read the page', find: 'Looked for something on the page', javascript_tool: 'Ran a script on the page', form_input: 'Filled in a form field', read_console_messages: 'Read the page’s console', read_network_requests: 'Read the page’s network requests', tabs_context_mcp: 'Looked at the tabs', tabs_create_mcp: 'Opened a new tab', tabs_close_mcp: 'Closed a tab', preview_stop: 'Stopped a dev server', preview_list: 'Looked at the dev servers', preview_logs: 'Read a dev server’s log', resize_window: 'Resized the window', gif_creator: 'Made a GIF', preview_start: 'Started a preview', request_access: 'Asked to use a site', update_plan: 'Planned the browser steps', file_upload: 'Uploaded a file', upload_image: 'Uploaded a picture', browser_batch: 'Took several browser steps' };
+  const BR_NAMES = { get_page_text: 'Read the page text', read_page: 'Read the page', find: 'Looked for something on the page', javascript_tool: 'Ran a script on the page', form_input: 'Filled in a form field', read_console_messages: 'Read the page’s console', read_network_requests: 'Read the page’s network requests', tabs_context_mcp: 'Looked at the tabs', tabs_create_mcp: 'Opened a new tab', tabs_close_mcp: 'Closed a tab', preview_stop: 'Stopped a dev server', preview_list: 'Looked at the dev servers', preview_logs: 'Read a dev server’s log', resize_window: 'Resized the window', gif_creator: 'Made a GIF', preview_start: 'Started a preview', request_access: 'Asked to use a site', browser_handoff: 'Asked you to do a step', update_plan: 'Planned the browser steps', file_upload: 'Uploaded a file', upload_image: 'Uploaded a picture', browser_batch: 'Took several browser steps' };
   const BR_ACTS = { left_click: 'Clicked on the page', right_click: 'Right-clicked on the page', double_click: 'Double-clicked on the page', triple_click: 'Clicked on the page', middle_click: 'Clicked on the page', left_click_drag: 'Dragged on the page', type: 'Typed on the page', key: 'Pressed a key', screenshot: 'Took a screenshot of the page', zoom: 'Took a closer look at the page', scroll: 'Scrolled the page', scroll_to: 'Scrolled the page', hover: 'Hovered on the page', wait: 'Waited for the page' };
   const brUrl = (e) => { const c = String(e.command || '').trim(); return /^(Open|Opened)$/.test(String(e.verb || '')) || e.chrome === 'navigate' ? (/^https?:\/\/\S+$|^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(c) ? c : '') : ''; };
   function brWords(e) {
@@ -8808,7 +8808,7 @@
     U.sheet([
       here && x.where !== 'local' && { icon: 'diff', name: S.showChanges ? 'Hide changes' : 'See changes', go: () => changesToggle() },
       here && S.cloudOn && window.gfCloudFiles && window.gfCloudFiles.menuItem(x) && { icon: 'files', name: 'Files', go: () => pressed('cf') }, // (cloud-files.js opens its pane)
-      here && cloudPaneBits(x, 'menuItem') && { icon: 'term', name: 'Terminal', go: () => pressed('ct') }, here && cloudPaneBits(x, 'menuItem') && { icon: 'globe', name: 'Preview', go: () => pressed('cv') },
+      here && cloudPaneBits(x, 'menuItem') && { icon: 'term', name: 'Terminal', go: () => pressed('ct') }, here && cloudPaneBits(x, 'menuItem') && { icon: 'globe', name: 'Preview', go: () => pressed('cv') }, here && cloudPaneBits(x, 'menuItem') && { icon: 'win', name: 'Browser', go: () => pressed('cw') },
       here && !isPrivate(x) && !(keptAway(x) && x.visibility !== 'public') && { icon: 'share', name: 'Share', go: () => shareDialog() },
       !x.archived && { icon: 'pen', name: 'Rename', go: () => { if (!here) return renameChat(id); S.renaming = true; draw(); const i = S.root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } } },
       !x.archived && { icon: 'pin', name: isPinned(id) ? 'Unpin' : 'Pin', go: () => { setPinned(id, !isPinned(id)); drawSide(); } },
@@ -9081,8 +9081,8 @@
   /** A row's small sign in a chat's ⋯ menu: the ones a phone's panel has for the same rows (phone-view.js). */
   const menuSign = (n) => (typeof window !== 'undefined' && window.gfIcon ? window.gfIcon(n, 16) : '');
   const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + menuSign('box') + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
-  /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
-  const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));
+  /** ITS TERMINAL, ITS APP'S PREVIEW AND CODER'S BROWSER (2026-12-25, 2027-01-01: cloud-term.js, cloud-preview.js, cloud-browser.js): their buttons, or on a phone their lines in ⋯. */
+  const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview, window.gfCloudBrowser].filter(Boolean));
   const cloudPaneBits = (p, what) => (S.cloudOn && isCloudChat(p) ? CLOUD_PANES().map((x) => x[what](p)).join('') : '');
   /** THE OPEN CLOUD CHAT'S ⋯, at the bar's right end (2026-12-24): what its row's ⋯ has, for the chat on screen. */
   function chatMoreHTML(p) {
@@ -12168,6 +12168,7 @@
     if (e.tool === 'plan') return planOptions(e);
     // (A password, 2026-12-22: asked every time; no "always". The ask card's own two words since 2026-12-31.)
     if (e.tool === 'browser_password') return [['yes', 'Allow'], ['no', 'Decline']];
+    if (e.tool === 'browser_handoff') return [['yes', 'Open the browser'], ['no', 'Not now']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan' && secretNone(e)) return [['yes', 'Continue'], ['no', 'Don\u2019t ' + String(e.action || 'commit')]];
@@ -12340,6 +12341,7 @@
     // (A PASSWORD CODER WOULD TYPE, 2026-12-22: the site whose box it is; the page's own when that is another; a warning where
     // what is typed can be read on the way. Never the password.)
     if (e.tool === 'browser_password') return { icon: SECRET_IC, verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'password', ask: 'Type a password on ' + (e.site || 'this site') + '?', detail: [e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '', e.insecure ? 'Not a secure page (no https): others on the network could read the password' : ''].filter(Boolean) };
+    if (e.tool === 'browser_handoff') return { icon: PL_ICON.globe, verb: 'Do this step for me', obj: '', detail: [e.task, why === e.task ? '' : why].filter(Boolean) };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [...(e.ownNet && e.site ? [e.site + ' is on your own network, like a router, a printer or a camera'] : []), e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
@@ -12394,7 +12396,7 @@
       (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">A line that says it was made with Coder goes at the end, unless you turned that off.</p>' : '') + '</div>';
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'connector_file'];
+  const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'browser_handoff', 'exit_worktree', 'connector_file'];
   const PL_WORDS = { allowFolder: 'Always allow this folder', yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -12412,6 +12414,7 @@
     if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + said;
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (e.tool === 'browser_password' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Yes</span> \u00b7 this one time' + said : '<span class="cd-perm-no cd-perm-rej">Not typed</span>' + said;
+    if (e.tool === 'browser_handoff' && c === 'yes') return '<span class="cd-perm-ok">Done</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
@@ -12995,8 +12998,10 @@
   // (Both wordings: the machine's "no longer waiting for an answer" and the chat's "not waiting for an answer any more" (live
   // test 2026-12-02: the second kept the card's Allow and Deny live, and it was offered again and again until a reload).)
   const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer|not waiting for an answer any more/i.test(String(r.data.error || r.data.why || '')));
-  async function answerPerm(pid, choice) {
+  async function answerPerm(pid, choice, done = false) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
+    // ("Do this step for me?", 2027-01-01: its Yes opens Coder's browser with your control and answers nothing. The answer is "Done, hand it back" there: cloud-browser.js.)
+    if (choice === 'yes' && !done) { const h = (S.events || []).find((x) => x && x.type === 'permission' && x.pid === pid && x.tool === 'browser_handoff'); if (h && window.gfCloudBrowser) return window.gfCloudBrowser.step(h); }
     // ("Yes, clear context and ...", 2026-12-08: the plan is approved into Auto or Manual, and when the turn ends the
     // conversation is cleared and a new one starts from the plan alone: localClear, then the plan as the first message.)
     const clear = choice === 'clearAuto' || choice === 'clearManual';
@@ -14002,7 +14007,7 @@
           (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? meH() : 'Coder') + ' as soon as the current step finishes">' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
           : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
       '</form>' + voiceLine() +
-      (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
+      (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to ' + (permWaiting().tool === 'browser_handoff' ? 'skip this step' : 'deny') + ' and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command ' + bangWhere() + ', then Coder answers what it printed · Tab completes</div>' +
       // (ON A PHONE NOTHING IS UNDER CODER'S BOX, 2026-12-30: all of this row is behind the box's own button. chat-box.js)
@@ -14358,9 +14363,12 @@
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
   if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudContinue) window.gfCloudContinue.use({ call, desk: DESKTOP_DESK, open: (id) => openAny(id), known: (p) => { S.projects = [{ ...entryOf(p), empty: false }, ...(S.projects || []).filter((x) => x.id !== p.id)]; drawSide(); }, shutMenu: () => { S.rowMenu = ''; S.titleMenu = false; drawSide(); },
     can: (p) => !isPrivateId(p.id) && p.status !== 'running' && !(S.running && S.project && S.project.id === p.id) });
-  if (CLOUD_PANES().length === 2) {
+  if (CLOUD_PANES().length === 3) {
     window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
-    for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
+    // (`card`: the step Coder waits for in this chat; `answer`: it is done, and the browser was handed back. What went wrong, or nothing.)
+    window.gfCloudBrowser.use({ call, icon: ICON.web, card: () => (S.events || []).findLast((e) => { if (!e || e.type !== 'permission' || e.tool !== 'browser_handoff') return false; const st = permState(e); return st.live && !st.sent; }) || null,
+      answer: async (e) => { await answerPerm(e.pid, 'yes', true); return S.permErr && S.permErr.pid === e.pid ? S.permErr.text : ''; } });
+    for (const n of ['gf:cloud-term', 'gf:cloud-preview', 'gf:cloud-browser']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
   }
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount);
     // (A one-time task given a new time since: it runs at that time, not now as well. Its Run now that waited still goes. 2027-01-01.)

@@ -15,7 +15,7 @@
   'use strict';
   const D = document, svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + (n || 20) + '" height="' + (n || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   /** THE ICONS, here and nowhere else: a command, and every other tool. (A connector has its own logo.) */
-  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), PLAN = svg('<rect x="5" y="3.5" width="14" height="17.5" rx="2"/><path d="M9 3.5h6v3H9z"/><path d="M9 11h6M9 15h4"/>'), MONEY = svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
+  const CMD = svg('<path d="m5 7 5.5 5L5 17M12.5 18H19.5"/>'), WEB = svg('<path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M7 6h.01M10 6h.01"/>'), LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), PLAN = svg('<rect x="5" y="3.5" width="14" height="17.5" rx="2"/><path d="M9 3.5h6v3H9z"/><path d="M9 11h6M9 15h4"/>'), MONEY = svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>'), TOOL = svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>');
   const MIC = svg('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', 18), STOP = svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>', 18);
   const NOTE_MAX = 2000, TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   const flat = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim(), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), strs = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
@@ -186,7 +186,7 @@
   }
 
   // ── CODER'S ── by the tool, in plain words. Null: it has a card of its own.
-  const OWN = ['plan', 'secret_scan', 'browser_password'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
+  const OWN = ['plan', 'secret_scan', 'browser_password', 'browser_handoff'], is = (e) => !!e && !OWN.includes(e.tool) && !(e.tool === 'exit_worktree' && e.keepRemove) && !(e.tool === 'gloopy' && e.kind !== 'step');
   /**
    * AN ASK WHOSE BUTTONS SAY THEIR OWN WORDS (2026-12-31): the same card, and `picks`, its choices as coder.js has them (permOptions): [choice, label].
    * Each button sends what it always sent. No note is offered but on a plan (`plan`): what is written there goes along with whichever button is pressed.
@@ -208,6 +208,8 @@
     }
     // (Asked every time, and never with the password itself: the site whose box it is, the page's own when that is another, and whether it can be read on the way.)
     if (e.tool === 'browser_password') return { ...w(LOCK, 'Type a password on ' + (e.site || 'this site') + '?', ['In Coder’s own browser', e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '']), warn: e.insecure ? 'This page isn’t secure: others on the network could read the password.' : '' };
+    // (A STEP ONLY THE PERSON CAN DO, in Coder's browser, 2027-01-01: a Mate's card for the same, in the same words. Its black button opens the browser; the answer is given there.)
+    if (e.tool === 'browser_handoff') return w(WEB, 'Do this step for me?', [e.site ? 'On ' + e.site : '', flat(e.task).replace(/([^.!?…])$/, '$1.') + ' Then I’ll go on.', e.reason || '']);
     // (What removing would lose, by name. `cd-pl-wt`: Enter keeps it, coder.js.)
     if (e.tool === 'exit_worktree') {
       const files = strs(e.files), commits = strs(e.commits), t = flat(e.why), m = /^(New work appeared in it since you were asked\. )?It has (.+), which would be lost\.$/.exec(t), part = (h, l, more) => (l.length ? '<b>' + h + '</b>' + l.map((x) => '<div>' + X.see(x) + '</div>').join('') + (Number(more) > 0 ? '<div class="gf-askc-k">and ' + Number(more) + ' more</div>' : '') : '');
