@@ -101,5 +101,5 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 /* Answered: one quiet line where it was. */
 .gf-askc-done { margin: 0; padding: 0 14px; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ga-ld); overflow-wrap: anywhere; } .gf-askc-done b { font-weight: 600; } html { --ga-ld: #666; } html[data-theme="dark"] { --ga-ld: #aaa; }
 .gf-askc-done b + .gf-askc-dot { margin: 0 5px; }
-/* (Coder's: its step's own line says "Declined", and the note stands under it, whole.) */
-#gfApp .is-rej .cd-cmd-row:has(> .cd-st-rej + .cd-st-why) { flex-wrap: wrap; } #gfApp .cd-cmd-row > .cd-st-rej + .cd-st-why { flex: 1 1 100%; max-width: none; margin: 2px 0 0; padding-left: 25px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; color: var(--ga-ld); }
+/* (A No, in Coder and with a Mate: the line says "Declined", and the note stands under it, whole.) */
+:is(#gfApp, #gfGloopyApp) .is-rej .cd-cmd-row:has(> .cd-st-rej + .cd-st-why) { flex-wrap: wrap; } :is(#gfApp, #gfGloopyApp) .cd-cmd-row > .cd-st-rej + .cd-st-why { flex: 1 1 100%; max-width: none; margin: 2px 0 0; padding-left: 25px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; color: var(--ga-ld); }

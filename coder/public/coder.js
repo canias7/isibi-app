@@ -7007,8 +7007,9 @@
       if (GLS()) { if (i === 0 && e.hello) out.push(GL.hi()); const t = GL.timeLine(e, i, from); if (t) out.push(t); if (e.type === 'hello') return out.push(GL.hello(e, i)); }
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
-      // (The words a card's button wrote, "Allowed: …", "Denied: …": one quiet line where the card was, and the person's note as their own message. ask-card.js.)
+      // (The words a card's button wrote, "Allowed: …", "Denied: …": one quiet line where the card was. A No is Coder's own row, the note in quotes under it. ask-card.js.)
       const cd = e.type === 'user' && GLS() && AK() ? askedJust(i) : null, ansd = cd && AK().answered(e.text, cd.step);
+      if (ansd && !ansd.ok) { out.push(noLine(AK().mate(cd, askX()), cardWords('Denied: ' + ansd.what).slice(8), cardWords(ansd.note), cd.id)); return; }
       if (ansd) { out.push(askLine(cd, ansd.how, cardWords('Denied: ' + ansd.what).slice(8))); if (!ansd.note) return; e = { ...e, text: ansd.note }; }
       let ups = null;
       // (Coder's outcome came, for work Gloopy handed over: a line of its own, not something the person wrote. gloopy-coder.js.)
@@ -12594,7 +12595,13 @@
     const as = askedAs(e), name = as && as.say ? as.say : e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
     // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
     const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(ans && ans.comment, e.tool === 'plan' ? 'Rejected' : 'Declined');
-    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : as ? as.ic : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
+    return rejRow(e.tool === 'plan' ? ICON.plan : as ? as.ic : L.icon, esc(name), mark, e.pid);
+  }
+  const rejRow = (ic, name, mark, id) => '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(id) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + ic + '</span><span class="cd-cmd-verb">' + name + '</span>' + mark + '</div></div>';
+  /** The same row for a Mate's ask (2027-01-01): `A`, its card (its icon and words; a command by itself, as Coder's), else `what`; your note under it. */
+  function noLine(A, what, note, id) {
+    const t = String((A && (A.said || A.q)) || what || '').replace(/\s+/g, ' ').trim().replace(/\?$/, '');
+    return rejRow(A ? A.ic : AK().icons.tool, seeAll(t.length > 160 ? t.slice(0, 159) + '…' : t), rejMark(note), id);
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
   function planRejHTML(e) {
@@ -12658,8 +12665,8 @@
     const A = AK() ? AK().here(e, askX()) : null; if (!A) return false;
     if (S.running && !got) { out.push(AK().card(e.pid, A, askX(), { err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); return true; }
     const c = got ? got.choice : '';
-    out.push(AK().line({ yes: 'Allowed', no: 'Declined', always: 'Always allowed', allowFolder: 'Always allowed', clean: 'Sent without it:' }[c] || 'No longer waiting', c === 'clean' ? A.q.replace(/^Send (“[^”]*”(?: and \d+ more)?) with .*$/, '$1') : A.q, askX()));
-    if (c === 'no' && got.comment) out.push('<div class="cd-user"><div class="cd-bubble">' + esc(got.comment) + '</div></div>');
+    if (c === 'no') { out.push(noLine(e.tool === 'bash' || e.tool === 'powershell' ? { ...A, said: A.said || (/^Run this /.test(A.q) && Array.isArray(e.lines) ? String(e.lines[0] || '') : '') } : A, '', got.comment, e.pid)); return true; }
+    out.push(AK().line({ yes: 'Allowed', always: 'Always allowed', allowFolder: 'Always allowed', clean: 'Sent without it:' }[c] || 'No longer waiting', c === 'clean' ? A.q.replace(/^Send (“[^”]*”(?: and \d+ more)?) with .*$/, '$1') : A.q, askX()));
     return true;
   }
   function permCardHTML(e) {

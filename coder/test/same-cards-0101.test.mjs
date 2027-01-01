@@ -7,7 +7,7 @@ import { open as coderPage, done as done1 } from "./fixtures/mate-skills-open.mj
 import { open as matePage, done as done2 } from "./fixtures/mate-more-open.mjs";
 import { connectors, rec, done as done3 } from "./fixtures/connectors-page.mjs";
 import { openChat, T } from "./fixtures/phone-chat.mjs";
-import { CODER, chatOf } from "./fixtures/ask-cards.mjs";
+import { CODER, MATE, HERE, chatOf } from "./fixtures/ask-cards.mjs";
 
 const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2, done3]) await d(); });
 const DARK = { dark: true, init: "try { localStorage.setItem('gf_theme','dark'); } catch (e) { /* a page's own frame */ }" }, VIEWS = [["computer", {}], ["phone", { phone: true, width: 390, height: 844 }], ["small phone", { phone: true, width: 320, height: 640 }], ["dark", DARK]];
@@ -112,4 +112,18 @@ test("SC7 in a group of Mates an error and the wait for a computer look as in a 
     const g = await group({ events: [{ type: "error", by: TR.id, text: ERR, at: T + 2000 }] }, o), e = await look(g, ".mg .cd-err"); await g.end(); assert.deepEqual(e, await own([{ type: "error", text: ERR, at: T + 3000 }], "#gfGloopyApp .cd-thread .cd-err"), at + ": an error");
     const w = await group({ now: { to: TR.id, at: T + 3000 }, held: "full" }, o), x = await look(w, ".mg .wl"), bg = await w.p.evaluate(() => { const d = document.createElement("div"); d.style.background = "var(--ga-bg)"; document.querySelector(".mg-thread").append(d); return getComputedStyle(d).backgroundColor; }); await w.end(); assert.equal(x.says, "All computers are in use Your message is kept and goes out by itself."); assert.deepEqual([x.at, x.l[0].split(" | ").slice(5)], [0, [bg, "22px", "14px"]], at + ": the gray card, at the bubbles' edge");
   }
+});
+
+// ── A card you said No to ──
+for (const [at, site] of [["computer", { width: 1000, height: 900, touch: false, ua: undefined }], ["phone", {}], ["dark phone", { dark: true }]]) test("SC8 a card you declined leaves the same row with a Mate as in Coder, your note in quotes under it (" + at + ")", { skip, timeout: 90e3 }, async () => {
+  const NOTE = "Put it in my notes instead", words = JSON.stringify({ title: "Miami packing list" }), no = (e, comment) => [{ ...e, at: T + 3 }, { type: "permanswer", pid: e.pid, choice: "no", ...(comment ? { comment } : {}), at: T + 4 }], of = (l, n) => structuredClone(l.find((x) => x[0] === n).at(-1)), say = (e, note) => [e, { type: "user", card: true, text: "Denied: " + e.step + (note ? "\n\n" + note : ""), at: T + 4 }];
+  const con = { type: "permission", pid: "c1", tool: "connector", hookTool: "mcp__notion__create_page", what: "Use Notion: Create page", logo: "notion.svg", input: words }, cmd = (pid) => ({ type: "permission", pid, tool: "bash", lines: ["ls -la"] }), mine = { ...of(MATE, "command"), step: "Run a command: ls -la" };
+  const look = async (who, events, project) => {
+    const b = await chromium.launch(), c = await openChat(b, who, [{ type: "user", text: "Go.", at: T }, { type: who === "mate" ? "done" : "text", text: "It’s ready.", at: T + 1 }, ...events, { type: who === "mate" ? "done" : "text", text: "All right.", at: T + 5 }], { site, project }); await c.p.waitForSelector(c.A + ".cd-rejline");
+    const r = await c.p.evaluate((A) => { const say = document.querySelector(A + ".cd-ai .cd-p, " + A + ".cd-ai p") || document.querySelector(A + ".cd-ai"), g = document.createRange(); g.selectNodeContents(say); const left = g.getBoundingClientRect().left; return { mine: document.querySelectorAll(A + ".cd-user").length, rows: [...document.querySelectorAll(A + ".cd-rejline")].map((e) => [".cd-rejline-ic", ".cd-cmd-verb", ".cd-st-rej", ".cd-st-why"].map((q) => { const x = e.querySelector(q); if (!x) return null; const s = getComputedStyle(x), b = x.getBoundingClientRect(); return [x.textContent.trim(), Math.round(b.left - left), Math.round(b.top - e.getBoundingClientRect().top), Math.round(b.height), s.fontSize, s.fontWeight, s.color]; })) }; }, c.A); await c.end(); await b.close(); return r;
+  };
+  const coder = await look("coder", [...no(con, NOTE), ...no(cmd("c2"))]); assert.deepEqual(coder.rows.map((r) => r.map((x) => x && x[0])), [["", "Add this page to Notion", "·Declined", "“" + NOTE + "”"], ["", "ls -la", "·Declined", null]]);
+  assert.equal(coder.rows[0][0][1], 0, "it starts where the words in the bubbles do");
+  assert.deepEqual(await look("mate", [...say(of(MATE, "connector"), NOTE), ...say(mine)], {}), coder, "a Mate in the cloud");
+  assert.deepEqual(await look("mate", [...no({ ...of(HERE, "connector"), pid: "h1" }, NOTE), ...no({ ...of(HERE, "command"), pid: "h2" })], { here: true }), coder, "a Mate on this computer");
 });

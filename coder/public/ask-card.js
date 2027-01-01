@@ -321,6 +321,7 @@
   const warned = (t, step) => (/^This changes your account[’']s settings\.$/.test(t) && LETS.test(step) ? MEANS.authorize[0] : t.replace(/(\w)'(\w)/g, '$1’$2'));
   // ── A MATE'S ── its card's own words where the app has them (container/mate-cards.mjs), else its step.
   const KEEP = ['password', 'codes', 'login', 'keys', 'handoff'];
+  const oneLine = (t) => String(t || '').split('\n').map((x) => x.trim()).find(Boolean) || ''; // (`said`: what the row says once it is declined, the command itself as Coder's. 2027-01-01.)
   function mate(e, X) {
     if (!e || e.order || ['price', 'order'].includes(e.kind) || (!e.sure && ['login', 'security'].includes(e.cat))) return null;
     const rule = e.bySite ? 'Your setting for ' + e.bySite + ' says to ask first.' : e.byRule ? 'One of your rules says to ask first.' : '', why = reason(X.say(e.why)).replace(/\bEach run is a message for (.+?), so it uses Grok\./, (t, who) => EACH(who)).replace(/First run: .*$/, (t) => (e.kind === 'schedule' ? clocks(t) : t)).replace('(each run uses Grok)', '(each run counts as a message)'), step0 = flat(e.step || e.what), warn = warned(flat(e.warn && typeof e.warn === 'object' ? e.warn.text : e.warn), step0), on = e.site && e.kind !== 'connector' ? 'On ' + e.site : '';
@@ -339,7 +340,7 @@
         return w((edit ? 'Edit ' : c.fresh === true ? 'Create ' : 'Write ') + (base(at) || at) + '?', [own ? 'In ' + own + '’s folder' + (deep ? ': ' + at : '') : deep ? at : '', ...(edit || c.fresh === true ? [counts(c.change)] : l)], diff(X, c.change));
       }
       if (file && at) return w(file[1] + ' ' + (base(at) || at) + '?', [/[\\/]/.test(at) ? at : '', ...(c.kind === 'edit' && !c.command ? l.slice(1) : l)], c.command ? code(X, String(c.command)) : c.kind === 'edit' && l[0] ? words(X, l[0].replace(/\.$/, '')) : null, c.command ? CMD : TOOL);
-      if (c.command) return w(asks(c.title), [at, ...l], code(X, String(c.command)), CMD);
+      if (c.command) return { ...w(asks(c.title), [at, ...l], code(X, String(c.command)), CMD), ...(/^Run this /.test(asks(c.title)) ? { said: oneLine(c.command) } : {}) };
       if (c.body) return w(asks(c.title), [at, ...l], words(X, String(c.body)));
       // (What goes, or what changes, in the box; what it means under the question.)
       const inBox = ['upload', 'download'].includes(c.kind) ? 1 : ['share', 'account'].includes(c.kind) ? l.filter((x) => !/^This changes how you/.test(x)).length : c.kind === 'delete' && l[0] && !/^This can’t/.test(l[0]) ? 1 : 0;
@@ -349,7 +350,7 @@
     const step = flat(X.plain(e.kind === 'schedule' ? clocks(e.step || e.what) : e.step || e.what)).replace(/^Click the (?:button|link) (?=“)/, 'Click '), detail = e.detail ? String(e.detail) : '';
     if (e.kind === 'connector') { const c = connector(X, e, step, detail); return w(c.q, [...c.l, lost(c), why], c.box, c.ic); }
     const k = colon(step), head = k > 0 ? step.slice(0, k) : step, tail = k > 0 ? step.slice(k + 2) : '', run = /^Run a command(?: in the background)?$/i.exec(head);
-    if (run) return w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD);
+    if (run) return { ...w(/background/i.test(head) ? 'Run this command in the background?' : 'Run this command?', [on, why], detail ? ends(code(X, detail), detail, 1500) : ends(code(X, tail), step, 300), CMD), said: oneLine(detail || tail) };
     const long = head.length > 100, box = detail ? ends((e.request || e.form ? code : words)(X, detail), detail, 1500) : ends(tail ? words(X, tail) : long ? words(X, step) : null, step, 300);
     // (Nothing of the step is left out: what neither the question nor the box says stands between them.)
     const both = e.kind === 'schedule' && detail && tail && !detail.includes(tail), left = !detail ? '' : long ? step : !both && tail && !flat(detail).includes(tail.replace(/…$/, '')) ? tail : '';

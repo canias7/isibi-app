@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: after you decline, a Mate shows what Coder shows (you asked)
+
+- When you said no to a card, a Mate left a small gray line and put your note in a black bubble of your own. Now it leaves the same row as Coder: the app's logo or sign, what it was in bold, "Declined", and your note in quotes under it.
+- A command you declined shows the command itself, as in Coder.
+- After Allow nothing changed.
+
+Tested in the browser on a computer and a phone, light and dark. Not online yet.
+
 ## 2027-01-01: what pops up, the same in Coder and with your Mates (you asked)
 
 - **Small menus** (what ⋯ opens, right click, and the lists to pick a model, a mode, a repository or Cloud and Local): one look, the Mates' round one. Coder's were small and square. A chat's ⋯ in Coder has a small sign before each line, and Delete is last and red.

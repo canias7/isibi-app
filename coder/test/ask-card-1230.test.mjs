@@ -154,13 +154,13 @@ test("AC6 something long: its first rows and “Show all”, then all of it in a
   assert.match((await look(c)).lines.join() + (await p.innerText(A + ".gf-askc")), /Also opens, for this command only: api\.example\.com/); await c.end();
 });
 
-test("AC7 answered: a quiet line and the note as the person's words, no card; old chats' lines read well too", { skip, timeout: 120e3 }, async () => {
+test("AC7 answered: a quiet line, a No with its note in quotes under it as in Coder, no card; old chats' lines read well too", { skip, timeout: 120e3 }, async () => {
   const cmd = of(CODER, "command")[2], con = of(MATE, "connector")[2]; cmd.id = "s1";
   const c = await openChat(b, "coder", [{ type: "user", text: "Go.", at: T }, { type: "bash", id: "s1", tool: "bash", command: "npm install stripe", at: T + 1 }, cmd, { type: "permanswer", pid: cmd.pid, choice: "no", comment: "Use the version we already have.", at: T + 2 }, { type: "result", id: "s1", code: -1, ran: false, output: "Not run: you said no.", at: T + 3 }, { type: "done", text: "All right.", at: T + 4 }], { site: SITE() });
   const t = await c.p.innerText(c.A + ".cd-thread"); assert.match(t, /Declined/); assert.match(t, /“Use the version we already have\.”/); assert.doesNotMatch(t, /rejected/i); assert.equal(await c.p.$(c.A + ".gf-askc"), null); await c.end();
   const old = (s) => ({ type: "user", text: s, at: T + 2, card: true }), m = await openChat(b, "mate", [{ type: "user", text: "Go.", at: T }, con, old("Denied: " + con.step + "\n\nPut it in my notes."), { type: "done", text: "Done.", at: T + 3 }, { ...of(MATE, "command")[2] }, old("Denied: " + of(MATE, "command")[2].step), { type: "done", text: "Left it.", at: T + 4 }, { ...of(MATE, "edit")[2] }, old("Allowed: " + of(MATE, "edit")[2].step), { type: "done", text: "It’s in.", at: T + 5 }], {});
-  const lines = await m.p.$$eval(m.A + ".gf-askc-done", (l) => l.map((x) => x.innerText.trim())); assert.deepEqual(lines, ["Declined Add this page to Notion", "Declined Run this command", "Allowed Edit Miami packing list.md"]);
-  assert.match(await m.p.innerText(m.A + ".cd-thread .cd-user:nth-of-type(n) .cd-bubble >> nth=1"), /^Put it in my notes\.$/); assert.doesNotMatch(await m.p.innerText(m.A + ".cd-thread"), /Denied:|Allowed:/); await m.end();
+  const lines = await m.p.$$eval(m.A + ".gf-askc-done", (l) => l.map((x) => x.innerText.trim())); assert.deepEqual(lines, ["Allowed Edit Miami packing list.md"]);
+  assert.deepEqual(await m.p.$$eval(m.A + ".cd-rejline", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim())), ["Add this page to Notion · Declined “Put it in my notes.”", "mogrify -resize 1200 *.jpg · Declined"]); assert.equal(await m.p.locator(m.A + ".cd-thread .cd-user .cd-bubble").count(), 1, "the note is no message of its own"); assert.doesNotMatch(await m.p.innerText(m.A + ".cd-thread"), /Denied:|Allowed:/); await m.end();
 });
 
 test("AC8 two at once: each has its own card or waits its turn, one press answers one; a card of its own (a plan, a payment, a code) is not this one", { skip, timeout: 60e3 }, async () => {
