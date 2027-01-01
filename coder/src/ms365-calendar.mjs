@@ -127,6 +127,11 @@ async function event(g, a, edit = true) {
   if (!a.whole_series && (e.type === "seriesMaster" || e.recurrence)) throw new Say("Not done: that id is the whole series. For all of it give \"whole_series\": true; for one of them take its id from list_events.");
   if (a.whole_series && e.seriesMasterId) e = await g.get(cal.one(e.seriesMasterId), q, ID); return { ...e, at: cal.one(e.id), cal };
 }
+/** Whether an event that repeats like this (`p`, its pattern) can fall on the day of `ms`. */
+function falls(p, ms, tz) {
+  const day = dayOf(ms, tz), [y, m, d] = day.split("-").map(Number), on = !(p.daysOfWeek || []).length || p.daysOfWeek.some((x) => small(x) === WEEK[new Date(day + "T00:00:00Z").getUTCDay()]), type = small(p.type);
+  if (/yearly$/.test(type) && p.month && p.month !== m) return false; return /^absolute/.test(type) ? !p.dayOfMonth || p.dayOfMonth === d || (p.dayOfMonth > d && d === new Date(Date.UTC(y, m, 0)).getUTCDate()) : on;
+}
 async function change(g, a) {
   const tz = zoneOf(a.time_zone), e = await event(g, a), out = {}, had = others(e); if (e.isOrganizer === false) throw new Say("Not done: only " + person(e.organizer) + ", who organizes it, can change it. Write to them, or answer the invite with answer_invite.");
   if (a.new_title) out.subject = a.new_title; if (a.location !== undefined && a.location !== null) out.location = { displayName: a.location };
@@ -141,6 +146,8 @@ async function change(g, a) {
       const long = !a.end ? e0 - s0 : a.start ? n.ms - s.ms : on(n.ms, over ? nextDay(s0, tz) : s0) - s0; s = { ms: a.start ? on(s.ms) : s0 }; n = { ms: s.ms + long };
       // (Looked at from far away it may be another day there: then it would be moved to a day it doesn't repeat on.)
       const p = e.recurrence.pattern || {}, wd = WEEK[new Date(dayOf(s.ms, tz) + "T00:00:00Z").getUTCDay()]; if (p.type === "weekly" && (p.daysOfWeek || []).length && !p.daysOfWeek.some((d) => small(d) === wd)) throw new Say("Not done: in the time zone " + tz + " this series falls on a " + wd[0].toUpperCase() + wd.slice(1) + ", but it repeats on " + p.daysOfWeek.join(", ") + ". Give its times in the time zone it was made in.");
+      // (A day it doesn't fall on is asked for because the days are meant to change, and the card says that day. Only the time would have: so nothing is done.)
+      if (a.start ? !falls(p, when(a.start, tz, "start").ms, tz) : !falls(p, when(a.end, tz, "end").ms - 1, tz) && !falls(p, when(a.end, tz, "end").ms - DAY, tz)) throw new Say("Not done: that isn’t a day of this series, and the days of a whole series can’t be changed here, only its time. Repeats: " + repeatSaid(e.recurrence) + ". For another time give one of its own days with the new time; for other days cancel it and make a new one.");
     }
     const end = n ? (all ? nextDay(n.ms, tz) : n.ms) : all ? (e.isAllDay ? when(new Date(Date.parse(dayOf(s.ms, tz) + "T00:00:00Z") + Math.round((e0 - s0) / DAY) * DAY).toISOString().slice(0, 10), tz, "end").ms : nextDay(s.ms, tz)) : s.ms + (e0 - s0); if (end <= s.ms) throw new Say("Not done: it ends before it begins.");
     Object.assign(out, stamped(s.ms, end, all, tz, e.recurrence));

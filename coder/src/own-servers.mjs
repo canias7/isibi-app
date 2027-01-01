@@ -73,7 +73,7 @@ export function wrongIn(schema, v, at = "") {
     if (Array.isArray(x)) {
       if (s.maxItems && x.length > s.maxItems) return "\"" + here(k) + "\" has too many: at most " + s.maxItems;
       if (s.minItems && x.length < s.minItems) return "\"" + here(k) + "\" is empty";
-      for (const [i, y] of s.items ? x.entries() : []) { const n = here(k) + "[" + i + "]"; if (s.items.type && !fits(s.items.type, y)) return "\"" + n + "\" is not right: it has to be " + [].concat(s.items.type).join(" or "); if (s.items.type === "object") { const w = wrongIn(s.items, y, n); if (w) return w; } }
+      for (const [i, y] of s.items ? x.entries() : []) { const n = here(k) + "[" + i + "]"; if (s.items.type && !fits(s.items.type, y)) return "\"" + n + "\" is not right: it has to be " + [].concat(s.items.type).join(" or "); if (s.items.enum && !s.items.enum.includes(y)) return "\"" + n + "\" has to be one of " + s.items.enum.map((w) => "\"" + w + "\"").join(", "); if (s.items.type === "object") { const w = wrongIn(s.items, y, n); if (w) return w; } }
     } else if (s.type === "object" && s.properties) { const w = wrongIn(s, x, here(k)); if (w) return w; }
   }
   return "";

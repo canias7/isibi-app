@@ -57,3 +57,14 @@ test("MC3 a field given as null is one left out, to the tool and on the card, wh
   assert.ok(card("change_event", { ...e, location: "" }).includes("Location: (none)")); assert.ok(card("excel_write", { ...P, start: "A2", rows: [[null, 7]] }).includes("Row 2: (as it is) | 7")); assert.deepEqual(card("excel_change_chart", { ...P, chart: "Chart 1", title: null, place: "H2", range: null }), card("excel_change_chart", { ...P, chart: "Chart 1", place: "H2" }));
 });
 
+test("MC4 a whole series given a day it doesn’t fall on is not changed: only its time would have, and the card said the day", async () => {
+  const { me, call } = rig(), made = async (title, start, end, repeat) => /Id: (\S+)/.exec(await ok(call("create_event", { title, start, end, repeat, time_zone: TZ })))[1], to = (id, title, o) => call("change_event", { id, title, whole_series: true, time_zone: TZ, ...o });
+  const gym = await made("Gym", "2027-01-08T12:00", "2027-01-08T13:00", { every: "week", days: ["friday"] }), was = JSON.stringify(me.events);
+  await bad(to(gym, "Gym", { start: "2027-01-11T13:00" }), /that isn’t a day of this series[\s\S]*every week on friday[\s\S]*cancel it and make a new one/); await bad(to(gym, "Gym", { end: "2027-01-12T15:00" }), /isn’t a day of this series/); assert.equal(JSON.stringify(me.events), was);
+  assert.match(await ok(to(gym, "Gym", { start: "2027-01-15T13:00" })), /whole series: “Gym”, Fri 2027-01-08 13:00 to 14:00/); assert.match(await ok(to(gym, "Gym", { start: "2027-01-22T22:30", end: "2027-01-23T00:30" })), /22:30 to Sat 2027-01-09 00:30/); await ok(to(gym, "Gym", { end: "2027-01-23T01:00" }));
+  const rent = await made("Rent", "2027-01-31T12:00", "2027-01-31T13:00", { every: "month" }); await ok(to(rent, "Rent", { start: "2027-02-28T14:00" })); await bad(to(rent, "Rent", { start: "2027-02-27T14:00" }), /isn’t a day/); const day = await made("Stand-up", "2027-05-04T09:00", "2027-05-04T09:15", { every: "day" }); await ok(to(day, "Stand-up", { start: "2027-05-09T10:00" }));
+  const born = await made("Birthday", "2027-05-04T12:00", "2027-05-04T13:00", { every: "year" }); await ok(to(born, "Birthday", { start: "2028-05-04T14:00" })); await bad(to(born, "Birthday", { start: "2028-06-04T14:00" }), /isn’t a day/);
+  // A day of the week that isn't written as asked for is said, with the ones there are.
+  await bad(call("create_event", { title: "x", start: "2027-01-08T12:00", end: "2027-01-08T13:00", repeat: { every: "week", days: ["Friday"] }, time_zone: TZ }), /"repeat\.days\[0\]" has to be one of "sunday", "monday"/);
+});
+
