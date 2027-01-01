@@ -1427,7 +1427,7 @@ whole-screen tool.
   works). `src/mate-pages.mjs` is what is a Mate's alone: the list, and pages from before (`coder/<uid>/gloopy/pages.json`) coming over when first read, with their id, address, saved
   numbers and people; the old file and its pages stay, marked `moved`, so taking the new rows and the marks away undoes it. `container/mate-page.mjs` is the words and the asks: `page`,
   `page_comments` and `page_data` are Coder's tools told in a Mate's words (`said`), with `live` added; publishing does not ask, a public link, a change to a public page and a delete do.
-  A comment sent to a Mate is a turn of its own. An old page keeps its looser picture rules until its next version. The versions panel is `pageVersions` in `coder.js`, for both lists.
+  A comment sent to a Mate is a turn of its own. An old page keeps its looser picture rules until its next version. The versions window is `pageVersions` in `coder.js`, one for both lists (Coder's was a list under the page until 2027-01-01).
   Not on a Mate's computer of the person's own. Tests: `mate-pages-1228`, `mate-pages-view-1228` (in a browser).
 - **Live pages** (on top of the shared page): `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
   button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.

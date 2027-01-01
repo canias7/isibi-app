@@ -1848,59 +1848,66 @@
     .replace(/[ßæœøłđðþıς‘’“”]|\p{Pd}/gu, (c) => ({ 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', 'ς': 'σ', '‘': "'", '’': "'", '“': '"', '”': '"' }[c] || '-')).normalize('NFC');
   const findWords = (q) => foldText(q).split(/\s+/).filter(Boolean);
   /**
-   * A PAGE'S VERSIONS, under its card in the Pages list and in a Mate's Storage (2026-12-28: one panel for both). `post(body)`: the pages route
-   * of whoever made it; `paint(err)`: draw again; `title(id)`: its name; `restored(data)`: a version was put back.
+   * A PAGE'S VERSIONS, in a window over the Pages list and over a Mate's Storage (one window for both: 2027-01-01; before, Coder's were a list under the
+   * card). `post(body)`: the pages route of whoever made it; `title(id)`: its name; `restored(data)`: a version was put back; `fail(err)`: they could not be
+   * read ("" before asking); `alive()`: whether the page they are opened from is still there.
    */
-  function pageVersions({ post, paint, title, restored }) {
-    let vers = null, verView = null, verDiff = null;
+  function pageVersions({ post, title, restored, fail, alive }) {
+    let W = null, id = '', vers = null, verView = null, verDiff = null;
     // (Pages round 2, 2026-11-30: each kept version's label, View (that version read-only, in a sandboxed frame) and Compare
     // (a line diff of two versions' pages).)
-    const kept = () => ((vers && vers.versions) || []).filter((v) => v.files || Number(v.version) === Number(vers.version));
-    const verOpts = (sel) => kept().map((v) => '<option value="' + Number(v.version) + '"' + (Number(v.version) === sel ? ' selected' : '') + '>Version ' + Number(v.version) + '</option>').join('');
-    const V = { id: '', html: () => '<div class="cd-list-vers">' + (((vers && vers.versions) || []).map((v) => '<div class="cd-list-ver"><span><b>Version ' + Number(v.version) + '</b>' + (v.label ? ' · <span class="cd-list-vlabel">' + esc(v.label) + '</span>' : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
-      (v.files || Number(v.version) === Number(vers.version) ? '<button type="button" class="cd-list-btn" data-pg-view="' + Number(v.version) + '">' + (verView && verView.version === Number(v.version) ? 'Hide' : 'View') + '</button>' : '') +
-      (Number(v.version) === Number(vers.version) ? '<em class="cd-list-tag">Current</em>' : v.files ? '<button type="button" class="cd-list-btn" data-pg-restore="' + Number(v.version) + '">Restore</button>' : '<em class="cd-list-tag">Not kept</em>') + '</div>' +
-      (verView && verView.version === Number(v.version) ? '<div class="cd-list-vview"><small>Version ' + Number(v.version) + ' · read only</small><iframe class="cd-list-vframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Version ' + Number(v.version) + '" src="' + esc(verView.url) + '"></iframe></div>' : '')).join('') || '<p class="cd-list-none">No versions.</p>') +
-      (kept().length > 1 ? '<div class="cd-list-cmp"><span>Compare</span><select data-pg-cmp-a aria-label="Older version">' + verOpts(verDiff ? verDiff.a : Number(kept()[1].version)) + '</select><span>with</span><select data-pg-cmp-b aria-label="Newer version">' + verOpts(verDiff ? verDiff.b : Number(kept()[0].version)) + '</select><button type="button" class="cd-list-btn" data-pg-cmp>Compare</button></div>' : '') +
-      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : verDiff.cut ? 'No differences in the first 4 MB.' : 'No differences.') + '</pre>' : '') + '</div>',
-      async toggle(id) {
-        if (V.id === id) { V.id = ''; return paint(); }
-        const r = await post({ versions: id });
-        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The versions could not be read.');
-        V.id = id; vers = r.data; verView = null; verDiff = null; paint();
-      },
-      bind(body) {
-        body.querySelectorAll('[data-pg-view]').forEach((b) => b.addEventListener('click', async () => {
-          const n = Number(b.dataset.pgView);
-          if (verView && verView.version === n) { verView = null; return paint(); }
-          // (The version itself, opened as it was: a page drawn by its script showed blank, and one over 200,000 characters was
-          // cut off. src/coder-artifacts.mjs `view`.)
-          const r = await post({ view: V.id, version: n });
-          if (r.status !== 200 || !r.data || !r.data.url) return paint((r.data && r.data.error) || 'That version could not be read.');
-          verView = { version: n, url: r.data.url }; paint();
-        }));
-        const cb = body.querySelector('[data-pg-cmp]'); if (cb) cb.addEventListener('click', async () => {
-          const a = Number(body.querySelector('[data-pg-cmp-a]').value), bb = Number(body.querySelector('[data-pg-cmp-b]').value);
-          const of = async (n) => { const r = await post({ source: V.id, version: n }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data : null; };
-          const [ha, hb] = await Promise.all([of(a), of(bb)]);
-          if (ha === null || hb === null) return paint('Those versions could not be read.');
-          verDiff = { a, b: bb, lines: lineDiff(ha.html, hb.html), cut: ha.cut || hb.cut }; paint();
-        });
-        body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
-          const id = V.id, n = Number(b.dataset.pgRestore);
-          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore', true))) return;
-          const r = await post({ restore: id, version: n });
-          if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
-          // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
-          // time, and an open share box's version picker.)
-          const v = await post({ versions: id });
-          if (v.status === 200 && v.data) vers = v.data;
-          verView = null; verDiff = null; restored(r.data);
-          if (window.GFShare && window.GFShare.refresh) window.GFShare.refresh();
-          paint();
-        }));
-      } };
-    return V;
+    const now = () => Number(vers.version), kept = () => (vers.versions || []).filter((v) => v.files || Number(v.version) === now());
+    const btn = (at, n, w) => '<button type="button" class="mks-b is-s" data-pg-' + at + '="' + n + '">' + w + '</button>';
+    const pick = (k, label, sel) => '<select class="mks-sel is-s" data-pg-cmp-' + k + ' aria-label="' + label + '">' + kept().map((v) => '<option value="' + Number(v.version) + '"' + (Number(v.version) === sel ? ' selected' : '') + '>Version ' + Number(v.version) + '</option>').join('') + '</select>';
+    const row = (v) => { const n = Number(v.version), seen = verView && verView.version === n; return '<div class="cd-list-ver"><span dir="auto"><b>Version ' + n + '</b>' + (v.label ? ' · <span class="cd-list-vlabel">' + esc(v.label) + '</span>' : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
+      (v.files || n === now() ? btn('view', n, seen ? 'Hide' : 'View') : '') + (n === now() ? '<em class="cd-list-tag">Current</em>' : v.files ? btn('restore', n, 'Restore') : '<em class="cd-list-tag">Not kept</em>') + '</div>' +
+      (seen ? '<div class="cd-list-vview"><small>Version ' + n + ' · read only</small><iframe class="cd-list-vframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Version ' + n + '" src="' + esc(verView.url) + '"></iframe></div>' : ''); };
+    const html = () => '<div class="cd-list-vers">' + ((vers.versions || []).map(row).join('') || '<p>No versions.</p>') + '</div>' +
+      (kept().length > 1 ? '<div class="cd-list-cmp"><span>Compare</span>' + pick('a', 'Older version', verDiff ? verDiff.a : Number(kept()[1].version)) + '<span>with</span>' + pick('b', 'Newer version', verDiff ? verDiff.b : Number(kept()[0].version)) + '<button type="button" class="mks-b is-s" data-pg-cmp>Compare</button></div>' : '') +
+      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : verDiff.cut ? 'No differences in the first 4 MB.' : 'No differences.') + '</pre>' : '');
+    const paint = (err) => {
+      if (!W || !W.box.isConnected) return; const e = W.box.querySelector('.mks-err'), l = W.box.querySelector('.mks-form'), y = l.scrollTop;
+      e.textContent = err || ''; e.hidden = !err; l.innerHTML = html(); l.scrollTop = y; bind(l);
+    };
+    function bind(body) {
+      body.querySelectorAll('[data-pg-view]').forEach((b) => b.addEventListener('click', async () => {
+        const n = Number(b.dataset.pgView);
+        if (verView && verView.version === n) { verView = null; return paint(); }
+        // (The version itself, opened as it was: a page drawn by its script showed blank, and one over 200,000 characters was
+        // cut off. src/coder-artifacts.mjs `view`.)
+        const r = await post({ view: id, version: n });
+        if (r.status !== 200 || !r.data || !r.data.url) return paint((r.data && r.data.error) || 'That version could not be read.');
+        verView = { version: n, url: r.data.url }; paint();
+      }));
+      const cb = body.querySelector('[data-pg-cmp]'); if (cb) cb.addEventListener('click', async () => {
+        const a = Number(body.querySelector('[data-pg-cmp-a]').value), bb = Number(body.querySelector('[data-pg-cmp-b]').value);
+        const of = async (n) => { const r = await post({ source: id, version: n }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data : null; };
+        const [ha, hb] = await Promise.all([of(a), of(bb)]);
+        if (ha === null || hb === null) return paint('Those versions could not be read.');
+        verDiff = { a, b: bb, lines: lineDiff(ha.html, hb.html), cut: ha.cut || hb.cut }; paint();
+      });
+      body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
+        const n = Number(b.dataset.pgRestore);
+        if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore', true))) return;
+        const r = await post({ restore: id, version: n });
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
+        // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
+        // time, and an open share box's version picker.)
+        const v = await post({ versions: id });
+        if (v.status === 200 && v.data) vers = v.data;
+        verView = null; verDiff = null; restored(r.data);
+        if (window.GFShare && window.GFShare.refresh) window.GFShare.refresh();
+        paint();
+      }));
+    }
+    return async (at) => {
+      fail(''); const r = await post({ versions: at }); if (!alive()) return;
+      if (r.status !== 200 || !r.data) return fail((r.data && r.data.error) || 'The versions could not be read.');
+      id = at; vers = r.data; verView = null; verDiff = null;
+      const name = 'Versions of ' + title(id);
+      W = window.MateMore.over({ cls: 'is-new mm-vers', label: name, html: window.MateSkills.ui.head(name) + '<p class="mks-err" role="alert" hidden></p><div class="mks-form"></div>' });
+      W.box.querySelector('[data-x]').onclick = () => W.close(); W.box.focus({ preventScroll: true }); paint();
+    };
   }
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
@@ -1986,7 +1993,7 @@
       for (const [grid, ids] of [['mine', () => all.filter(hit).map((p) => p.id)], ['shared', () => shared.filter(hit).map((p) => p.url)]]) {
         const g = body.querySelector('[data-grid="' + grid + '"]'); if (!g) continue;
         const ok = on ? new Set(ids()) : null; let some = 0, last = true;
-        for (const c of g.children) { if (c.dataset.pg || c.dataset.pgWin) { last = !ok || ok.has(c.dataset.pg || c.dataset.pgWin); if (last) some++; } if (c.hidden === last) c.hidden = !last; } // (an open Versions goes with its card)
+        for (const c of g.children) { if (c.dataset.pg || c.dataset.pgWin) { last = !ok || ok.has(c.dataset.pg || c.dataset.pgWin); if (last) some++; } if (c.hidden === last) c.hidden = !last; }
         g.hidden = !some; n += some;
         if (grid === 'shared') g.previousElementSibling.hidden = !some;
       }
@@ -2005,7 +2012,7 @@
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     // (A row keeps its "Replies paused" mark when a version is restored.)
-    const V = pageVersions({ post: (b) => call('/pages', { method: 'POST', body: JSON.stringify(b) }), paint: (err) => paint(err), title: (id) => (all.find((x) => x.id === id) || {}).title, restored: (d) => { const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id)); all = sortPages((d.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x))); } });
+    const versionsOf = pageVersions({ post: (b) => call('/pages', { method: 'POST', body: JSON.stringify(b) }), alive: () => body.isConnected, fail: (err) => { if (err || body.querySelector('.cd-list-err')) paint(err); }, title: (id) => (all.find((x) => x.id === id) || {}).title, restored: (d) => { const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id)); all = sortPages((d.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x))); paint(); } });
     let all = [], types = [], filter = '', picking = false, pausedAll = false, read = false; // (read: the list came; before that nothing is said of how many there are)
     // (SORT BY, pages B 2026-12-07: last opened, last updated, name or newest; kept while the page is open: pagesSortBy.)
     const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
@@ -2031,7 +2038,7 @@
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
-            '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (V.id === p.id ? '<div class="cd-pgc-vers">' + V.html() + '</div>' : ''); }).join('') + '</div>'
+            '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>'; }).join('') + '</div>'
           : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
       showFound();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => {
@@ -2076,15 +2083,13 @@
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That could not be changed.');
         { all = sortPages(r.data.pages || []); paint(); }
       }));
-      body.querySelectorAll('[data-pg-vers]').forEach((b) => b.addEventListener('click', () => V.toggle(b.dataset.pgVers)));
-      V.bind(body);
+      body.querySelectorAll('[data-pg-vers]').forEach((b) => b.addEventListener('click', () => { b.closest('.cd-pgc-info').querySelector('.cd-pgc-more').focus({ preventScroll: true }); versionsOf(b.dataset.pgVers); }));
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
         const p = all.find((x) => x.id === b.dataset.pgDel);
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
-        if (V.id === p.id) V.id = '';
         all = sortPages(r.data.pages || []); paint();
         // (The chat under this page stops watching it and drops its pill at once: pagesSeen.)
         pagesSeen(r.data.pages || []); try { draw(); } catch (er) { /* drawn when the page closes */ }

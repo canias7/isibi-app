@@ -1,0 +1,59 @@
+// THE CARDS CODER AND THE MATES BOTH HAVE ARE ONE CARD (2027-01-01): a page's versions and what to know of a connector, in both, on a computer and a phone,
+// light and dark: the same rows, in their places, sizes and colours, and their buttons do what they did. In Chromium, with stand-in servers.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "./phone-site.mjs";
+import { open as coderPage, done as done1 } from "./fixtures/mate-skills-open.mjs";
+import { open as matePage, done as done2 } from "./fixtures/mate-more-open.mjs";
+
+const skip = chromium || process.env.CODER_TESTS_NEED_BROWSER ? false : "no browser here"; after(async () => { for (const d of [done1, done2]) await d(); });
+const DARK = { dark: true, init: "try { localStorage.setItem('gf_theme','dark'); } catch (e) { /* a page's own frame */ }" }, VIEWS = [["computer", {}], ["phone", { phone: true, width: 390, height: 844 }], ["small phone", { phone: true, width: 320, height: 640 }], ["dark", DARK]];
+/** Each row of `sel`: what it is and says, where it stands in the first one, its size, letters and colours. */
+const calm = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => 1)); // (a phone's window comes up from the bottom)
+const rows = async (p, sel) => (await calm(p), p.evaluate((sel) => { const l = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length), o = l[0].getBoundingClientRect(); return l.map((e) => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.tagName, e.children.length ? "" : e.textContent.trim(), ...[r.left - o.left, r.top - o.top, r.width, r.height].map(Math.round), s.font, s.color, s.backgroundColor, s.borderRadius, s.borderTopWidth, s.padding].join(" | "); }); }, sel));
+const fits = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+// ── 197: a page's versions ──
+const H = 36e5, NOW = Date.now(), v = (n, x = {}) => ({ version: n, at: new Date(NOW - (10 - n) * 24 * H).toISOString(), files: 1, ...x });
+/** A page with three versions, its first not kept any more; `posts`: what was asked. */
+function kept() {
+  const k = { posts: [], now: 3, l: [v(3, { label: "With the new flight" }), v(2), v(1, { files: 0 })] };
+  k.answer = (b) => { k.posts.push(b); if (b.versions) return { ok: true, version: k.now, versions: k.l }; if (b.view) return { ok: true, url: "data:text/html," + encodeURIComponent("<h1>Version " + b.version + "</h1>") };
+    if (b.source) return { ok: true, html: "<h1>Trip</h1>\n<p>" + (b.version === 2 ? "Three days" : "Four days") + "</p>" }; if (b.restore) { k.now = 4; k.l = [v(4, { label: "Restored version 2" }), ...k.l]; return { ok: true, pages: PAGES }; } return undefined; };
+  return k;
+}
+const PAGES = [{ id: "p1", title: "Miami trip plan", version: 3, at: NOW - 50 * H, updated: NOW - 2 * H, link: "https://gofarther.test/page/" + "a".repeat(22) }];
+async function versions(who, o) {
+  const k = kept(), x = who === "coder" ? await coderPage({ ...o, at: "/pages", wait: false, answer: (q, b) => (/^GET .*\/pages$/.test(q) ? { ok: true, pages: PAGES, shared: [], types: [] } : /^POST .*\/pages$/.test(q) ? k.answer(b) : undefined) })
+    : await matePage({ ...o, at: "/gloopy/storage", on: (q, b) => (/^POST .*pages/.test(q) ? k.answer(b) : undefined) });
+  const openIt = async () => { if (who === "coder") { await x.p.click('[data-pg-more="p1"]'); await x.p.click('[data-pg-vers="p1"]'); } else { await x.p.click('[data-row="p1"] [data-do="menu"]'); await x.p.click('[data-m="vers"]'); } await x.p.waitForSelector(".mm-vers .cd-list-ver"); };
+  await openIt(); return { ...x, k, openIt };
+}
+const IN = ".mm-vers .mks-box, .mm-vers .mks-box :is(h2, button, select, p, .cd-list-ver, .cd-list-ver *, .cd-list-cmp, .cd-list-cmp *, .cd-list-vview, .cd-list-vview *, .cd-list-diff, .cd-list-diff *)";
+for (const [at, o] of VIEWS) test("SC1 a page's versions are one window for Coder and the Mates (" + at + "): open, with an old one looked at, and with two compared", { skip, timeout: 120e3 }, async () => {
+  const got = [];
+  for (const who of ["coder", "mate"]) {
+    const x = await versions(who, o), { p } = x; try {
+      const a = await rows(p, IN); assert.equal(await p.locator('.mm-vers [role="dialog"]').getAttribute("aria-label"), "Versions of Miami trip plan");
+      // (The buttons stand under one another, and nothing has the browser's own look.)
+      const mid = await p.$$eval(".mm-vers [data-pg-view]", (l) => l.map((e) => e.getBoundingClientRect().left)); assert.equal(new Set(mid).size, 1, "View under View"); assert.equal(await p.$eval(".mm-vers select", (e) => getComputedStyle(e).appearance), "none");
+      if (o.phone) assert.deepEqual(await p.evaluate(() => { const r = document.querySelector(".mm-vers .mks-box").getBoundingClientRect(), b = document.querySelector("[data-pg-cmp]").getBoundingClientRect(), f = document.querySelector(".cd-list-cmp").getBoundingClientRect(); return [r.left, Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), Math.round(f.width - b.width)]; }), [0, 0, 0, 0], "from the bottom of a phone, Compare as wide as its row");
+      await p.click('[data-pg-view="2"]'); await p.frameLocator(".cd-list-vframe").locator("h1").waitFor(); const c = await rows(p, IN); assert.equal(await p.innerText('[data-pg-view="2"]'), "Hide"); await p.click('[data-pg-view="2"]'); await p.waitForSelector(".cd-list-vframe", { state: "detached" });
+      await p.click("[data-pg-cmp]"); await p.waitForSelector(".cd-list-diff"); const d = await rows(p, IN); assert.equal(await p.innerText(".cd-list-diff"), "  <h1>Trip</h1>\n- <p>Three days</p>\n+ <p>Four days</p>"); assert.equal(await fits(p), true);
+      got.push([a, c, d]); assert.deepEqual(x.errors, []);
+    } finally { await x.end(); }
+  }
+  for (const [i, n] of ["open", "looked at", "compared"].entries()) { assert.ok(got[0][i].length > 12, n); assert.deepEqual(got[1][i], got[0][i], at + ", " + n); }
+});
+test("SC2 its keys and buttons, in both: Esc closes it, Restore asks first; the X, a press beside it and Back close it too; one that can't be read is said on the page", { skip, timeout: 120e3 }, async () => {
+  for (const who of ["coder", "mate"]) {
+    const x = await versions(who, {}), { p, k } = x, gone = () => p.waitForSelector(".mm-vers", { state: "detached" }); try {
+      await p.keyboard.press("Escape"); await gone(); assert.ok(await p.evaluate((q) => document.activeElement.matches(q), who === "coder" ? '[data-pg-more="p1"]' : '[data-do="menu"]'), who + ": the keyboard is back at its three dots"); await x.openIt();
+      await p.click('[data-pg-restore="2"]'); await p.click(".cd-sure-ask .cd-sure-yes"); await p.waitForFunction(() => /Version 4 · Restored version 2/.test(document.querySelector(".mm-vers").innerText)); assert.deepEqual(k.posts.find((b) => b.restore), { restore: "p1", version: 2 });
+      assert.deepEqual(await p.$$eval(".mm-vers .cd-list-ver em", (l) => l.map((e) => e.textContent)), ["Current", "Not kept"]);
+      await p.click(".mm-vers [data-x]"); await gone(); await x.openIt(); await p.mouse.click(4, 4); await gone(); await x.openIt(); await p.evaluate(() => history.back()); await gone(); assert.match(new URL(p.url()).pathname, who === "coder" ? /^\/pages$/ : /storage$/, who + ": still on its page");
+      k.answer = null; if (who === "coder") await p.route("**/api/coder/pages", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "The versions are away for a moment." }) })); else await p.route("**/pages**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "The versions are away for a moment." }) }));
+      if (who === "coder") { await p.click('[data-pg-more="p1"]'); await p.click('[data-pg-vers="p1"]'); } else { await p.click('[data-row="p1"] [data-do="menu"]'); await p.click('[data-m="vers"]'); } await p.getByText("The versions are away for a moment.").waitFor(); assert.equal(await p.locator(".mm-vers").count(), 0);
+    } finally { await x.end(); }
+  }
+});

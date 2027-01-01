@@ -1720,17 +1720,12 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 #gfApp .cd-list-main b { font-size: 14px; font-weight: 600; color: #151515; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-list-main span { font-size: 12px; color: #6a6a6a; }
-:is(#gfApp, .mm-vers) .cd-list-tag { font-style: normal; font-size: 11px; color: #545454; border: 1px solid #e8e8e8; border-radius: 999px; padding: 1px 7px; margin-right: 4px; }
-:is(#gfApp, .mm-vers) .cd-list-tag.is-pub { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
 #gfApp .cd-list-pin { font-style: normal; font-size: 11px; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 1px 7px; margin-right: 2px; }
 #gfApp .cd-list-row.is-pinned { background: #fffbeb; }
-#gfApp .cd-list-vers { margin: -2px 0 8px 36px; padding: 6px 10px; border-left: 2px solid #e8e8e8; }
-:is(#gfApp, .mm-vers) .cd-list-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; color: #545454; }
-:is(#gfApp, .mm-vers) .cd-list-ver b { color: #282828; font-weight: 600; }
 #gfApp .cd-list-chat { color: #151515; text-decoration: underline; text-underline-offset: 2px; }
-:is(#gfApp, .mm-vers) .cd-list-btn { flex: none; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 99px; padding: 6px 12px; cursor: pointer; }
-:is(#gfApp, .mm-vers) .cd-list-btn:hover { background: #f5f5f5; }
-:is(#gfApp, .mm-vers) .cd-list-btn.is-del { color: #b42318; }
+#gfApp .cd-list-btn { flex: none; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: #fff; border: 1px solid #d9d9d9; border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+#gfApp .cd-list-btn:hover { background: #f5f5f5; }
+#gfApp .cd-list-btn.is-del { color: #b42318; }
 /* PAGE TYPES (2026-11-30): the Pages list's type filter and "New from template". */
 #gfApp .cd-pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 /* SEARCH PAGES (2026-12-22): the look of "Search chats", with its own ✕ in place of the browser's. */
@@ -1782,9 +1777,8 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-pgc-mi { display: block; text-align: left; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: none; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; text-decoration: none; }
 #gfApp .cd-pgc-mi:hover { background: #f5f5f5; }
 #gfApp .cd-pgc-mi.is-del { color: #b42318; }
-#gfApp .cd-pgc-vers { grid-column: 1 / -1; }
 #gfApp a.cd-list-btn { text-decoration: none; display: inline-flex; align-items: center; }
-:is(#gfApp, .mm-vers) .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6a6a6a; }
+#gfApp .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6a6a6a; }
 #gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }
 @media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }
 /* CODER'S BROWSER, A FLOATING WINDOW IN THE CHAT (owner, 2026-11-30): Gloopy's live view (.cd-web) in a window. */
@@ -1856,15 +1850,6 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-perm-caps { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #474747; }
 #gfApp .cd-perm-caps li { margin: 2px 0; }
 #gfApp .cd-list-cmt { color: #727272; }
-:is(#gfApp, .mm-vers) .cd-list-vlabel { color: #474747; }
-:is(#gfApp, .mm-vers) .cd-list-vview { margin: 4px 0 8px; }
-:is(#gfApp, .mm-vers) .cd-list-vview small { display: block; font-size: 12px; color: #6c6c6c; margin-bottom: 4px; }
-:is(#gfApp, .mm-vers) .cd-list-vframe { width: 100%; height: 260px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; }
-:is(#gfApp, .mm-vers) .cd-list-cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 13px; color: #474747; }
-:is(#gfApp, .mm-vers) .cd-list-cmp select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #e8e8e8; border-radius: 6px; background: #fff; color: #1e1e1e; }
-:is(#gfApp, .mm-vers) .cd-list-diff { max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fbfbfb; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: #474747; }
-:is(#gfApp, .mm-vers) .cd-list-diff .is-add { color: #116329; background: #e6ffec; }
-:is(#gfApp, .mm-vers) .cd-list-diff .is-del { color: #82071e; background: #ffebe9; }
 /* (It always stands in its own holder, `.cd-pwin-host`, on the page. New skill's corners, ground and round buttons, mate-skills.css; on a phone from the bottom. 2026-12-31.) */
 .cd-pwin-host .cd-pwin { position: fixed; top: 84px; right: 40px; width: 440px; height: 420px; z-index: 62; display: flex; flex-direction: column; border-radius: 28px; background: var(--mks-bx); box-shadow: 0 20px 60px #00000033; color: var(--mks-t); overflow: hidden; } /* (z 62 over the backdrop, 61, which is over the Pages view and its main area, 60: live test 2026-12-01, bug E.) */
 .cd-pwin-host .cd-pwin.is-big { top: 50%; left: 50%; right: auto; width: min(760px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); transform: translate(-50%, -50%); }
