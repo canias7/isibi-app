@@ -211,7 +211,7 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     // (2026-12-09, the owner's option E: a run is one card, its phases as nodes; its chevron opens the same panel.)
     await page.waitForSelector("#gfApp .cd-wfc");
     assert.equal(await page.$$eval("#gfApp .cd-wfc", (x) => x.length), 1, "one card for the run's two notes");
-    assert.match(await page.textContent("#gfApp .cd-wfc-hd"), /^audit-routes\s*Workflow · 4 agents · \d+s · \d+ phases?›$/);
+    assert.match((await page.innerText("#gfApp .cd-wfc")).replace(/\s+/g, " "), /^Audit routes › Workflow · 4 helpers · \d+s · \d+ steps? /);
     assert.equal(await page.$("#gfApp .cd-wf"), null);
     await page.waitForSelector("#gfApp .cd-bgline", { timeout: 10000 });
     assert.match(await page.textContent("#gfApp .cd-bgline"), /^1 running task$/);

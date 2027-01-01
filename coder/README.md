@@ -3792,6 +3792,22 @@ Its look without a question (2026-12-31): a file (`.cd-filecard`) and Coder's sh
 gray card for both. A yes or no in a window over the page is one look wherever it comes from (`askSure` and `askChoice` in `coder.js`, `gfDialog.ask` in `gloopys.js`,
 `MateSkills.ui.ask`): "ARE YOU SURE" in `mate-skills.css`, no X. Tests: `test/cards-same-1231.test.mjs`.
 
+**The other cards in a chat** (2026-12-31) have that look as well, the same in Coder and in a Mate's chat. Tests: `test/cards-chat-1231.test.mjs` opens each one in
+both, beside the ask card, on a computer, a phone, a 320px phone and in the dark, and presses every button.
+- A question with choices (`.cd-ask`): its size, its round answer field, and Skip and Submit as its two buttons (`gf-askc-b`); its keys and choices are its own, so it
+  is never a `gf-askc` itself.
+- Something to add or save: connectors (`suggestHTML`), plugins, skills and a skill it wrote (`cardHTML` in `coder-plugins.js`). The title is what the card asks, with the
+  thing's name in everyday letters (`ToolWords.plainName`); its code name is the small line under it. One thing has its button beside Not now; several are rows in the
+  darker box (`.gf-askc-in.is-list`, a row `.gf-askc-it`, its small round button `.gf-askc-s`), and Not now stands under them.
+- A page (`.cd-pagecard`) and a file on the computer (`sentFilesHTML`, one card for each file): a file's gray card, as in a Mate's chat. Pictures and films stay as they are,
+  with no box.
+- News on a page (`noticeCardHTML`) and what was saved in memory are quiet gray lines; a page's address is behind its words, not written out.
+- A workflow (`wfCardHTML`): its phases are "steps" and its agents "helpers". The step it is at has a ring, a running helper's square blinks, and with three steps or more
+  the card is as wide as an answer. The code name is the title's tooltip.
+- A feedback report (`fbFieldsHTML`, typed or in Settings, Help): the fields of an app's form (`.cd-el-in`), round.
+- What is scheduled here (`/scheduled`, `.cd-cron`): the gray card of what is in the context and what its loops used.
+- A chat that is on another computer: its line starts where the answers' words do, as an archived chat's. The downloads in See changes are the small round button.
+
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by
 side, or each on a row of its own where one would stand alone. Tests: `test/cards-two-ask-1231.test.mjs`.

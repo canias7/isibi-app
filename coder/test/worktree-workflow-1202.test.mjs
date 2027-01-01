@@ -152,8 +152,7 @@ test("WW7 personal workflows: kept on the account, listed and run as /<name>, th
   assert.match(routes, /body\.where === "personal"/);
   assert.match(server, /if \(body\.personal === true\) \{ const pw = personalWorkflowFrom\(script\)/);
   assert.match(agent, /personalWorkflowNames\(personalWorkflows\)/);
-  assert.match(page, /data-wf-where="personal"/);
-  assert.match(page, /data-wf-where="project"/);
+  assert.match(page, /const WF_SAVES = \[\['project', [^\n]*\['personal', /); assert.match(page, /data-wf-where="' \+ where \+ '"/);
 });
 
 test("WW8 the monorepo lookup: the nearest .coder/workflows (or .coder/workflows) from the working folder up wins; project before personal", async () => {

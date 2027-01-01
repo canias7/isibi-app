@@ -409,7 +409,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A connector is on or off for all your chats at once: open it under Plugins, Connectors, and use its switch.
 
-- When what you ask for needs a service you haven't connected (check my Linear issues, what's in my inbox), Coder can show a Suggested connectors card: the ones in Discover that fit, three at most, each with Connect. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set Suggest connectors to Never on the Permissions page to never see it.
+- When what you ask for needs a service you haven't connected (check my Linear issues, what's in my inbox), Coder can show a card with the ones in Discover that fit, three at most, each with Connect. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set Suggest connectors to Never on the Permissions page to never see it.
 
 - Ask asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one on Allow.
 

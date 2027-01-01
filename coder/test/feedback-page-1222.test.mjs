@@ -107,7 +107,7 @@ test("FO1222 the page: the report form, failed sends, old draft cards, a shared 
     {
       const { bucket } = await chatWith(0), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat("#cdIn"); await a.slash("/bug Grep is slow"); await a.page.waitForSelector('[data-fb-f="w:details"]');
       await a.page.fill('[data-fb-f="w:details"]', "It took a minute.");
-      const press = async () => { await a.page.click("[data-fbw-send]"); await a.page.waitForTimeout(400); return a.page.locator(".cd-fbcard-err").innerText(); }, kept = async () => (await a.page.inputValue('[data-fb-f="w:title"]')) === "Grep is slow" && (await a.page.inputValue('[data-fb-f="w:details"]')) === "It took a minute.";
+      const press = async () => { await a.page.click("[data-fbw-send]"); await a.page.waitForTimeout(400); return a.page.locator(".cd-fbq .gf-askc-err").innerText(); }, kept = async () => (await a.page.inputValue('[data-fb-f="w:title"]')) === "Grep is slow" && (await a.page.inputValue('[data-fb-f="w:details"]')) === "It took a minute.";
       a.fail = 500; const t1 = await press(); check("failed send, the server refused: says why, what was written kept", /was not sent.*storage is not available/.test(t1) && !/draft/i.test(t1) && await kept(), t1);
       a.fail = "offline"; const t2 = await press(); check("failed send, no connection: says so", /couldn’t be reached/.test(t2) && await kept(), t2);
       a.fail = null; await a.page.click("[data-fbw-send]"); await a.page.waitForFunction(() => /Your report was sent/.test(document.body.innerText)); check("then Send sends it", a.sent().length === 1 && a.sent()[0].title === "Grep is slow" && a.sent()[0].transcript === undefined); await a.ctx.close();

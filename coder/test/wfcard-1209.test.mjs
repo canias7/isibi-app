@@ -12,7 +12,6 @@ import { screensDir } from "./shots.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-const DARK = readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8");
 const AGENTS = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -26,14 +25,14 @@ const running = () => ({ runId: "wf-run", name: "audit-routes", description: "Au
 const finished = () => ({ runId: "wf-done", name: "audit-routes", description: "Audit every route", status: "done", phases: PH, agents: [...many("Read docs", [["done", 8]]), ...many("Compare", [["done", 35], ["failed", 1]]), ...many("Report", [["done", 12]])], logs: [], result: "55 routes passed" });
 
 test("WC1 the code: a workflow run is drawn as a card from its phases and each agent's phase, which the agent side sends", () => {
-  assert.match(PAGE, /return wfCardHTML\(v, agents, st, ms, run\) \+/);
+  assert.match(PAGE, /return wfCardHTML\(v, agents, st, ms, String\(v\.runId \|\| ''\)\);/);
   assert.match(PAGE, /function wfPhaseNodes\(v, agents\)/);
   assert.match(PAGE, /class="cd-wfc-chev" data-bg-tr="/, "the chevron opens the run's detail, as View transcript did");
   assert.match(AGENTS, /const row = \{ n: 0, label: [^}]*phase: ph, status: "running"/, "each agent row carries its phase");
   assert.match(AGENTS, /phases: meta0 && Array\.isArray\(meta0\.phaseInfo\)/);
-  for (const sel of [".cd-wfc-cv", ".cd-wfc-nd.is-run", ".cd-wfc-nd.is-wait", ".cd-wfc-sq.is-r", ".cd-wfc-sq.is-f", ".cd-wfc-sq.is-w"]) assert.ok(CSS.includes("#gfApp " + sel + " {"), sel);
+  for (const sel of [".cd-wfc-cv", ".cd-wfc-nd.is-run", ".cd-wfc-sq.is-r", ".cd-wfc-sq.is-f", ".cd-wfc-sq.is-w"]) assert.ok(CSS.includes("#gfApp " + sel + " {"), sel);
   assert.match(CSS, /#gfApp \.cd-wfc-cv \{[^}]*overflow-x: auto/);
-  assert.ok(DARK.includes(".cd-wfc-nd"), "the dark sheet has the card (node make-dark-css.mjs)");
+  assert.doesNotMatch(CSS, /\.cd-wfc[^{]*\{[^}]*(#[0-9a-f]{3,8}\b|rgba?\()/i, "its colours are the ask card's own, light and dark (ask-card.css)");
 });
 
 async function openChat(browser, events, { width = 1100, dark = false } = {}) {
@@ -87,21 +86,20 @@ for (const dark of [false, true]) test("WC2 the page" + (dark ? " (dark)" : "") 
     assert.equal(await cards.count(), 2);
     const run = cards.nth(0), done = cards.nth(1);
     assert.equal(await run.getAttribute("data-st"), "running");
-    assert.ok(await run.locator(".cd-wfc-hd .cd-wfc-spin").count());
-    assert.match(await run.locator(".cd-wfc-sub").textContent(), /^Workflow · 41 agents · 7m \d+s · 3 phases$/);
+    assert.ok(await run.locator(".gf-askc-ic .cd-wfc-spin").count());
+    assert.match(await run.locator(".gf-askc-l").first().textContent(), /^Workflow · 41 helpers · 7m \d+s · 3 steps$/);
     const nodes = await run.locator(".cd-wfc-nd").evaluateAll((l) => l.map((n) => [n.className, n.querySelector(".cd-wfc-nt").textContent, n.querySelector(".cd-wfc-nc").textContent, n.querySelectorAll(".cd-wfc-sq").length]));
-    assert.deepEqual(nodes, [["cd-wfc-nd is-done", "✓Read docs", "8 agents · 8/8", 8], ["cd-wfc-nd is-run", "Compare", "33 agents · 31/33 · 1 failed", 33], ["cd-wfc-nd is-wait", "○Report", "0 agents · 0/0", 0]]);
+    assert.deepEqual(nodes, [["cd-wfc-nd is-done", "✓Read docs", "8 of 8 helpers done", 8], ["cd-wfc-nd is-run", "Compare", "31 of 33 helpers done · 1 failed", 33], ["cd-wfc-nd is-wait", "○Report", "Not started yet", 0]]);
     assert.equal(await run.locator(".cd-wfc-nd .cd-wfc-sq.is-r").count(), 2);
     assert.equal(await run.locator(".cd-wfc-sq.is-f").count(), 1);
     assert.equal(await run.locator(".cd-wfc-ln").count(), 2, "arrows between the phases");
     assert.equal(await done.getAttribute("data-st"), "done");
-    assert.match(await done.locator(".cd-wfc-hd").textContent(), /^✓audit-routes\s*Workflow · 56 agents · \d+s · 3 phases›$/);
-    assert.deepEqual(await done.locator(".cd-wfc-nc").allTextContents(), ["8 agents · 8/8", "36 agents · 36/36 · 1 failed", "12 agents · 12/12"]);
+    assert.equal(await done.locator(".gf-askc-h").textContent(), "✓Audit routes›"); assert.match(await done.locator(".gf-askc-l").first().textContent(), /^Workflow · 56 helpers · \d+s · 3 steps$/);
+    assert.deepEqual(await done.locator(".cd-wfc-nc").allTextContents(), ["8 of 8 helpers done", "36 of 36 helpers done · 1 failed", "12 of 12 helpers done"]);
     assert.equal(await done.locator(".cd-wfc-nd.is-done").count(), 3);
-    assert.ok(await page.locator(".cd-wf-save").count() >= 1, "a finished run keeps its Save buttons");
-    const look = await run.locator(".cd-wfc-nd.is-run").evaluate((n) => [getComputedStyle(n).borderTopColor, getComputedStyle(n.closest(".cd-wfc")).backgroundColor]);
-    if (!dark) assert.equal(look[0], "rgb(37, 99, 235)");
-    if (dark) assert.notEqual(look[1], "rgb(255, 255, 255)", "the card is dark in the dark theme");
+    assert.deepEqual([await done.locator("[data-wf-save]").count(), await run.locator("[data-wf-save]").count()], [2, 0], "a finished run keeps its Save buttons");
+    const look = await run.locator(".cd-wfc-nd.is-run").evaluate((n) => [getComputedStyle(n).boxShadow, getComputedStyle(n.closest(".cd-wfc")).backgroundColor]);
+    assert.match(look[0], /inset/, "a ring on the step it is at"); assert.equal(look[1], dark ? "rgb(49, 49, 49)" : "rgb(239, 239, 239)", "the ask card's gray");
     assert.doesNotMatch(await page.textContent("#cdLog"), /Claude|Anthropic/);
     await shotOf(page, dark ? "wfcard-live-dark-1209.png" : "wfcard-live-1209.png");
     await run.locator(".cd-wfc-chev").click();

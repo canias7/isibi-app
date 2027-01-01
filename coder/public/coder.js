@@ -1525,7 +1525,9 @@
     return { notes: head.split('\n').filter((l) => /^- /.test(l)).map((l) => l.replace(/^- \S+: /, '').replace(/^- /, '')), rest: cut < 0 ? '' : body.slice(cut + 2).trim() };
   }
   function noticeCardHTML(notes) {
-    return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(/https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/) || [])[0]; return '<div class="cd-noticecard-row"><span class="cd-noticecard-ic">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(n.slice(0, 300)) + '</span>' + (u && pageLinkOk(u) ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</div>'; }).join('') + '</div>';
+    // (One quiet line each, the page's address only behind "Open page". 2026-12-31.)
+    const PAGE_AT = /https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/;
+    return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(PAGE_AT) || [])[0], link = u && pageLinkOk(u), t = link ? n.replace(u, '\n').replace(/\s*\(\s*\)|:?\s*\n/, '').trim() : n; return '<p class="cd-noticecard-row"><span class="cd-noticecard-ic" aria-hidden="true">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(t.slice(0, 300)) + ' ' + (link ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</span></p>'; }).join('') + '</div>';
   }
   // THE PAGE CARD'S SMALL PREVIEW SHOWS ONLY ONCE THE PAGE HAS DRAWN (2026-12-11, live in the desktop app: the card's
   // preview was an empty grey box). Under it is the page icon; the frame fades in over it when the page inside has content,
@@ -5975,22 +5977,21 @@
     const st = v.status === 'running' ? 'running' : v.status === 'done' ? 'done' : String(v.status || 'failed');
     const starts = agents.map((a) => Number(a.at) || 0).filter(Boolean);
     const ms = st === 'running' ? Number(v.at) || (starts.length ? Math.min(...starts) : 0) : agents.reduce((n, a) => Math.max(n, Number(a.ms) || 0), 0);
-    // (A FINISHED RUN'S SAVE BUTTONS ON ITS LINE, live test 1203b: the chat draws this line, not wfHTML's block, so its Save
-    // buttons were nowhere in the chat. None while it runs.)
-    const run = String(v.runId || '');
-    return wfCardHTML(v, agents, st, ms, run) + (st !== 'running' && run ? wfSaveBarHTML(run) : '');
+    // (A FINISHED RUN'S SAVE BUTTONS ARE ON ITS CARD, live test 1203b. None while it runs.)
+    return wfCardHTML(v, agents, st, ms, String(v.runId || ''));
   }
   // ── A WORKFLOW RUN AS A CARD, ITS PHASES AS NODES LEFT TO RIGHT (2026-12-09, the owner's pick: option E of
   // docs/mockups/wfcard-1209.html, docs/screens/wfcard-E-1209.png) ──
-  // Spinner or check, the name, "Workflow · N agents · time · K phases", a chevron that opens the run's detail (the background
-  // panel, as View transcript did). Below, a dotted panel: one small card per phase joined by arrows, each with its agents'
-  // counts and one square per agent (dark done, blue running, red failed, outline waiting). From the run's view: its phases and
-  // each agent's phase (coder-agents.mjs). The panel scrolls sideways when the run is wide.
+  // The ask card's gray (2026-12-31), in everyday words: an agent is a helper here, a phase a step. Spinner or check, the name in
+  // words, "Workflow · N helpers · time · K steps", a chevron that opens the run's detail (the background panel, as View transcript
+  // did). Below, in the darker box: one small card per step joined by arrows, each with its helpers' counts and one square per
+  // helper (dark done, blinking running, red failed, outline waiting). From the run's view: its phases and each agent's phase
+  // (coder-agents.mjs). The box scrolls sideways when the run is wide.
   const WF_SQ = { done: 'd', cached: 'd', running: 'r', failed: 'f' };
   function wfPhaseNodes(v, agents) {
     const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title).map((x) => ({ title: String(x.title), list: agents.filter((a) => a.phase === x.title) }));
     const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
-    if (loose.length || !phases.length) phases.push({ title: phases.length ? 'Other' : 'Agents', list: loose });
+    if (loose.length || !phases.length) phases.push({ title: phases.length ? 'Other' : 'Helpers', list: loose });
     return phases.map((g) => {
       const fail = g.list.filter((a) => a.status === 'failed').length, fin = g.list.filter((a) => a.status !== 'running').length;
       const s = g.list.some((a) => a.status === 'running') ? 'run' : g.list.length ? 'done' : 'wait';
@@ -6001,23 +6002,26 @@
     const nodes = wfPhaseNodes(v, agents);
     const icon = (s) => s === 'run' ? '<span class="cd-wfc-spin" role="img" aria-label="running"></span>' : s === 'done' ? '<span class="cd-wfc-ok" role="img" aria-label="done">✓</span>' : s === 'bad' ? '<span class="cd-wfc-bad" role="img" aria-label="' + esc(st) + '">✕</span>' : '<span class="cd-wfc-o" role="img" aria-label="waiting">○</span>';
     const time = st === 'running' ? (Number(ms) > 0 ? '<span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? hlTime(ms) : '';
-    const sub = ['Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), time, nodes.length + ' phase' + (nodes.length === 1 ? '' : 's')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
+    const many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const sub = ['Workflow', many(agents.length, 'helper'), time, many(nodes.length, 'step')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
     const node = (g, i) => (i ? '<span class="cd-wfc-ln' + (g.s !== 'wait' ? ' is-on' : '') + '" aria-hidden="true"></span>' : '') +
       '<div class="cd-wfc-nd is-' + g.s + '" data-phase="' + esc(g.title) + '"><div class="cd-wfc-nt">' + icon(g.s) + '<span>' + esc(g.title) + '</span></div>' +
-      '<div class="cd-wfc-nc">' + g.list.length + ' agent' + (g.list.length === 1 ? '' : 's') + ' · ' + g.fin + '/' + g.list.length + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
+      '<div class="cd-wfc-nc">' + (g.list.length ? g.fin + ' of ' + many(g.list.length, 'helper') + ' done' : 'Not started yet') + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
       (g.list.length ? '<div class="cd-wfc-grid">' + g.list.map((a) => '<span class="cd-wfc-sq is-' + (WF_SQ[a.status] || 'w') + '" data-tip="' + esc(String(a.label || '') + ' · ' + (WF_STATUS[a.status] || a.status || '')) + '"></span>').join('') + '</div>' : '') + '</div>';
-    return '<div class="cd-wfc" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="cd-wfc-hd">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') +
-      '<div class="cd-wfc-tx"><div class="cd-wfc-tt">' + esc(v.name || v.description || run || 'Workflow') + '</div><div class="cd-wfc-sub">' + sub + '</div></div>' +
-      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" data-tip="Open the workflow">›</button></div>' +
-      '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) + '</div>';
+    const name = String(v.name || ''), said = S.wfSaved && S.wfSaved[run];
+    return '<div class="gf-askc cd-wfc' + (nodes.length > 2 ? ' is-wide' : '') + '" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="gf-askc-h"><span class="gf-askc-ic">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') + '</span>' +
+      '<b class="gf-askc-q"' + (name ? ' data-tip="' + esc(name) + '"' : '') + '>' + esc(/^[\w.-]+$/.test(name) && window.ToolWords ? window.ToolWords.plainName(name) : name || v.description || 'Workflow') + '</b>' +
+      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" data-tip="Open the workflow">›</button></div><p class="gf-askc-l">' + sub + '</p>' +
+      '<div class="gf-askc-in is-all cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) +
+      (st !== 'running' && run ? '<div class="gf-askc-b">' + WF_SAVES.map(([where, tip, label]) => '<button type="button" class="gf-askc-no" data-wf-save="' + esc(run) + '" data-wf-where="' + where + '" data-tip="' + tip + '">' + label + '</button>').join('') + '</div>' + (said ? '<p class="gf-askc-l">' + esc(said) + '</p>' : '') : '') + '</div>';
   }
   // ONE AGENT OF A RUNNING WORKFLOW STOPPED FROM ITS CARD (batch 8 WR3, 2026-12-09; the reference app: "stop one running agent
-  // of a workflow while the others continue"): under the phases, each running agent with a Stop button; the others go on.
+  // of a workflow while the others continue"): under the steps, each running helper with a Stop button; the others go on.
   function wfRunningHTML(agents, st, run) {
     if (st !== 'running' || !run) return '';
     const live = agents.filter((a) => a && a.status === 'running' && Number(a.n) > 0);
     if (!live.length) return '';
-    return '<div class="cd-wfc-run">' + live.slice(0, 20).map((a) => '<div class="cd-wfc-ra"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><span class="cd-wfc-rl">' + esc(String(a.label || 'agent ' + a.n)) + '</span><button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(run + ':' + a.n) + '" data-tip="Stop this agent; the others go on" aria-label="Stop ' + esc(String(a.label || 'agent ' + a.n)) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button></div>').join('') + (live.length > 20 ? '<div class="cd-wfc-rmore">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
+    return '<div class="gf-askc-in is-list cd-wfc-run">' + live.slice(0, 20).map((a) => { const n = esc(String(a.label || 'Helper ' + a.n)); return '<div class="gf-askc-it"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><div>' + n + '</div><button type="button" class="gf-askc-s" data-wf-stop1="' + esc(run + ':' + a.n) + '" data-tip="Stop this helper; the others go on" aria-label="Stop ' + n + '">Stop</button></div>'; }).join('') + (live.length > 20 ? '<div class="gf-askc-k">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {
@@ -6047,9 +6051,9 @@
   }
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
-  // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
-  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" data-tip="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" data-tip="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
-  const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
+  // (The two save buttons of a workflow run and what its last save said: on the run's card, and as links in the panel's transcript.)
+  const WF_SAVES = [['project', 'Save to .coder/workflows/ in this project: shared with everyone who clones it', 'Save as command'], ['personal', 'Save to your personal workflows: in every project, visible only to you', 'Save as personal command']];
+  const wfSaveButtons = (run) => WF_SAVES.map(([where, tip, label]) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="' + where + '" data-tip="' + tip + '">' + label + '</button>').join(' ') + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   async function wfControl(run, what, btn, p = S.project) {
     const id = p && p.id;
     if (!id) return;
@@ -7041,7 +7045,7 @@
             // option only, not an always-on "Notes:" field.)
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
-        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
+        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns gf-askc-b">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip gf-askc-no" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go gf-askc-yes" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
@@ -7263,8 +7267,8 @@
         out.push('<div class="gf-askc cd-filecard"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.doc + '</span><b class="gf-askc-q">' + esc(e.name || 'File') + '</b></div><p class="gf-askc-l">' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</p><div class="gf-askc-b">' + (preview ? '<button type="button" class="gf-askc-no" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="gf-askc-yes" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div></div>' + fileInline(e, preview, ext));
       }
       else if (e.type === 'sent_files') {
-        // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
-        out.push(sentFilesHTML(e));
+        // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line; a picture floats, another file has a file's gray card.
+        out.push(...sentFilesHTML(e));
       }
       else if (e.type === 'hook') {
         // A WEBHOOK GLOOPY SET UP (2026-11-09: "2"; Grok Bot's routine webhook fields): its address, and its key when the
@@ -7292,8 +7296,8 @@
         out.push('<div class="gf-askc cd-signins" role="group" aria-label="Where ' + meH() + ' is signed in"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.globe + '</span><b class="gf-askc-q">Where ' + meH() + ' is signed in</b></div>' +
           (d.sites.length ? d.sites.map((x) => its(x.site, (HOW[x.how] || 'Signed in') + (x.at ? ' · ' + when(x.at) : ''), '<button type="button" class="gf-askc-no" data-signout="' + esc(x.site) + '" aria-label="' + esc('Sign out of ' + x.site) + '">Sign out</button>')).join('')
             : '<p class="gf-askc-l">' + meH() + ' hasn’t signed in anywhere for you yet.</p>') +
-          (d.saved.length ? '<p class="gf-askc-l gf-askc-s">Saved logins</p>' + d.saved.map((l) => its(l.site, l.username || '', '<button type="button" class="gf-askc-no" data-login-forget="' + esc(l.id) + '" aria-label="' + esc('Forget the login for ' + l.site) + '">Forget</button>')).join('') : '') +
-          '<p class="gf-askc-l gf-askc-s">To sign out of any other site, open Mate settings, then Computer.</p>' +
+          (d.saved.length ? '<p class="gf-askc-l gf-askc-sp">Saved logins</p>' + d.saved.map((l) => its(l.site, l.username || '', '<button type="button" class="gf-askc-no" data-login-forget="' + esc(l.id) + '" aria-label="' + esc('Forget the login for ' + l.site) + '">Forget</button>')).join('') : '') +
+          '<p class="gf-askc-l gf-askc-sp">To sign out of any other site, open Mate settings, then Computer.</p>' +
           (newest && S.signinsMsg ? '<p class="gf-askc-err" role="alert">' + esc(meSay(S.signinsMsg)) + '</p>' : '') + '</div>');
       }
       else if (e.type === 'schedules') {
@@ -7318,7 +7322,7 @@
             (newest ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sched-run="' + esc(x.id) + '"' + (S.running ? ' disabled' : '') + '>Run now</button><button type="button" class="gf-askc-no" data-sched-' + (x.paused ? 'resume' : 'pause') + '="' + esc(x.id) + '">' + (x.paused ? 'Resume' : 'Pause') + '</button><button type="button" class="gf-askc-no" data-sched-edit="' + esc(x.name) + '">Edit</button><button type="button" class="gf-askc-no cd-sched-del" data-sched-remove="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Delete</button></div>' : '') + '</div>').join('')
             : '<p class="gf-askc-l">No schedules yet. Ask ' + meH() + ' to do something every day or week.</p>') +
           // RECENT RUNS, each with how it went (Grok Bot's run history: Running, Succeeded or Failed, with the reason).
-          (d.log.length ? '<p class="gf-askc-l gf-askc-s">Recent runs</p><div class="gf-askc-in is-all cd-scheds-log">' + d.log.slice(-6).reverse().map((l) => '<div>' + esc(when(l.at)) + ' · ' + esc(l.name) + ' · ' + runWords(l, d.log) + '</div>').join('') + '</div>' : '') +
+          (d.log.length ? '<p class="gf-askc-l gf-askc-sp">Recent runs</p><div class="gf-askc-in is-all cd-scheds-log">' + d.log.slice(-6).reverse().map((l) => '<div>' + esc(when(l.at)) + ' · ' + esc(l.name) + ' · ' + runWords(l, d.log) + '</div>').join('') + '</div>' : '') +
           (newest && S.schedMsg ? '<p class="gf-askc-err" role="alert">' + esc(S.schedMsg) + '</p>' : '') +
           (newest ? '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-sched-all="' + (d.paused ? 'resume' : 'pause') + '">' + (d.paused ? 'Resume all' : 'Pause all') + '</button></div>' : '') + '</div>');
       }
@@ -7335,10 +7339,10 @@
         // (Each page's own link, 2026-11-30: a Coder page opens in a new tab, full screen, and Copy link copies its link. A card
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
-        const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
+        const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="gf-askc-no" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
         // (Gloopy's pages too, 2026-11-30: the same Copy link and Open in chat; the link is asked for the first time.)
-        const btns = own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
-          : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
+        const btns = own ? '<button type="button" class="gf-askc-no" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="gf-askc-yes" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
+          : '<button type="button" class="gf-askc-no" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="gf-askc-yes" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
         // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open in
         // chat, which shows the page in a small window over the chat.)
         const facts = e.artifact ? [Number(e.version) > 0 ? 'Version ' + Number(e.version) : '', Number(e.comments) > 0 ? Number(e.comments) + ' comment' + (Number(e.comments) === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') : '';
@@ -7348,7 +7352,9 @@
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
         const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb' + (window.gfThumbs && window.gfThumbs.has(own) ? ' class="is-shown"' : '') + ' tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
-        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
+        // (A file's gray card, with the page's picture at its left while it has one. 2026-12-31.)
+        const says = '<b class="gf-askc-q">' + esc(e.title || kind) + '</b>', under = '<p class="gf-askc-l">' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</p>' + (facts ? '<p class="gf-askc-l cd-pagecard-facts">' + esc(facts) + '</p>' : '');
+        out.push('<div class="gf-askc cd-pagecard"><div class="gf-askc-h">' + (thumb ? thumb + '<div class="cd-pagecard-txt">' + says + under + '</div></div>' : '<span class="gf-askc-ic" aria-hidden="true">' + ICON.page + '</span>' + says + '</div>' + under) + (gone ? '' : '<div class="gf-askc-b">' + pubLink + btns + '</div>') + '</div>');
       }
       else if (e.type === 'quickstart') {
         // (Page quickstart, pages round 2: what kind of page Coder is making and the type it starts from. Informational.)
@@ -7394,7 +7400,7 @@
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && Array.isArray(e.loopUse)) out.push(usageHTML(e.loopUse));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
-      // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
+      // (A workflow run: one card, drawn where its first note is, from its newest one.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
       else if (e.type === 'note' && typeof e.cloudChat === 'string' && !GLOOPY && window.gfCloudContinue) out.push(window.gfCloudContinue.lineHTML(e));
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
@@ -7955,28 +7961,32 @@
       if (S.project && S.project.id === chat) draw();
     });
   }
+  /** → its blocks, one after the other: pictures and films with what was said about them, and a gray card (as a `file` has) for every other file. */
   function sentFilesHTML(e) {
     const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && f.path).slice(0, 20).map((f) => ({ ...f, display: e.display }));
-    if (!files.length) return '';
-    const chat = (S.project && S.project.id) || '', here = sentHere();
+    if (!files.length) return [];
+    const chat = (S.project && S.project.id) || '', here = sentHere(), cap = String(e.caption || '').slice(0, 1000);
     if (here) sentLook(chat, files);
     const st = S.sentState || {};
     const nameOf = (f) => String(f.name || String(f.path).split(/[\\/]/).pop() || 'file');
-    const badge = (n) => { const x = (/\.([A-Za-z0-9]{1,5})$/.exec(n) || [])[1] || ''; return '<span class="cd-sentf-badge">' + esc(x ? x.toUpperCase() : 'FILE') + '</span>'; };
-    const row = (n, sub, btns) => '<div class="cd-sentf-row">' + badge(n) + '<span class="cd-sentf-t"><b>' + esc(n) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (btns ? '<span class="cd-sentf-btns">' + btns + '</span>' : '') + '</div>';
+    const line = (t) => (t ? '<p class="gf-askc-l">' + esc(t) + '</p>' : '');
+    const card = (n, sub, btns) => ({ card: '<div class="gf-askc cd-filecard cd-sentf-row"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.doc + '</span><b class="gf-askc-q">' + esc(n) + '</b></div>' + line([sub, files.length === 1 ? cap : ''].filter(Boolean).join(' · ')) + (here ? '' : line('Open it on your computer')) + (btns ? '<div class="gf-askc-b">' + btns + '</div>' : '') + '</div>' });
     const one = (f) => {
       const n = nameOf(f);
-      if (!here) return row(n, '', '');
+      if (!here) return card(n, '', '');
       const s = st[sentKey(chat, f.path)] || { wait: true };
-      if (s.gone) return row(n, 'File no longer there', '');
-      if (s.unknown) return row(n, '', '');
+      if (s.gone) return card(n, 'File no longer there', '');
+      if (s.unknown) return card(n, '', '');
       if (s.url && s.url.startsWith('data:video/')) return '<div class="cd-made"><video class="cd-made-v" controls playsinline src="' + esc(s.url) + '" aria-label="' + esc(n) + '"></video><div class="cd-made-l"><span>' + esc(n) + '</span><button type="button" class="cd-made-b" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button></div></div>';
       if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" data-tip="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
       if (s.wait && SENT_PIC.test(f.path) && f.display !== 'attach') return '<div class="cd-sentf-pic is-wait"><span class="cd-sentf-ph" aria-hidden="true"></span><small>' + esc(n) + '</small></div>';
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
-      return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
+      return card(n, size, '<button type="button" class="gf-askc-no" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button><button type="button" class="gf-askc-yes" data-sent-open="' + esc(f.path) + '">Open</button>');
     };
-    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+    const all = files.map(one), res = []; let b = cap && !(all.length === 1 && all[0].card) ? '<p class="cd-sentf-cap">' + esc(cap) + '</p>' : '';
+    const put = () => { if (b) res.push('<div class="cd-sentf">' + b + '</div>'); b = ''; };
+    for (const x of all) { if (x.card) { put(); res.push(x.card); } else b += x; }
+    put(); return res;
   }
   function sentLightboxHTML() {
     const v = S.sentView;
@@ -9067,7 +9077,7 @@
     // COMPARE AGAINST (like the reference app's diff view): the base branch, or any other of the repo's.
     // (WHICH REPOSITORY, in a chat with several. 2026-12-24.)
     // (STARTED FROM SCRATCH, 2026-12-24: no branches to compare; everything it made, and all of it to download.)
-    const bar = p.scratch === true ? '<div class="cd-cpr-patch"><span>This chat has no repository, so its files stay on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdZip"' + (S.zipBusy ? ' disabled' : '') + '>' + (S.zipBusy ? 'Preparing…' : 'Download everything') + '</button></div>' +
+    const bar = p.scratch === true ? '<div class="cd-cpr-patch"><span>This chat has no repository, so its files stay on your cloud computer.</span><button type="button" class="gls-pill is-sm is-main" id="cdZip"' + (S.zipBusy ? ' disabled' : '') + '>' + (S.zipBusy ? 'Preparing…' : 'Download everything') + '</button></div>' +
         (S.zipErr && S.zipErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.zipErr.text) + '</p>' : '')
       : '<div class="cd-compare">' + (more.length ? '<label for="cdChRepo">Repository</label><select id="cdChRepo">' + [p.repo, ...more.map((x) => x.repo)].map((n, i) => '<option value="' + (i ? esc(n) : '') + '"' + (n === (at ? at.repo : p.repo) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' : '') + '<label for="cdCompare">Compare against</label><select id="cdCompare">' +
       list.map((b) => '<option value="' + esc(b) + '"' + (b === pick ? ' selected' : '') + '>' + esc(b) + (b === base ? ' (base)' : '') + '</option>').join('') + '</select></div>';
@@ -9087,7 +9097,7 @@
   /** A repository you can only read: its work stays on the cloud computer, and this gives it to you as one file (back with cloud chats, 2026-12-24). */
   function patchHTML(p) {
     if (GLOOPY || !p.readOnly || p.where === 'local') return '';
-    return '<div class="cd-cpr-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdCprPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
+    return '<div class="cd-cpr-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="gls-pill is-sm is-main" id="cdCprPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
       (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
   }
   /** "Download everything": a chat started from scratch, its files as one zip. */
@@ -9750,13 +9760,14 @@
   // when "Add the conversation" is on, from this chat or this project's chats of the last 24 hours or 7 days.
   const FB_SCOPES = [['chat', 'This chat only'], ['day', 'This project’s chats from the last 24 hours'], ['week', 'This project’s chats from the last 7 days']];
   function fbHistoryHTML(key, st) {
-    return '<label class="cd-fbcard-tr"><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '> Add the conversation to the report</label>' +
-      '<select class="cd-fbcard-scope" data-fb-scope="' + key + '" aria-label="Which conversation"' + (st.transcript === true ? '' : ' disabled') + '>' + FB_SCOPES.map(([v, l]) => '<option value="' + v + '"' + ((st.scope || 'chat') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+    return '<label class="cd-fb-tr"><span>Add the conversation to the report</span><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '></label>' +
+      '<select class="cd-el-in" data-fb-scope="' + key + '" aria-label="Which conversation"' + (st.transcript === true ? '' : ' disabled') + '>' + FB_SCOPES.map(([v, l]) => '<option value="' + v + '"' + ((st.scope || 'chat') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
   }
   function fbFieldsHTML(key, v) {
-    return '<label class="cd-fbcard-f"><span>Title</span><input type="text" maxlength="200" data-fb-f="' + key + ':title" value="' + esc(v.title || '') + '"></label>' +
-      '<label class="cd-fbcard-f"><span>Area</span><input type="text" maxlength="80" data-fb-f="' + key + ':area" value="' + esc(v.area || '') + '" placeholder="A tool, a command, the page…"></label>' +
-      '<label class="cd-fbcard-f"><span>Details</span><textarea rows="5" maxlength="8000" data-fb-f="' + key + ':details">' + esc(v.details || '') + '</textarea></label>';
+    const f = (label, box) => '<label class="cd-el-f"><span class="cd-el-l">' + label + '</span>' + box + '</label>', at = (k, max) => ' class="cd-el-in" maxlength="' + max + '" data-fb-f="' + key + ':' + k + '"';
+    return f('Title', '<input type="text"' + at('title', 200) + ' value="' + esc(v.title || '') + '">') +
+      f('Area', '<input type="text"' + at('area', 80) + ' value="' + esc(v.area || '') + '" placeholder="A tool, a command, the page…">') +
+      f('Details', '<textarea rows="5"' + at('details', 8000) + '>' + esc(v.details || '') + '</textarea>');
   }
   // A FAILED SEND, SAID PLAINLY (2026-12-09): why, and what to do. Pure, so a test can run it.
   function fbFailText(r, timedOut) {
@@ -9931,11 +9942,12 @@
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
   function cronViewHTML(v, i) {
-    const crons = (v.crons || []).map((c) => '<li><div><b>' + esc(c.humanSchedule) + '</b>' + (c.recurring ? '' : ' (once)') + (c.durable ? ' · also after a restart' : '') + ' · next ' + esc(c.next || whenOf(c.nextFireAt)) + '<br><span>' + esc(String(c.prompt).slice(0, 160)) + '</span></div><button type="button" class="gls-pill is-sm" data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel</button></li>').join('');
-    const wake = v.wake ? '<li><div><b>Loop</b> · next ' + esc(whenOf(v.wake.at)) + '<br><span>' + esc(v.wake.reason || '') + '</span></div><button type="button" class="gls-pill is-sm" data-wake-stop="1" data-sched-ev="' + i + '">Stop</button></li>' : '';
+    const li = (head, when, words, button) => '<li><div><b>' + head + '</b><span>' + [when, words].filter(Boolean).join('<br>') + '</span></div><button type="button" class="gls-pill is-sm" ' + button + '</button></li>';
+    const crons = (v.crons || []).map((c) => li(esc(c.humanSchedule) + (c.recurring ? '' : ' (once)'), (c.durable ? 'Also after a restart · next ' : 'Next ') + esc(c.next || whenOf(c.nextFireAt)), esc(String(c.prompt).slice(0, 160)), 'data-cron-cancel="' + esc(c.id) + '" data-sched-ev="' + i + '">Cancel')).join('');
+    const wake = v.wake ? li('Loop', 'Next ' + esc(whenOf(v.wake.at)), esc(v.wake.reason || ''), 'data-wake-stop="1" data-sched-ev="' + i + '">Stop') : '';
     const trig = (v.triggers || []).map((t) => '<li><b>' + esc(t.name) + '</b> · ' + esc(t.schedule) + ' · ' + esc(t.repo) + (t.enabled ? '' : ' · off') + '<br><span>' + esc(String(t.prompt).slice(0, 160)) + '</span> <button type="button" class="cd-sched-btn" data-trig-toggle="' + esc(t.id) + '" data-on="' + (t.enabled ? '1' : '') + '" data-sched-ev="' + i + '">' + (t.enabled ? 'Turn off' : 'Turn on') + '</button> <button type="button" class="cd-sched-btn" data-trig-del="' + esc(t.id) + '" data-sched-ev="' + i + '">Delete</button>' + (t.hooks || []).map((h) => h.source === 'github' ? '<div class="cd-sched-hook">GitHub events on <code>' + esc(h.repo) + '</code>: ' + esc((h.events || []).join(', ')) + (h.calls ? ' · ' + h.calls + ' run' + (h.calls === 1 ? '' : 's') : '') + ' <button type="button" class="cd-sched-btn" data-hook-del="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">Remove</button></div>' : '<div class="cd-sched-hook">Web address: <code>' + esc(h.url) + '</code> ' + (h.hasToken ? '(token made)' : '(no token yet)') + ' <button type="button" class="cd-sched-btn" data-hook-token="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">' + (h.hasToken ? 'New token' : 'Make token') + '</button></div>').join('') + '</li>').join('');
     const token = v.token ? '<p class="cd-sched-token">Token (shown once; send it as Authorization: Bearer): <code>' + esc(v.token) + '</code></p>' : '';
-    return '<div class="cd-sched" role="group" aria-label="Scheduled tasks"><p class="cd-sched-h">This chat\'s scheduled tasks</p>' + (crons || wake ? '<ul>' + crons + wake + '</ul>' : '<p class="cd-sched-none">None.</p>') + '</div>';
+    return '<div class="cd-ctx cd-cron" role="group" aria-label="Scheduled tasks"><div class="cd-ctxc-h"><b>This chat\'s scheduled tasks</b></div>' + (crons || wake ? '<ul class="cd-usage-list">' + crons + wake + '</ul>' : '<p class="cd-ctxc-n">None.</p>') + '</div>';
   }
   async function scheduledCmd(body, at) {
     if (!S.project) return;
@@ -12742,8 +12754,8 @@
     const seen = s ? (s.shown = s.shown || {}) : {}, same = (k, c) => (k.id ? k.id === c.id : sgKey(k.name) === sgKey(c.name));
     let rows = [], none = '', wait = '';
     if (fit) rows = fit.map((k) => ({ k, c: (all || []).find((c) => same(k, c)) }));
-    else if (!all && s && s.err && (sg || !q)) wait = '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</div>';
-    else if (!all || !sg) wait = '<div class="cd-sg-wait">Loading your connectors…</div>';
+    else if (!all && s && s.err && (sg || !q)) wait = '<p class="gf-askc-l cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</p>';
+    else if (!all || !sg) wait = '<p class="gf-askc-l cd-sg-wait">Loading your connectors…</p>';
     else {
       // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
       const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
@@ -12756,14 +12768,16 @@
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
     const row = ({ k, c }) => {
       const st = c ? sgState(c) : 'connect', name = cxApp(c ? c.name : k.name);
-      const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
+      const small = st === 'reconnect' ? '<small class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</small>' : k && Array.isArray(k.for) && k.for.length ? '<small class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</small>' : '';
       const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
-        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>';
+      return { st, html: '<div class="gf-askc-it cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo, c && c.custom) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
+        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="gf-askc-s cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>' };
     };
-    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + (wait || (!rows.length && none ? '<div class="cd-sg-wait">' + none + '</div>' : '') + rows.map(row).join('')) +
-      (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
-      '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
+    // (The gray card of ask-card.js: what it asks on top, the apps in its darker box. 2026-12-31.)
+    const list = wait ? [] : rows.map(row), off = list.filter((x) => x.st !== 'on'), ask = !off.length ? 'Your connectors' : (off.every((x) => x.st === 'connect') ? 'Connect ' : 'Use ') + (off.length === 1 ? 'this app?' : 'one of these apps?');
+    return '<div class="gf-askc cd-sg"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + PL_ICON.plug + '</span><b class="gf-askc-q">' + ask + '</b></div>' + (wait || (list.length ? '<div class="gf-askc-in is-list">' + list.map((x) => x.html).join('') + '</div>' : none ? '<p class="gf-askc-l cd-sg-wait">' + none + '</p>' : '')) +
+      (s && s.note ? '<p class="gf-askc-l cd-sg-note" role="status">' + esc(s.note) + '</p>' : '') +
+      '<div class="gf-askc-b"><button type="button" class="gf-askc-no cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div></div>';
   }
   // (In an app the sign-in opens in the browser and this chat stays: the card said "Opening its sign-in…" for good, given up or signed in. Back here, it is
   // asked again how each connector stands. 2026-12-30.)
@@ -15077,9 +15091,9 @@
       const sc = box.querySelector('[data-fb-scope]'); if (sc) sc.onchange = () => { st.scope = sc.value; };
     };
     const paint = () => {
-      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to ' + (GLOOPY ? 'Go Farther' : 'Coder') + '’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
-        (err ? '<div class="cd-fbcard-err" role="alert">' + esc(err) + '</div>' : '') +
-        '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbw-cancel>Cancel</button><button type="button" class="cd-btn" data-fbw-send>Send</button></div>';
+      box.innerHTML = '<div class="gf-askc cd-fb"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + PL_ICON.pencil + '</span><b class="gf-askc-q">Write a feedback report</b></div><p class="gf-askc-l">It goes to us</p><div class="cd-fb-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
+        (err ? '<p class="gf-askc-err" role="alert">' + esc(err) + '</p>' : '') +
+        '<div class="gf-askc-b"><button type="button" class="gf-askc-no" data-fbw-cancel>Cancel</button><button type="button" class="gf-askc-yes" data-fbw-send>Send</button></div></div>';
       box.querySelectorAll('[data-fb-f]').forEach((el) => { el.oninput = () => { v[el.dataset.fbF.split(':')[1]] = el.value; }; });
       wire();
       box.querySelector('[data-fbw-cancel]').onclick = close;
@@ -15099,7 +15113,7 @@
         if (!box.isConnected) return clearInterval(late);
         if (!S.project) return;
         clearInterval(late);
-        if (!box.querySelector('[data-fb-tr]')) { box.querySelector('.cd-fbcard-form').insertAdjacentHTML('beforeend', fbHistoryHTML('w', st)); wire(); }
+        if (!box.querySelector('[data-fb-tr]')) { box.querySelector('.cd-fb-form').insertAdjacentHTML('beforeend', fbHistoryHTML('w', st)); wire(); }
       }, 200);
     }
   }
@@ -20375,7 +20389,7 @@
     const askNothing = () => { const b = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-btns'); if (b && !b.parentElement.querySelector('.cd-ask-none')) b.insertAdjacentHTML('beforebegin', '<p class="cd-secret-err cd-ask-none" role="alert">Choose an answer, or press Skip.</p>'); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, with the count top-right, red at the limit.)
-    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
+    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
     root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {

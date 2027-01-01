@@ -338,14 +338,14 @@ try {
     await idle(p);
     const outs = outsOf("SETUP-SEND");
     check("sent; the missing one refused by name", /sent/i.test(outs[0] || "") && /gone\.txt/.test(outs[1] || "") && !/^sent/i.test(outs[1] || ""), outs.join(" | ").slice(0, 300));
-    check("the card: the caption, the picture itself, the file with Open and Show", await until(() => p.run("const c = document.querySelector('.cd-sentf'); return !!c && /Two files/.test(c.innerText) && !!c.querySelector('.cd-sentf-img img') && !!c.querySelector('[data-sent-open]') && !!c.querySelector('[data-sent-show]');"), 20000));
+    check("the card: the caption, the picture itself, the file with Open and Show", await until(() => p.run("const c = document.querySelector('.cd-sentf'); return !!c && /Two files/.test(c.innerText) && !!c.querySelector('.cd-sentf-img img') && !!document.querySelector('.cd-sentf-row [data-sent-open]') && !!document.querySelector('.cd-sentf-row [data-sent-show]');"), 20000));
     await p.shot("send-card");
     await p.click(".cd-sentf-img");
     check("a click shows the picture full size", await until(() => p.run("return !!document.querySelector('#cdSentLb img');"), 8000));
     await p.click("#cdSentLbX");
     rmSync(join(proj, "notes.txt"));
     await p.click("[data-sent-open]");
-    check("deleted since: a click on Open says the file is no longer there", await until(async () => /no longer there/.test(await box(p, ".cd-sentf")) || null, 8000), await box(p, ".cd-sentf"));
+    check("deleted since: a click on Open says the file is no longer there", await until(async () => /no longer there/.test(await box(p, ".cd-sentf-row")) || null, 8000), await box(p, ".cd-sentf-row"));
     writeFileSync(join(proj, "notes.txt"), "a note\n");
   });
 

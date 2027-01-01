@@ -2354,14 +2354,14 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.match(ui, /<b>' \+ esc\(o\.label\) \+ '<\/b>' \+ \(o\.description \? '<small>' \+ esc\(o\.description\) \+ '<\/small>' : ''\)/);
   assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer"/); // (its own box with a count: qcard-1211)
   // (Its buttons wait, greyed, once its answer is on its way to a card Coder waits on: 2026-11-14.)
-  assert.match(ui, /data-ask-skip="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Submit' \+ \(many \? ' answers' : ''\) \+ ' <kbd>Ctrl ↵<\/kbd><\/button>/);
+  assert.match(ui, /data-ask-skip="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Skip<\/button><button type="button" class="cd-ask-go gf-askc-yes" data-ask-go="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Submit' \+ \(many \? ' answers' : ''\) \+ ' <kbd>Ctrl ↵<\/kbd><\/button>/);
   assert.match(ui, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
   assert.match(ui, /if \(e\.key === 'Enter' && \(e\.ctrlKey \|\| e\.metaKey\)\) \{ e\.preventDefault\(\); askSend\(\); (return; )?\}/);
   assert.match(ui, /'I skipped your question\. Decide for yourself and go on\.'/);
   assert.match(ui, /x\.picked\.map\(\(v\) => \(v === '__other' \? x\.other\.trim\(\) : String\(\(\(a\.qs\[k\] \|\| \{\}\)\.options \|\| \[\]\)\[Number\(v\)\] \? a\.qs\[k\]\.options\[Number\(v\)\]\.label : ''\)\)\)\.filter\(Boolean\)\.join\(', '\)/, "Other sends what you typed; several choices are sent together (test/questions.test.mjs tries it)");
   assert.match(ui, /typeof o === 'string' \? \{ label: o, description: '' \}/, "questions in older chats still show");
   const css = readFileSync(HERE("public/coder.css"), "utf8");
-  for (const c of [".cd-ask-row{", ".cd-ask-t small{", ".cd-ask-in,", ".cd-ask-btns{", ".cd-ask-go{", ".cd-ask-wait{"]) assert.ok(css.includes(c), c);
+  for (const c of [".cd-ask-row{", ".cd-ask-t small{", ".cd-ask-in,", ".cd-ask-btns .cd-ask-count{", ".cd-ask-go kbd{", ".cd-ask-wait{"]) assert.ok(css.includes(c), c);
   // 3. Undo: the Worker sends the last job that changed files and whether it was the last job.
   assert.deepEqual(lastJobFor({ turn: 5, commits: [{ turn: 3, title: "Add a.txt" }, { turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: true });
   assert.deepEqual(lastJobFor({ turn: 6, commits: [{ turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: false }, "the last job was a review: it changed nothing");

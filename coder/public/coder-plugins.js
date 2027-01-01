@@ -1,8 +1,8 @@
 /*
  * PLUGINS AND SKILLS ON CODER'S PAGE (the owner, 2026-11-23: the reference app's plugin, skill and onboarding tools in Coder;
  * container/coder-plugins.mjs has the tools, src/coder-plugins.mjs the storage). What this file draws:
- *   - the cards in the chat: Suggested plugins (Install, Not now), Suggested skills (Add, Not now), Proposed skills (Edit,
- *     Save, or Delete one of yours, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
+ *   - the cards in the chat: a plugin or a skill to add (Add, Not now), a skill Coder wrote (Edit, Save, or Delete one of
+ *     yours, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
  *   - the Plugins page: its three tabs (hub), and /plugin. From GitHub is from-github.js, Skills mate-skills.js.
  * coder.js calls CoderPluginsUI.init once with what it needs, cardHTML while it draws a chat, and the panels from
  * the sidebar. Buttons are found by their data-cpx attribute, wherever they are.
@@ -67,7 +67,7 @@
   // (Both names of an installed plugin: name and name@marketplace, so a card's either name finds it.)
   const installedSet = (list) => new Set(list.flatMap((p) => [p.name, p.id].filter(Boolean)));
   // (THE SUGGESTION CARD'S WARNING, 2026-12-09: plugins run code with access to your files and shell, as the reference app's.)
-  const CARD_WARN = 'Plugins can run code on your computer, with access to your files and shell. Add only plugins you trust.';
+  const CARD_WARN = 'A plugin can run programs on your computer and open your files. Add only ones you trust.';
   // ── A SKILL'S FORM (the New skill screen, owner-approved drawing, 2026-12-22) ─────────────────────────────────────────────
   // One form for three places: New skill and Edit on the Plugins page, and Edit on a chat's proposed skill. Name, when Coder should
   // use it, what it should do. Saved through POST /owner-skills (src/coder-plugins.mjs saveSkill); a wrong field is said beside it.
@@ -136,11 +136,11 @@
     name: (f) => 'You\u2019ll type this to use it: <b dir="ltr">/' + esc(NAME_OK.test(f.name.trim()) ? f.name.trim() : tidyName(f.name) || 'name') + '</b>' + (f.card && f.orig && !changes(f) ? '. It is saved as a new skill; your /' + esc(f.orig.name) + ' stays as it is.' : ''),
     text: (f) => notesOf(f.text, changes(f) ? f.settings : []),
     err: (f, k) => (f.errs[k] ? esc(f.errs[k]) + (k === 'name' && f.offer ? ' <button type="button" class="skf-link" data-skf-act="offer" data-skf-form="' + esc(f.key) + '">Use ' + esc(f.offer) + '</button>' : '') : ''),
-    all: (f) => (f.conflict === 'changed' ? '<div class="skf-clash" role="alert"><p>/' + esc(f.orig.name) + ' was changed somewhere else since you opened it. Nothing is saved yet.</p><details><summary>See the other one</summary><p><b>' + esc(f.now.name) + '</b> \u00b7 ' + esc(f.now.description) + '</p><pre class="skf-other" tabindex="0" dir="auto">' + esc(f.now.text) + '</pre></details><div class="skf-row">' + actBtn(f, 'mine', 'Save mine over it') + actBtn(f, 'theirs', 'Use the other one') + '</div></div>'
-      : f.conflict === 'gone' ? '<div class="skf-clash" role="alert"><p>/' + esc(f.orig.name) + ' isn\u2019t there any more: it was deleted or renamed somewhere else. What you typed is still here.</p><div class="skf-row">' + actBtn(f, 'asnew', 'Save it as a new skill') + '</div></div>'
+    all: (f) => (f.conflict === 'changed' ? '<div class="skf-clash" role="alert"><p>/' + esc(f.orig.name) + ' was changed somewhere else since you opened it. Nothing is saved yet.</p><details><summary>See the other one</summary><p><b>' + esc(f.now.name) + '</b> \u00b7 ' + esc(f.now.description) + '</p><pre class="skf-other" tabindex="0" dir="auto">' + esc(f.now.text) + '</pre></details><div class="gf-askc-b">' + actBtn(f, 'theirs', 'Use the other one', true) + actBtn(f, 'mine', 'Save mine over it') + '</div></div>'
+      : f.conflict === 'gone' ? '<div class="skf-clash" role="alert"><p>/' + esc(f.orig.name) + ' isn\u2019t there any more: it was deleted or renamed somewhere else. What you typed is still here.</p><div class="gf-askc-b">' + actBtn(f, 'asnew', 'Save it as a new skill') + '</div></div>'
       : f.errs.all ? '<div class="skf-err" role="alert">' + esc(f.errs.all) + '</div>' : ''),
   };
-  const actBtn = (f, act, label) => '<button type="button" class="skf-btn" data-skf-act="' + act + '" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + label + '</button>';
+  const actBtn = (f, act, label, no) => '<button type="button" class="' + (no ? 'gf-askc-no' : 'gf-askc-yes') + '" data-skf-act="' + act + '" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + label + '</button>';
   /** What a skill's text brings that is easy to miss: settings of its own, and characters that don't show. */
   function notesOf(text, keptSettings) {
     const s = settingsIn(text), h = hiddenIn(text), power = s.filter((k) => /^(allowed-tools|hooks)$/.test(k));
@@ -148,14 +148,14 @@
       (s.length ? '<p>The part between the --- lines at the top is its settings: ' + esc(s.join(', ')) + '.' + (power.length ? ' With ' + esc(power.join(' and ')) + ', it can do things without asking you. Save it only if you know what they do.' : '') + '</p>' : '') +
       (h ? '<p>It has ' + num(h) + ' character' + (h === 1 ? '' : 's') + ' that can\u2019t be seen here but Coder reads.</p>' : '');
   }
-  function fieldsHTML(f) {
+  function fieldsHTML(f, notNow) {
     const at = (k) => ' id="' + fid(f, k) + '" data-skf="' + k + '" data-skf-form="' + esc(f.key) + '" aria-describedby="' + (k === 'when' ? '' : fid(f, k + '_hint') + ' ') + fid(f, k + '_err') + '"' + (f.errs[k] ? ' aria-invalid="true"' : '') + (f.busy ? ' readonly' : '') + ' dir="auto"';
     const err = (k) => '<div class="skf-err" id="' + fid(f, k + '_err') + '" data-skf-live="err-' + k + '" role="alert">' + live.err(f, k) + '</div>';
     return '<div class="skf-f"><label for="' + fid(f, 'name') + '">Name</label><div class="skf-hint" id="' + fid(f, 'name_hint') + '" data-skf-live="name">' + live.name(f) + '</div><input type="text" class="skf-in"' + at('name') + ' autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(f.name) + '">' + err('name') + '</div>' +
       '<div class="skf-f"><label for="' + fid(f, 'when') + '">When should Coder use it?</label><input type="text" class="skf-in"' + at('when') + ' autocomplete="off" value="' + esc(f.when) + '">' + err('when') + '</div>' +
       '<div class="skf-f"><label for="' + fid(f, 'text') + '">What should it do?</label><textarea class="skf-in skf-text" rows="6"' + at('text') + (f.h ? ' style="height:' + f.h + 'px"' : '') + '>\n' + esc(f.text) + '</textarea>' + err('text') + '<div class="skf-hint skf-notes" id="' + fid(f, 'text_hint') + '" data-skf-live="text">' + live.text(f) + '</div></div>' +
       '<div data-skf-live="all">' + live.all(f) + '</div>' +
-      '<div class="skf-foot"><button type="button" class="skf-btn" data-skf-act="cancel" data-skf-form="' + esc(f.key) + '">Cancel</button><button type="submit" class="skf-btn skf-go" data-skf-act="save" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving\u2026' : 'Save skill') + '</button></div>';
+      '<div class="gf-askc-b">' + notNow + '<button type="button" class="gf-askc-no" data-skf-act="cancel" data-skf-form="' + esc(f.key) + '">Cancel</button><button type="submit" class="gf-askc-yes" data-skf-act="save" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving\u2026' : 'Save skill') + '</button></div>';
   }
   const formEl = (f) => document.querySelector('.skf[data-form="' + CSS.escape(f.key) + '"]');
   const setHTML = (n, h) => { if (n && n.dataset.was !== h) { n.dataset.was = h; n.innerHTML = h; } };
@@ -281,41 +281,48 @@
     keep(id, { saved: [Number(k)], savedAs: { [k]: n } });
     st.said[id] = '/' + n + ' is saved' + (got.renamed ? ', in place of /' + got.renamed : got.replaced ? ', in place of the one you had' : '') + ': Coder can use it from your next message.';
   }
-  function propHTML(e, key, s, k, closed) {
+  /**
+   * One proposed skill: { ask, html, keys }, what it asks, what is under that and its buttons. Alone on the card (`notNow` is the card's own "Not now")
+   * its question is the card's title and "Not now" stands in its row of buttons; one of several is a part of its own (partHTML). 2026-12-31.
+   */
+  function propHTML(e, key, s, k, closed, notNow) {
     const at = ' data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '"', name = st.as[key + '#' + k] || s.name;
     // (By its place on the card, not its name: two of one name are two. PS14, 2026-12-22.)
-    if (st.done[key + '#' + k] === 'ok' && isSaved(name, true)) return '<div class="cpx-prop">' + rowHTML(ICON.skill, '/' + name, name === s.name ? s.description : '', '', '<span class="cpx-on">Saved</span><button type="button" class="cpx-btn" data-cpx="open-skill"' + at + '>Open</button>') + '</div>';
+    if (st.done[key + '#' + k] === 'ok' && isSaved(name, true)) return { ask: nice(name), html: (name === s.name ? line(s.description) : '') + line('/' + name + ' \u00b7 Saved', 'cpx-on'), keys: '<button type="button" class="gf-askc-yes" data-cpx="open-skill"' + at + '>Open</button>' };
     if (!closed && drafts().forms[propKey(key, k)] && !FORMS.has(propKey(key, k))) propForm(key, k, s).editing = true; // (Being changed when the page was loaded again.)
     const f = FORMS.get(propKey(key, k));
     const to = targetOf(s), b = to ? baseOf(to) : null, was = b && b.rev ? b : null, renames = was && low(was.name) !== low(s.name);
-    const head = was ? '<p class="cpx-prop-is">' + (renames ? 'Renames your skill <b>/' + esc(was.name) + '</b> to <b>/' + esc(s.name) + '</b>.' : 'Replaces your skill <b>/' + esc(was.name) + '</b>.') : '';
-    if (f && f.editing && !closed) return '<div class="cpx-prop">' + (head ? head + '</p>' : '') + '<form class="skf skf-card" novalidate data-form="' + esc(f.key) + '" aria-label="Change the skill before saving it">' + fieldsHTML(f) + '</form></div>';
-    const open = st.skills[key + ':' + k] === undefined ? !closed : !!st.skills[key + ':' + k];
+    const head = was ? (renames ? 'Renames your skill /' + was.name + ' to /' + s.name + '.' : 'Replaces your skill /' + was.name + '.') : '';
     const same = was && !renames && was.description === s.description && was.text.trim() === s.body.trim();
+    const ask = closed || same ? nice(s.name) : renames ? 'Rename your skill ' + nice(was.name) + ' to ' + nice(s.name) + '?' : to ? 'Change your skill ' + nice(s.name) + '?' : 'Save ' + nice(s.name) + ' as a skill?';
+    if (f && f.editing && !closed) return { ask, html: (head ? line(head, 'cpx-prop-is') : '') + '<form class="skf skf-card" novalidate data-form="' + esc(f.key) + '" aria-label="Change the skill before saving it">' + fieldsHTML(f, notNow) + '</form>', keys: '', form: true };
+    const open = st.skills[key + ':' + k] === undefined ? !closed : !!st.skills[key + ':' + k];
     const texts = was && was.text.trim() !== s.body.trim(); // (Only its name or when it is used changes: the text is shown plain.)
     const busy = f && f.busy, wait = b === 'asking', off = busy || wait || b === 'failed';
-    const btns = closed ? '' : same ? '<span class="cpx-on">No changes</span>' : '<button type="button" class="cpx-btn" data-cpx="edit-skill"' + at + (off ? ' disabled' : '') + '>Edit</button><button type="button" class="cpx-btn cpx-go" data-cpx="save-skill"' + at + (off ? ' disabled' : '') + '>' + (busy ? 'Saving\u2026' : was ? 'Save changes' : 'Save') + '</button>';
-    const body = !open ? '' : texts ? '<div class="cpx-body cpx-diff" tabindex="0" role="group" dir="auto" aria-label="The whole instructions, with what changes marked">' + diffLines(was.text.trim(), s.body.trim()).map(lineHTML).join('') + '</div>' : '<pre class="cpx-body" tabindex="0" dir="auto" aria-label="The whole instructions">' + esc(s.body) + '</pre>';
+    const keys = closed || same ? '' : '<button type="button" class="gf-askc-no" data-cpx="edit-skill"' + at + (off ? ' disabled' : '') + '>Edit</button><button type="button" class="gf-askc-yes" data-cpx="save-skill"' + at + (off ? ' disabled' : '') + '>' + (busy ? 'Saving\u2026' : was ? 'Save changes' : 'Save') + '</button>';
+    const body = !open ? '' : texts ? '<div class="gf-askc-in is-all cpx-body cpx-diff" tabindex="0" role="group" dir="auto" aria-label="The whole instructions, with what changes marked">' + diffLines(was.text.trim(), s.body.trim()).map(lineHTML).join('') + '</div>' : '<div class="gf-askc-in is-all cpx-body" tabindex="0" role="group" dir="auto" aria-label="The whole instructions">' + esc(s.body) + '</div>';
     const notes = notesOf(s.body, was ? was.settings : []) + (hiddenIn(s.description) ? '<p>When it is used has characters that can\u2019t be seen.</p>' : '');
-    const whenCh = was && was.description !== s.description ? '<p class="cpx-prop-is">When it is used, until now: <span class="is-out">' + esc(was.description) + '</span></p>' : '';
-    return '<div class="cpx-prop">' + rowHTML(ICON.skill, '/' + s.name, s.description, '', btns) +
-      (head && !same ? head + (texts ? ' What changes is marked below.' : '') + '</p>' : '') + whenCh +
-      (b === 'failed' && !closed ? '<p class="cpx-prop-is cpx-err" role="alert">You have a skill called /' + esc(to) + ' already, and it could not be read, so what would change can\u2019t be shown. <button type="button" class="cpx-link" data-cpx="base-again"' + at + ' data-cpx-name="' + esc(to) + '">Try again</button></p>' : '') +
-      (f && !closed ? ['name', 'when', 'text', 'all'].filter((x) => f.errs[x]).map((x) => '<p class="cpx-prop-is cpx-err" role="alert">' + esc(f.errs[x]) + '</p>').join('') : '') +
-      body + (notes ? '<div class="cpx-prop-is skf-notes">' + notes + '</div>' : '') +
-      '<button type="button" class="cpx-show" data-cpx="show"' + at + ' aria-expanded="' + open + '">' + (open ? 'Hide instructions' : 'Show instructions') + '</button></div>';
+    const whenCh = was && was.description !== s.description ? '<p class="gf-askc-l cpx-prop-is">When it is used, until now: <span class="is-out">' + esc(was.description) + '</span></p>' : '';
+    return { ask, keys, html: line(s.description) + line('/' + s.name + (same && !closed ? ' \u00b7 No changes' : ''), same && !closed ? 'cpx-on' : '') +
+      (head && !same ? line(head + (texts ? ' What changes is marked below.' : ''), 'cpx-prop-is') : '') + whenCh +
+      (b === 'failed' && !closed ? '<p class="gf-askc-err" role="alert">You have a skill called /' + esc(to) + ' already, and it could not be read, so what would change can\u2019t be shown. <button type="button" class="cpx-link" data-cpx="base-again"' + at + ' data-cpx-name="' + esc(to) + '">Try again</button></p>' : '') +
+      (f && !closed ? ['name', 'when', 'text', 'all'].filter((x) => f.errs[x]).map((x) => '<p class="gf-askc-err" role="alert">' + esc(f.errs[x]) + '</p>').join('') : '') +
+      body + (notes ? '<div class="gf-askc-l skf-notes">' + notes + '</div>' : '') +
+      '<button type="button" class="gf-askc-all cpx-show" data-cpx="show"' + at + ' aria-expanded="' + open + '">' + (open ? 'Hide instructions' : 'Show instructions') + '</button>' };
   }
   function removeHTML(key, s, closed) {
-    const at = key + '-' + low(s.name), gone = st.done[at] === 'ok' || (st.saved && !isSaved(s.name, false));
-    return '<div class="cpx-prop">' + rowHTML(ICON.skill, '/' + s.name, s.description, gone ? '' : 'Deleting takes it out of all your chats. It can\u2019t be brought back.', gone ? '<span class="cpx-on">Deleted</span>' : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="remove-skill" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(s.name) + '"' + (st.done[at] === 'busy' ? ' disabled' : '') + '>' + (st.done[at] === 'busy' ? 'Deleting\u2026' : 'Delete') + '</button>') + '</div>';
+    const at = key + '-' + low(s.name), gone = st.done[at] === 'ok' || (st.saved && !isSaved(s.name, false)), busy = st.done[at] === 'busy';
+    return { ask: gone || closed ? nice(s.name) : 'Delete your skill ' + nice(s.name) + '?', html: line(s.description) + line('/' + s.name + (gone ? ' \u00b7 Deleted' : ''), gone ? 'cpx-on' : '') + (gone ? '' : line('Deleting takes it out of all your chats. It can\u2019t be brought back.')),
+      keys: gone || closed ? '' : '<button type="button" class="gf-askc-yes" data-cpx="remove-skill" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Deleting\u2026' : 'Delete') + '</button>' };
   }
-  function proposeHTML(e, key, closed, said, foot) {
+  function proposeHTML(e, key, closed, said, notNow) {
     loadSaved();
     const list = (e.skills || []).map((s) => ({ ...s, name: String(s.name || ''), description: String(s.description || ''), body: String(s.body || '') })), rm = Array.isArray(e.remove) ? e.remove : [];
-    const title = !list.length ? (rm.length === 1 ? 'Delete a skill' : 'Delete skills') : list.every((s, k) => st.done[key + '#' + k] !== 'ok' && targetOf(s)) && !rm.length ? (list.length === 1 ? 'Change a skill' : 'Change skills') : list.length + rm.length === 1 ? 'Proposed skill' : 'Proposed skills';
-    const left = list.some((s, k) => st.done[key + '#' + k] !== 'ok') || rm.some((s) => st.done[key + '-' + low(s.name)] !== 'ok' && isSaved(s.name, true));
-    return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>' + title + '</b>' + (list.length ? '<span class="cpx-sub">Nothing is saved until you press Save. A saved skill works in all your chats.</span>' : '') + '</div>' +
-      list.map((s, k) => propHTML(e, key, s, k, closed)).join('') + rm.map((s) => removeHTML(key, s, closed)).join('') + said + (left ? foot : '') + '</div>';
+    const left = list.some((s, k) => st.done[key + '#' + k] !== 'ok') || rm.some((s) => st.done[key + '-' + low(s.name)] !== 'ok' && isSaved(s.name, true)), no = left ? notNow : '', one = list.length + rm.length === 1;
+    const parts = [...list.map((s, k) => propHTML(e, key, s, k, closed, one ? no : '')), ...rm.map((s) => removeHTML(key, s, closed))], tell = list.length ? line('Nothing is saved until you press Save. A saved skill works in all your chats.') : '';
+    if (one) { const x = parts[0], it = '<div class="cpx-prop">' + x.html + '</div>'; return grayCard(key, ICON.skill, x.ask, x.form ? tell + said + it : it + tell + said + keysHTML(no + x.keys)); } // (being edited, the form has the buttons)
+    const all = closed || !left ? 'Skills' : !list.length ? 'Delete these skills?' : !rm.length && list.every((s, k) => st.done[key + '#' + k] !== 'ok' && targetOf(s)) ? 'Change these skills?' : rm.length ? 'Make these changes to your skills?' : 'Save these skills?';
+    return grayCard(key, ICON.skill, all, tell + parts.map((x) => '<div class="cpx-prop"><b class="cpx-name">' + esc(x.ask) + '</b>' + x.html + keysHTML(x.keys) + '</div>').join('') + said + keysHTML(no));
   }
   /** The proposed-skills card's own buttons. */
   async function propAct(act, b) {
@@ -351,48 +358,51 @@
   }
 
   // ── THE CARDS ─────────────────────────────────────────────────────────────
-  function rowHTML(icon, name, desc, extra, btn) {
-    return '<div class="cpx-row">' + '<span class="cpx-ic">' + icon + '</span><div class="cpx-name"><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>' + btn + '</div>';
+  // Each is the gray card of ask-card.js (2026-12-31): its question is the title, the thing's name in everyday letters, its code name small under it.
+  const nice = (n) => { const s = String(n || '').replace(/^\//, '').replace(/@.*$/, ''), W = window.ToolWords; return W ? W.plainName(s) : s; };
+  const line = (t, cls, role) => (t ? '<p class="gf-askc-l' + (cls ? ' ' + cls : '') + '"' + (role ? ' role="status"' : '') + '>' + esc(t) + '</p>' : ''), keysHTML = (b) => (b ? '<div class="gf-askc-b">' + b + '</div>' : '');
+  const grayCard = (key, icon, title, rest, cls) => '<div class="gf-askc ' + (cls || 'cpx-card') + '"' + (key ? ' data-cpx-card="' + esc(key) + '"' : '') + '><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + icon + '</span><b class="gf-askc-q">' + esc(title) + '</b></div>' + rest + '</div>';
+  /**
+   * What Coder suggests to add: rows of { name, description, code, btn(cls), on }. One: its question is the title and its button stands beside "Not now". Several: a row
+   * each, with a small button of its own, and "Not now" under them.
+   */
+  function suggestCard(key, icon, rows, o) {
+    const open = !o.closed && rows.some((r) => r.ask), small = (r) => '<small class="gf-askc-k">' + esc(r.code) + '</small>';
+    if (rows.length === 1) { const r = rows[0]; return grayCard(key, icon, open ? 'Add ' + nice(r.name) + '?' : nice(r.name), line(o.reason, 'cpx-why') + '<div class="gf-askc-in is-all cpx-row"><div class="cpx-name">' + esc(r.description) + small(r) + '</div></div>' + o.rest + keysHTML(o.notNow + r.btn('gf-askc-yes'))); }
+    return grayCard(key, icon, open ? 'Add any of these ' + o.many + '?' : 'Suggested ' + o.many, line(o.reason, 'cpx-why') + '<div class="gf-askc-in is-list">' + rows.map((r) => '<div class="gf-askc-it cpx-row"><div class="cpx-name"><b>' + esc(nice(r.name)) + '</b>' + esc(r.description) + small(r) + '</div>' + r.btn('gf-askc-s') + '</div>').join('') + '</div>' + o.rest + keysHTML(o.notNow));
   }
   function cardHTML(e) {
     const key = String(e.id || '');
     const closed = st.done[key] === 'closed';
-    const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</div>' : '';
-    const foot = closed ? '' : '<div class="cpx-foot"><button type="button" class="cpx-later" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button></div>';
+    const said = st.said[key] ? '<p class="gf-askc-l cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</p>' : '';
+    const notNow = closed ? '' : '<button type="button" class="gf-askc-no" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button>', added = '<span class="cpx-on">Added</span>';
+    const press = (act, name, words) => (cls) => '<button type="button" class="' + cls + '"' + (act ? ' data-cpx="' + act + '" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(name) + '"' : ' disabled') + '>' + words + '</button>';
     if (e.type === 'plugins_suggest') {
       loadInstalled(false);
       const rows = (e.plugins || []).map((p) => {
         // (Add, then Manage, as the reference app's card: Manage opens the plugin on the Plugins page. 2026-12-09.)
-        const on = p.installed || (st.installed && st.installed.has(p.name)) || st.done[key + ':' + p.name] === 'ok';
+        const on = p.installed || (st.installed && st.installed.has(p.name)) || st.done[key + ':' + p.name] === 'ok', ours = OURS_NOW.has(low(p.name));
         const busy = st.done[key + ':' + p.name] === 'busy';
-        const btn = OURS_NOW.has(low(p.name)) ? '<span class="cpx-on">Added</span>' : on ? '<button type="button" class="cpx-btn" data-cpx="manage" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Manage</button>'
-          : busy ? '<button type="button" class="cpx-btn" disabled>Adding…</button>'
-          : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="install" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Add</button>';
-        return rowHTML(ICON.plug, p.name, p.description, p.name + ': ' + shownContents(p), btn);
-      }).join('');
-      return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Suggested plugins</b><span class="cpx-sub">Adding one turns it on for your account, in every chat, and it stays on until you turn it off.</span></div>' + (e.reason ? '<p class="cpx-why">' + esc(e.reason) + '</p>' : '') + rows +
-        '<p class="cpx-warn cpx-cardwarn">' + esc(CARD_WARN) + '</p>' + said + foot + '</div>';
+        return { name: p.name, description: p.description, code: p.name + ' \u00b7 ' + shownContents(p), ask: !ours && !on, btn: ours ? () => added : on ? press('manage', p.name, 'Manage') : busy ? press('', '', 'Adding\u2026') : closed ? () => '' : press('install', p.name, 'Add') };
+      });
+      return suggestCard(key, ICON.plug, rows, { many: 'plugins', closed, notNow, reason: e.reason, rest: line('Once added, it is on for your account, in every chat, until you turn it off.') + line(CARD_WARN, 'gf-askc-w cpx-warn') + said });
     }
     if (e.type === 'skills_suggest') {
       loadSaved();
-      const rows = (e.skills || []).map((s) => {
-        const on = isSaved(s.name, s.saved || st.done[key + ':' + s.name] === 'ok');
-        return rowHTML(ICON.skill, s.name, s.description, '', on ? '<span class="cpx-on">Added</span>' : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="add-skill" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(s.name) + '">Add</button>');
-      }).join('');
-      return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Suggested skills</b></div>' + (e.reason ? '<p class="cpx-why">' + esc(e.reason) + '</p>' : '') + rows + said + foot + '</div>';
+      const rows = (e.skills || []).map((s) => { const on = isSaved(s.name, s.saved || st.done[key + ':' + s.name] === 'ok'); return { name: s.name, description: s.description, code: '/' + String(s.name).replace(/^\//, ''), ask: !on, btn: on ? () => added : closed ? () => '' : press('add-skill', s.name, 'Add') }; });
+      return suggestCard(key, ICON.skill, rows, { many: 'skills', closed, notNow, reason: e.reason, rest: said });
     }
-    if (e.type === 'skills_propose') return proposeHTML(e, key, closed, said, foot);
+    if (e.type === 'skills_propose') return proposeHTML(e, key, closed, said, notNow);
     // (THE GUIDE'S LINK, 2026-12-22: which project it is for, and Stop sharing, which takes it down. A guide taken down since,
     // here or on its page, is asked about once as the card is drawn, so the card never says a dead link opens.)
     if (e.type === 'guide_shared') {
       const id = guideId(e.url), gone = guideState(id) === 'gone';
       // (In the gray card of ask-card.js, its link in the darker box: on a phone its words stood in a narrow column. 2026-12-31.)
-      const line = (t, role) => '<p class="gf-askc-l"' + (role ? ' role="status"' : '') + '>' + esc(t) + '</p>';
-      const card = (title, rest) => '<div class="gf-askc cpx-guide"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.link + '</span><b class="gf-askc-q">' + title + '</b></div>' + line(String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '')) + rest + '</div>';
+      const card = (title, rest) => grayCard('', ICON.link, title, line(String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '')) + rest, 'cpx-guide');
       if (gone) return card('Onboarding guide no longer shared', line('Its link opens nothing now.'));
       const url = esc(e.url), told = st.said['guide:' + id];
       return card(e.updated ? 'Onboarding guide updated' : 'Onboarding guide shared', line('Anyone signed in to Coder can open this link.' + (e.updated ? ' It is the same link as before.' : '')) +
-        '<div class="gf-askc-in cd-el-url"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a></div>' + (e.keysHidden ? line('A key in the guide was hidden in the shared copy.') : '') + (told ? line(told, true) : '') +
+        '<div class="gf-askc-in cd-el-url"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a></div>' + (e.keysHidden ? line('A key in the guide was hidden in the shared copy.') : '') + (told ? line(told, '', true) : '') +
         '<div class="gf-askc-b">' + (id ? '<button type="button" class="gf-askc-no" data-cpx="guide-stop" data-cpx-guide="' + esc(id) + '">Stop sharing</button>' : '') + '<button type="button" class="gf-askc-yes" data-cpx="copy" data-cpx-url="' + url + '">Copy link</button></div>');
     }
     return '';

@@ -30,10 +30,10 @@ html.ph :is(#gfApp, #gfGloopyApp, .cd-rcv-log) .gf-askc.gf-askc { width: calc(10
 .gf-askc-in .cd-perm-caps { margin: 4px 0 0; padding-left: 18px; white-space: normal; font: inherit; color: inherit; } .gf-askc-in .cd-perm-caps b { display: inline; }
 
 /* Its buttons, and the note. (Three, 2026-12-31: side by side, or, where one would stand alone, each on a row of its own.) */
-.gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3), .gf-askc:not(.is-plan) .gf-askc-b > button:first-child:nth-last-child(3) ~ button { flex-basis: calc((21.4em - 100%) * 999); }
+.gf-askc:not(.is-plan) .gf-askc-b > :is(button, a):first-child:nth-last-child(3), .gf-askc:not(.is-plan) .gf-askc-b > :is(button, a):first-child:nth-last-child(3) ~ button { flex-basis: calc((21.4em - 100%) * 999); }
 .gf-askc button { box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .gf-askc-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; } .gf-askc-b > button { position: relative; flex: 1 1 0; min-width: max-content; min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; white-space: nowrap; } /* (No fixed size: with a phone's text set bigger, two that don't fit side by side stand one under the other.) */
-.gf-askc .gf-askc-no { background: var(--ga-w); color: var(--ga-tx); } .gf-askc .gf-askc-yes { background: var(--ga-k); color: var(--ga-kx); }
+:is(.gf-askc, .cd-ask) .gf-askc-no { background: var(--ga-w); color: var(--ga-tx); } :is(.gf-askc, .cd-ask) .gf-askc-yes { background: var(--ga-k); color: var(--ga-kx); } .cd-ask-btns > button { font-family: inherit; cursor: pointer; } /* (a question's: chat-look.css has the rest of it) */
 @media (hover: hover) { .gf-askc-b > button:not(:disabled):hover { opacity: .86; } .gf-askc .gf-askc-n:hover, .gf-askc .gf-askc-all:hover { color: var(--ga-tx); } }
 .gf-askc-b > button:disabled { opacity: .5; cursor: default; } .gf-askc .gf-askc-yes[data-ask-send]:disabled { opacity: .35; } .gf-askc.is-note .gf-askc-b > button { padding: 4px 6px; } @media (max-width: 380px) { .gf-askc.is-note .gf-askc-b > button { font-size: 14px; } }
 .gf-askc :is(.gf-askc-n, .gf-askc-all) { display: block; width: fit-content; margin: 5px auto -6px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; font-size: 14px; line-height: 20px; color: var(--ga-dm); }
@@ -71,7 +71,7 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 .cd-el-pick:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--ga-k); } .cd-el-pick:has(input:focus-visible) { outline: 2px solid var(--ga-dm); outline-offset: 1px; } .cd-el-pick input { flex: none; margin: 0; accent-color: var(--ga-k); }
 .gf-askc p.cd-el-err { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ga-bad); }
 /* (An address: it opens first, then "I'm done" is the black one.) */
-.gf-askc-b > a.cd-el-open { box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; min-height: 38px; padding: 4px 10px; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; text-decoration: none; }
+.gf-askc-b > a { box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; min-height: 38px; padding: 4px 10px; border-radius: 19px; font-size: 15px; font-weight: 550; line-height: 1.3; text-decoration: none; }
 .gf-askc.gf-askc:not(.is-opened) .cd-el-open, .gf-askc.is-opened.is-opened .cd-el-go { background: var(--ga-k); color: var(--ga-kx); } .gf-askc.is-opened.is-opened .cd-el-open, .gf-askc.gf-askc:not(.is-opened) .cd-el-go { background: var(--ga-w); color: var(--ga-tx); } .gf-askc a.cd-el-open:focus-visible { outline: 2px solid var(--ga-dm); outline-offset: 2px; }
 
 /* A KEY (coder.js keyCardHTML; Coder and a Mate, 2026-12-31): the box for it on the card; how it is sent under Details, in the darker box. */
@@ -81,12 +81,17 @@ html.ph .gf-askc .gf-askc-f textarea { font-size: 16px; } /* (smaller, and an iP
 
 /* A LIST ON THE CARD (2026-12-31; coder.js): what it is and its own button beside it. A Mate's sign-ins, its schedules with what ran, and the address for alerts. */
 .gf-askc-r { display: flex; align-items: center; gap: 10px; margin-top: 12px; } .gf-askc-r > .gf-askc-b { flex: none; margin: 0; } .gf-askc-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .gf-askc-r .gf-askc-b > button, .gf-askc .cd-hook-b > .gf-askc-b > button { padding: 4px 14px; }
-.gf-askc-t b { display: block; font-size: 15px; font-weight: 600; line-height: 21px; } .gf-askc-t small { display: block; font-size: 13.5px; line-height: 1.4; color: var(--ga-dm); } .gf-askc p.gf-askc-l.gf-askc-s { margin-top: 14px; }
+.gf-askc-t b { display: block; font-size: 15px; font-weight: 600; line-height: 21px; } .gf-askc-t small { display: block; font-size: 13.5px; line-height: 1.4; color: var(--ga-dm); } .gf-askc p.gf-askc-l.gf-askc-sp { margin-top: 14px; }
 .cd-scheds-i { margin-top: 14px; } .cd-scheds-i + .cd-scheds-i { margin-top: 18px; } .cd-scheds-i .gf-askc-b { margin-top: 9px; } .cd-scheds-i.is-paused b { color: var(--ga-dm); } .cd-sched-task { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
 .gf-askc .cd-scheds-i > .gf-askc-b > button { flex-basis: min(calc(50% - 4px), max(0px, calc((19.2em - 100%) * 999))); padding: 4px 8px; } .cd-scheds > .gf-askc-b { margin-top: 20px; } .gf-askc .gf-askc-no.cd-sched-del { color: var(--ga-bad); }
 .gf-askc-in.cd-scheds-log { margin-top: 6px; font-size: 13.5px; white-space: normal; } .cd-scheds-log b { display: inline; } .cd-scheds-log > div + div { margin-top: 5px; }
 .gf-askc.cd-hook > .cd-el-f { margin-top: 11px; } .gf-askc-in.cd-hook-b { display: flex; align-items: center; gap: 10px; max-height: none; margin: 0; padding: 6px 6px 6px 12px; border-radius: 25px; white-space: normal; } .cd-hook-b > :first-child { flex: 1 1 auto; min-width: 0; } .cd-hook-b > .gf-askc-b { flex: none; flex-wrap: nowrap; margin: 0; }
 .cd-hook-v { font-size: 14px; word-break: break-all; -webkit-user-select: all; user-select: all; } .cd-hook-no { white-space: nowrap; color: var(--ga-dm); } @media (max-width: 345px) { .gf-askc-in.cd-hook-b { gap: 6px; } .gf-askc-r { gap: 8px; } .gf-askc-r .gf-askc-b > button, .gf-askc .cd-hook-b > .gf-askc-b > button { padding: 4px 9px; } } .cd-hook-how { white-space: normal; } .gf-askc-in.cd-hook-how p + p { margin-top: 8px; }
+/* A LIST IN THE DARKER BOX (2026-12-31: connectors, plugins or skills to add): each thing on a row, its small round button at its right. */
+.gf-askc-in.is-list { display: flex; flex-direction: column; gap: 12px; padding: 11px 12px; max-height: none; overflow: visible; white-space: normal; }
+.gf-askc-it { display: flex; align-items: center; gap: 10px; min-width: 0; } .gf-askc-it > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .gf-askc-it small { font-size: 13.5px; }
+.gf-askc .gf-askc-s { position: relative; flex: none; min-height: 32px; margin: 0; padding: 3px 14px; border: 0; border-radius: 16px; background: var(--ga-w); color: var(--ga-tx); font-size: 14px; font-weight: 550; line-height: 1.3; white-space: nowrap; } .gf-askc .gf-askc-s:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) { .gf-askc .gf-askc-s:not(:disabled):hover { opacity: .86; } } @media (pointer: coarse) { .gf-askc .gf-askc-s::after { content: ""; position: absolute; inset: -6px -4px; } }
 
 /* Answered: one quiet line where it was. */
 .gf-askc-done { margin: 0; padding: 0 14px; font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ga-ld); overflow-wrap: anywhere; } .gf-askc-done b { font-weight: 600; } html { --ga-ld: #666; } html[data-theme="dark"] { --ga-ld: #aaa; }

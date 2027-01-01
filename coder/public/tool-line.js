@@ -121,7 +121,9 @@
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const KEYS = { query: 'Looking for', q: 'Looking for', search: 'Looking for', search_query: 'Looking for', searchquery: 'Looking for', to: 'To', cc: 'Cc', bcc: 'Bcc', url: 'Address', uri: 'Address' };
   const SQL = /^\s*(?:select\b[\s\S]*(?:\bfrom\b|\d)|(?:insert into|update \S+ set|delete from|create (?:table|index|view|policy|function)|alter table|drop (?:table|index|view)|with \S+ as|explain|truncate)\b)/i;
-  const keyName = (k) => KEYS[String(k).toLowerCase()] || cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase().split(' ').map((x) => (CAPS.test(x) ? x.toUpperCase() : x)).join(' '));
+  /** A code name in everyday letters: "pdf-tools" is "PDF tools". */
+  const plainName = (k) => cap(String(k).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase().split(' ').map((x) => (CAPS.test(x) ? x.toUpperCase() : x)).join(' '));
+  const keyName = (k) => KEYS[String(k).toLowerCase()] || plainName(k);
   const SETTING = /(?:^|_)(?:ids?|uuid|guid|cursor|token|limit|offset|page|page_size|per_page|page_number|max|maximum|max_results|min|format|include|includes|exclude|fields?|sort|sort_by|order|order_by|direction|filters?|sorts|options|settings|config|pagination|version|locale|lang|language|timezone|time_zone|tz|type|kind|mode|object|schema|hash|etag|signature|color|icon|cover|archived|url|link|href|uri|slug|ref|key|scope|scopes|dry_run|verbose|depth|response_format|created_time|updated_time|last_edited_time|created_at|updated_at|mime_type|status_code)$/i;
   const CODE = /^(?:[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}|[0-9a-f]{16,}|(?=[^\s]*\d)[A-Za-z0-9_\-+/=]{20,}|[a-z]{1,8}_[A-Za-z0-9]{8,})$/;
   const snake = (k) => String(k).replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/[\s-]+/g, '_').toLowerCase();
@@ -167,7 +169,7 @@
   const bareUrl = (u) => String(u || '').replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
   // (GitHub's own steps whose names are not a verb and its thing.)
   const GITHUB = { 'Push branch': ['push', 'a branch'], 'Pull from GitHub': ['pull', 'from GitHub'], 'Auto-fix': ['change', 'Auto-fix'], Review: ['review', 'a pull request'], 'Security review': ['check', 'the security'] };
-  window.ToolWords = { GITHUB, own, ing, past, toolWords, words, ended, notTaken, STOPPED, summary, json, values, answer, keyName, soft, numbered, bareUrl, TOOLS, SIGNED_OUT };
+  window.ToolWords = { GITHUB, own, ing, past, toolWords, words, ended, notTaken, STOPPED, summary, json, values, answer, keyName, plainName, soft, numbered, bareUrl, TOOLS, SIGNED_OUT };
 
   /** `X`: what coder.js lends it. See `make` there. */
   window.makeToolLine = function (X) {
