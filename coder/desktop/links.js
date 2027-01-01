@@ -142,7 +142,7 @@ function connectorBackOf(raw) {
   const m = /^gofarther:\/\/back\/?\?([^#]{1,8000})$/.exec(String(raw || "")); if (!m) return null;
   const q = new URLSearchParams(m[1]), how = q.get("connector"); if (how !== "finish" && how !== "failed") return null;
   const o = { connector: how }; if (q.get("for") === "mates") o.for = "mates";
-  for (const k of ["code", "state", "iss"]) { const v = q.get(k); if (v) o[k] = v; }
+  for (const k of ["code", "state", "iss"]) { const v = q.get(k); if (v) o[k] = v; } if (how === "failed" && /^[\w.-]{1,40}$/.test(q.get("why") || "")) o.why = q.get("why"); // (why not, in a short code. 2027-01-01)
   return how === "finish" && !(o.code && o.state) ? null : o;
 }
 

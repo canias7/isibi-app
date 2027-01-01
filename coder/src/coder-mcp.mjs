@@ -1576,21 +1576,23 @@ function clientSays(form, client) {
  * that is kept never holds it, and a new secret works for everybody at once. Any other client as it is. With the settings gone nothing is asked and
  * nothing is marked (as when the kept sign-ins can't be opened); with another app in them, the sign-ins made with the old one are over.
  */
-const noOwnKeys = () => Object.assign(new Error(NO_KEY), { noKey: true });
+const noOwnKeys = () => Object.assign(new Error(NO_KEY), { noKey: true, code: "nokey" });
 function ourClient(env, client) {
   if (!client || !client.own) return client;
   const k = ownKeys(env, OWN.find((x) => x.name === client.own));
   if (!k) throw noOwnKeys();
-  if (k.id !== client.id) throw Object.assign(new NeedsSignIn(""), { ended: true });
+  if (k.id !== client.id) throw Object.assign(new NeedsSignIn(""), { ended: true, code: "app" });
   return { id: k.id, secret: k.secret, post: true, own: client.own };
 }
 /** What a sign-in server calls a sign-in that is over, or an app it no longer knows. Any other word (too busy, a trouble of its own) passes. */
 const ENDED = /^(?:invalid_grant|invalid_client|unauthorized_client|incorrect_client_credentials|(?:invalid|bad|expired|revoked)_(?:refresh_)?token|(?:refresh_)?token_(?:expired|revoked|invalid)|invalid_auth|account_inactive)$/i;
 /**
  * WHY A SIGN-IN DID NOT FINISH, as a short code for the page to show (2027-01-01): every failure read the same, "Try again.", and nobody could tell which it was.
- * The service's own number or word for it, or ours ("ended", "browser", "issuer", "removed", "save"). Letters, digits and marks only, never the service's sentence.
+ * The service's own number or word for it, or ours ("ended", "browser", "issuer", "removed", "app", "nokey", "full", "place", "save"). Letters, digits and marks only, never the service's sentence.
  */
 export const signInCode = (...said) => { const all = said.map((x) => String(x || "")), n = /\b[A-Z]{2,12}\d{3,9}\b/.exec(all.join(" ")); return n ? n[0] : (all[0].match(/[A-Za-z0-9_.-]+/g) || []).join("_").slice(0, 40); };
+/** Microsoft's numbers for what passes by itself, whatever word stands beside them (its page of AADSTS codes): nobody's sign-in is over by one. 2027-01-01. */
+const PASSING = /AADSTS(?:50033|50196|70012|90033|90055)\b/;
 async function tokenCall(endpoint, form, client, fetchFn) {
   if (!form.resource) delete form.resource; // (a sign-in that takes none: `noResource`)
   const headers = clientSays(form, client);
@@ -1598,17 +1600,30 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
   // (No redirects on a token call: the code and secrets go only where the server's settings said.)
   try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(SIGNIN_MS) }); } catch { throw Object.assign(new Error("the sign-in server could not be reached"), { code: "unreached" }); }
-  if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
+  if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw Object.assign(new Error("the sign-in server answered with a redirect, which Go Farther does not follow"), { code: "redirect" });
   const j = await jsonUpTo(r);
   // (Our own app there, `own`: only what is about this person's sign-in ends it. Anything about the app itself, like a secret that ran out, would sign
   // everybody out at once: said as a trouble that passes. What the service wrote is kept beside the error, never in its words: approvalIn.)
   if (client.own && (!r.ok || !j || !j.access_token)) {
-    const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said);
-    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said) });
+    const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said) && !PASSING.test(said);
+    throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
   }
   // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
   if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))), code: signInCode((j && j.error) || "http" + r.status) });
   return j;
+}
+/**
+ * THE CODE OF A SIGN-IN FOR ITS TOKEN, ASKED AGAIN where our own app is refused in a way that passes (`soon`, 2027-01-01): for minutes after a new secret is
+ * made, a part of Microsoft doesn't know it yet, and another part answers the same question well. The sign-in was lost by the first no. The code stays
+ * good for a minute, so the tries end before that. What is said in the end is the first no, unless a later one says what the person can do.
+ */
+export const SOON_WAITS = [1000, 2500, 5000];
+async function codeCall(endpoint, form, client, fetchFn) {
+  let first = null;
+  for (let i = 0; ; i++) {
+    try { return await tokenCall(endpoint, { ...form }, client, fetchFn); }
+    catch (e) { first = first || e; if (e && e.soon && i < SOON_WAITS.length) { await pause(SOON_WAITS[i]); continue; } throw e && e.approval ? e : first; }
+  }
 }
 /**
  * A SIGN-IN CANCELLED AT THE SERVICE (RFC 7009, 2026-12-29), for one no side has any more: the refresh token first, then the access
@@ -1708,9 +1723,11 @@ async function useUp(env, bucket, state, p, how, now) {
   return wrote;
 }
 /** What is kept of a sign-in: { p, done }, `done` once it was used; null when nothing is. */
+// (What came of it is looked for a second time: between the first look and the second, the page loaded at the same moment can have moved it from the one
+// place to the other, and it was then said not to have finished while it was being connected. 2027-01-01.)
 async function signInKept(env, bucket, state) {
   if (!/^[\w-]{20,64}$/.test(String(state || ""))) return null;
-  for (const done of [true, false]) { const raw = await getJson(bucket, (done ? doneKey : pendingKey)(state), null); if (raw && raw.box) { const p = await unseal(env, raw.box); return p ? { p, done } : null; } }
+  for (const done of [true, false, true]) { const raw = await getJson(bucket, (done ? doneKey : pendingKey)(state), null); if (raw && raw.box) { const p = await unseal(env, raw.box); return p ? { p, done } : null; } }
   return null;
 }
 /** One given up on its own page (the person pressed Cancel there): it can't be finished any more. Only from the browser that began it. */
@@ -1719,7 +1736,7 @@ export async function dropSignIn(env, bucket, state, nonce, now = Date.now()) {
 }
 /** The random value a sign-in was started with ("" when there is none), and whose it is, without using the sign-in up. */
 export async function signInNow(env, bucket, state) {
-  const { p = {} } = (await signInKept(env, bucket, state).catch(() => null)) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side), uid: String(p.uid || ""), id: String(p.id || ""), own: String((p.client && p.client.own) || "") };
+  const { p = {} } = (await signInKept(env, bucket, state).catch(() => null)) || {}; return { nonce: String(p.nonce || ""), side: sideFrom(p.side), uid: String(p.uid || ""), id: String(p.id || ""), own: String((p.client && p.client.own) || ""), until: Number(p.until) || 0 };
 }
 /** The sign-in's return: the code for a token. Gives { uid, id, side, name } of the connector now signed in, or throws (`done`: it was signed in already, the same). */
 // (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
@@ -1734,7 +1751,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) { if (!kept.done) await useUp(env, bucket, state, p, "failed", now).catch(() => {}); throw Object.assign(new Error("finish the sign-in in the browser that started it"), { code: "browser" }); }
   if (kept.done || !(await useUp(env, bucket, state, p, "", now))) {
     // (Loaded again: what came of the first is waited for, and said. `done`: it was connected.)
-    for (const end = Date.now() + SIGNIN_MS + META_MS; !kept.done || !kept.p.how; kept = await signInKept(env, bucket, state)) { if (Date.now() > end) throw ended(); await pause(kept.done ? 400 : 50); }
+    for (const end = Date.now() + SIGNIN_MS + META_MS + SOON_WAITS.reduce((a, b) => a + b, 0); !kept || !kept.done || !kept.p.how; kept = await signInKept(env, bucket, state)) { if (!kept || Date.now() > end) throw ended(); await pause(kept.done ? 400 : 50); }
     const { uid, id, side, name = "", how, account = "", aid = "" } = kept.p;
     throw ended(how === "connected" ? { done: { uid, id, side: sideFrom(side), name } } : how === "failed" ? { code: kept.p.code || "ended" } : { why: how, side: sideFrom(side), id, name, account, aid });
   }
@@ -1745,7 +1762,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
 /** The one time a sign-in is finished: `p` is what its start kept. `told(how, more)`: what came of it, for the return page loaded again. `later(p)`: work left behind the answer. */
 async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later }) {
   if (issMismatch(p.where, iss)) throw Object.assign(new Error("the sign-in's answer came from a different server"), { code: "issuer" });
-  const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, ourClient(env, p.client), fetchFn).catch(async (e) => {
+  const j = await codeCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, ourClient(env, p.client), fetchFn).catch(async (e) => {
     // (Their company has to approve Go Farther first: said as that. own-connectors.mjs.)
     if (e && e.approval) { const c = (await readConnectors(bucket, p.uid, sideFrom(p.side)).catch(() => [])).find((x) => x.id === p.id); Object.assign(e, { why: e.approval, side: sideFrom(p.side), id: p.id, name: (c && c.name) || p.client.own }); }
     throw e;
@@ -1787,7 +1804,7 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later
       if (p.add) {
         // (Onto the accounts as they are now: two begun at once can't pass the most.)
         const here = accountsFor(x, side);
-        if (here.length >= ACCOUNTS_MAX) throw new Error("at most " + ACCOUNTS_MAX + " accounts of one connector");
+        if (here.length >= ACCOUNTS_MAX) throw Object.assign(new Error("at most " + ACCOUNTS_MAX + " accounts of one connector"), { code: "full" });
         const n = Math.max(Number(x.accountN) || 1, ...here.map((a) => a.n || 1)) + 1, a = { id: "a" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), side, n, at: now };
         x.accountN = n; x.accounts = [...(x.accounts || []), a]; c.aid = a.id;
       }
@@ -1801,7 +1818,7 @@ async function signInDone(env, bucket, p, { code, iss, told, fetchFn, now, later
   // (The chats' sessions of the sign-in before it are over.)
   const ended = endOld ? endOld() : null;
   // (Its person left the team while the service answered: what they had there was signed out just before this one was saved. 2026-12-30.)
-  if (isPlace(p.uid) && (await placeShut(env, p.uid)) === true) { await forgetSignIns(bucket, p.uid); await back(me.who); throw new Error("that team is not theirs any more"); }
+  if (isPlace(p.uid) && (await placeShut(env, p.uid)) === true) { await forgetSignIns(bucket, p.uid); await back(me.who); throw Object.assign(new Error("that team is not theirs any more"), { code: "place" }); }
   await told("connected", { name: c.name });
   // (For Coder's Notification hooks; a Mate has none.)
   if (side === "coder") await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});

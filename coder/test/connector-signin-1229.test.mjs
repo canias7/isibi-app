@@ -107,3 +107,16 @@ test("SI12 its prompts, resources or tools can't be read for a moment: the ones 
   bad = true; assert.deepEqual(await read(), ["ok", 1, 1, 2]); await M.addConnector(envOf(b), b, UID, { id, later: true, fetchFn: w.fetchFn }); assert.equal((await list(b))[0].prompts.length, 1);
   bad = false; w.on["prompts/list"] = () => ({ prompts: [] }); assert.deepEqual(await read(), ["ok", 0, 1, 2]);
 });
+
+test("SI13 the return page loaded a second time just as the first takes the sign-in: it waits for the first and says the same", async () => {
+  const { b, w, go } = rig(), href = (await go("POST", "/connectors?for=mates", { name: "Notion", url: "https://notion.test/mcp" })).data.signIn, key = "connectors/pending/" + stateOf(href) + ".json", get = b.get; let first = null;
+  // The second load has looked for what came of it, and found nothing yet; then the first load takes it.
+  let n = 0; b.get = async (k) => { if (k === key && ++n === 1) { b.get = get; first = go.back(href); for (let i = 0; i < 200 && b.m.has(key); i++) await wait(5); assert.ok(!b.m.has(key)); } return get(k); };
+  const nonce = [...go.jar][0][1], second = await M.finishSignIn(envOf(b), b, { state: stateOf(href), code: "k", nonce, fetchFn: w.fetchFn }).then(() => "twice", (e) => e); assert.match((await first).to, /connector=connected/); assert.equal(second.done && second.done.name, "Notion", String(second.code || second)); assert.equal(w.n, 1, "the code is used once");
+});
+
+test("SI14 come back after its 15 minutes, when the browser's mark is gone too: it says that it ended, on its own side, not that it was begun somewhere else", async () => {
+  const { b, go } = rig(), href = (await go("POST", "/connectors?for=mates", { name: "Notion", url: "https://notion.test/mcp" })).data.signIn, now = Date.now; go.jar.clear();
+  try { Date.now = () => now() + 16 * 60_000; assert.equal((await go.back(href)).to, "/?connector=failed&why=ended&for=mates"); } finally { Date.now = now; }
+  assert.deepEqual(await names(b, "mates"), ["Notion:auth"]);
+});
