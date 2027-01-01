@@ -16088,8 +16088,20 @@
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || LT_LOOKING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
   function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
+  // (THE COMPUTER IS IN ANOTHER TIME ZONE, OR ITS CLOCK WAS PUT BACK, with the app open: a repeating prompt's next time was the old clock's, so "every day
+  // at 9" came at 6, or not for hours. Worked out anew, as desktop/scheduled.js does; one that is due already stays due. 2027-01-01.)
+  let lcSeen = null;
+  function lcClockMoved(now) {
+    const was = lcSeen, zone = lcZone(); lcSeen = { now, zone };
+    if (!was || (was.zone === zone && now > was.now - 60000)) return;
+    for (const x of LCRON.values()) {
+      if (x.wake) x.wake.at = Math.min(x.wake.at, now + 3600000);
+      for (const c of x.crons) if (c.recurring && !c.held && Math.min(c.next, c.fire) > now) { const nx = lcNext(c.cron, now); if (nx !== null) { c.next = nx; c.fire = lcFire(c); } }
+    }
+  }
   function lcTick() {
     const now = Date.now();
+    lcClockMoved(now);
     for (const [id, x] of [...LCRON.entries()]) {
       if (x.off || x.firing || lcBusy(id)) continue;
       let text = '', shown = '', undo = null;
