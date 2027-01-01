@@ -107,7 +107,7 @@ async function setCategories(g, a) {
 }
 
 // ── FOLDERS ──
-const OWN = ["inbox", "drafts", "sentitems", "deleteditems", "junkemail", "archive", "outbox"], there = (e, name) => { if (e.code === "ErrorFolderExists" || e.status === 409) throw new Say("Not done: there is already a folder called “" + name + "” there."); throw e; };
+const OWN = ["inbox", "drafts", "sentitems", "deleteditems", "junkemail", "archive", "outbox"], there = (e, name, next = "") => { if (e.code === "ErrorFolderExists" || e.status === 409) throw new Say("Not done: there is already a folder called “" + name + "” there." + next); throw e; };
 const nameOk = (n) => { const t = String(n).trim(); if (!t || t.includes("/")) throw new Say("Not done: a folder’s name has no “/” in it. For one inside another use \"inside\"."); return t; };
 async function makeFolder(g, a) { const name = nameOk(a.name), up = a.inside ? await folderOf(g, a.inside) : null; await g.post(up ? "/me/mailFolders/" + part(up.at) + "/childFolders" : "/me/mailFolders", { displayName: name }, ID).catch((e) => there(e, name)); return "Made the mail folder “" + (up ? up.name + "/" : "") + name + "”."; }
 /** One of their own folders, by its name: Outlook's own (Inbox, Sent Items …) stay as they are. */
@@ -119,7 +119,8 @@ async function ownFolder(g, name) {
 async function changeFolder(g, a) {
   if (!a.new_name && !a.inside && !a.top) throw new Say("Not done: say its new name, or where it goes."); if (a.inside && a.top) throw new Say("Not done: it goes either inside another folder or to the top."); const f = await ownFolder(g, a.folder), name = a.new_name ? nameOk(a.new_name) : f.name, to = a.inside ? await folderOf(g, a.inside) : null;
   if (to && (to.at === f.id || f.inner.some((x) => x.id === to.at))) throw new Say("Not done: a folder can’t go inside itself."); if (to && (to.at === "deleteditems" || to.at === f.bin)) throw new Say("Not done: to delete it use delete_mail_folder.");
-  if (to || a.top) await g.post("/me/mailFolders/" + part(f.id) + "/move", { destinationId: to ? to.at : "msgfolderroot" }, ID).catch((e) => there(e, name)); if (a.new_name) await g.patch("/me/mailFolders/" + part(f.id), { displayName: name }, ID).catch((e) => (to || a.top ? Promise.reject(new Say("It was moved, but its name stayed: " + e.message)) : there(e, name)));
+  if (to || a.top) await g.post("/me/mailFolders/" + part(f.id) + "/move", { destinationId: to ? to.at : "msgfolderroot" }, ID).catch((e) => there(e, f.name, a.new_name ? " Give this one its new name first, then move it." : "")); // (It is moved under the name it has.)
+  if (a.new_name) await g.patch("/me/mailFolders/" + part(f.id), { displayName: name }, ID).catch((e) => (to || a.top ? Promise.reject(new Say("It was moved, but its name stayed: " + e.message)) : there(e, name)));
   const up = to ? to.name + "/" : a.top ? "" : f.above; return "“" + f.path + "” is now “" + up + name + "”.";
 }
 async function deleteFolder(g, a) {

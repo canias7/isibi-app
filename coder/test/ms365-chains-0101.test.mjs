@@ -115,3 +115,9 @@ test("MC11 the tools that refuse somebody else’s file don’t ask for its link
   const path = (n) => MICROSOFT.onedrive.tools.find((t) => t.name === n).input.properties.path.description;
   for (const n of ["move_file", "delete_file", "share_file"]) { assert.match(path(n), /own OneDrive/, n); assert.doesNotMatch(path(n), /shared with/, n); } for (const n of ["read_file", "save_file"]) assert.match(path(n), /shared with/, n);
 });
+
+test("MC12 a mail folder moved and renamed at once, onto one of its old name: that name is said, and what to do", async () => {
+  const { me, call } = rig(); me.folders.push({ id: "f1", displayName: "Clients" }, { id: "f2", displayName: "Clients", up: "f1" }); const folder = "Clients/Clients";
+  await bad(call("change_mail_folder", { folder, new_name: "Old ones", top: true }), /already a folder called “Clients” there\. Give this one its new name first, then move it/); await bad(call("change_mail_folder", { folder, top: true }), /called “Clients” there\.$/);
+  assert.match(await ok(call("change_mail_folder", { folder, new_name: "Old ones" })), /is now “Clients\/Old ones”/); assert.match(await ok(call("change_mail_folder", { folder: "Clients/Old ones", top: true })), /is now “Old ones”/);
+});
