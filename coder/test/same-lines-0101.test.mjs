@@ -57,3 +57,13 @@ test("SL5 a step that never ran, and what a person's own command says while it r
     assert.deepEqual(got[1], got[0], wide ? "computer" : "phone"); assert.match(got[0].ic, /^14 18 rgba\(0, 0, 0, 0\)$/);
   }
 });
+test("SL6 “Jump to latest” over the box is one look in Coder and with a Mate", skip, async (t) => {
+  for (const dark of [false, true]) {
+    const got = []; for (const mate of [false, true]) {
+      const x = await chat(b, { mate, dark, width: 1280, height: 800, running: true, events: Array.from({ length: 30 }, (_, i) => [{ type: "text", text: "Answer " + i }, { type: "user", text: "Question " + i }]).flat() }); t.after(() => x.end());
+      await x.p.evaluate((A) => { const l = document.querySelector(A + "#cdLog"); l.scrollTop = 0; l.dispatchEvent(new Event("scroll")); }, x.A); await x.p.waitForSelector(x.A + "#cdJump:not([hidden])");
+      got.push(await x.p.$eval(x.A + "#cdJump", (e) => { const c = getComputedStyle(e); return [Math.round(e.getBoundingClientRect().height), c.color, c.backgroundColor, c.borderTopColor, c.boxShadow, c.font].join(" | "); }));
+    }
+    assert.equal(got[1], got[0], dark ? "dark" : "light");
+  }
+});

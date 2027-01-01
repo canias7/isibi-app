@@ -1384,7 +1384,7 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .gf-where { color: #9d9d9d }
 #gfApp .cd-idiff-card .cd-idiff-all { border-top: 1px solid #3a3a3a; color: #9f9f9f }
 #gfApp .cd-idiff-card .cd-idiff-all:hover { color: #ebebeb }
-#gfApp .cd-jump { border: 1px solid #3d3d3d; background: #262626; color: #cccccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) }
+#gfApp .cd-jump, #gfGloopyApp .cd-jump { border: 1px solid #3d3d3d; background: #262626; color: #cccccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) }
 #gfApp .cd-nl-x { color: #9d9d9d }
 #gfApp .cd-nl-x:hover { color: #cfcfcf; background: #333333 }
 #gfApp .cd-nl-x:focus-visible { outline: 2px solid #7f7f7f; color: #cfcfcf }

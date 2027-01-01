@@ -17,5 +17,3 @@
 #gfGloopyApp.gls .cd-sentf-ph { display: block; width: 260px; max-width: 100%; height: 150px; border-radius: 12px; background: var(--gl-on); }
 @media (max-width: 900px) { .gls-brw { width: 100%; } #gfGloopyApp.has-brw { padding-right: 0; } }
 #gfGloopyApp.gls .cd-composewrap { position: relative; }
-#gfGloopyApp.gls .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid var(--gl-ln); background: var(--gl-bx); color: var(--gl-tx); font: 13px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; padding: 6px 12px; border-radius: 99px; cursor: pointer; }
-#gfGloopyApp.gls .cd-jump[hidden] { display: none; }
