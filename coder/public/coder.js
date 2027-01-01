@@ -507,7 +507,6 @@
   const askPreviewHTML = (q, picked) => { const pv = askPreview(q, picked); return '<pre class="cd-ask-pv"' + (pv === undefined ? ' hidden' : '') + '>' + (pv === null ? '<span class="cd-ask-pv-none">No preview available</span>' : pv && pv.line ? '<span class="cd-ask-pv-none">' + esc(pv.line) + '</span>' : esc(pv || '')) + '</pre>'; };
   /** How a waiting card ended, under it: answered (on the card, or by a message in the chat), skipped, stopped, or no answer. */
   // (Answered by one of your PermissionRequest hooks before you did: fix round 4, 2026-11-14.)
-  const SKIPPED = /^I skipped your questions?\. Decide for yourself and go on\.$/; // (what Skip sends to a Mate)
   const askDone = (ans) => (ans.hook === true ? (ans.choice === 'yes' ? '<span class="cd-perm-ok">✓ Answered</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : '✕ Not answered') + '</span>') + ' · by your PermissionRequest hook' : ans.afk ? '<span class="cd-perm-no">Continued without you</span> · no answer for ' + (ans.afk >= 60000 ? ans.afk / 60000 + ' min' : ans.afk / 1000 + 's') + (ans.choice === 'answers' ? ', your picks were sent' : '') : ans.choice === 'answers' ? '<span class="cd-perm-ok">✓ Answered</span>' : ans.choice === 'chat' ? '<span class="cd-perm-ok">✓ Answered in the chat</span>' : ans.choice === 'skip' ? '<span class="cd-perm-no">Declined</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : 'No answer') + '</span>');
 
   // THE SIGN-IN PROOF goes with the token on every call (the audit, 2026-11-06).
@@ -7007,6 +7006,7 @@
       // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
       else if (goneCard(e)) { const w = rolePicked(e); if (w) out.push('<div class="cd-localnote">You picked: ' + esc(w) + '</div>'); }
       else if (e.type === 'question') {
+        const SKIPPED = /^I skipped your questions?\. Decide for yourself and go on\.$/; // (what Skip sends to a Mate)
         // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
         // one first, Other to type your own answer; one Skip and one Submit. Live only on the last card.
@@ -7057,7 +7057,8 @@
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns gf-askc-b">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip gf-askc-no" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go gf-askc-yes" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
-          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans || later ? '<div class="cd-perm-done">' + askDone(ans || { choice: SKIPPED.test(String(later.text || '').trim()) ? 'skip' : own || qs.length === 1 ? 'answers' : 'chat' }) + '</div>' : '')); // (A Mate's says how it was answered too. 2027-01-01.)
+          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : '') +
+          (!live && !ans && later ? '<div class="cd-perm-done">' + askDone({ choice: SKIPPED.test(String(later.text || '').trim()) ? 'skip' : own || qs.length === 1 ? 'answers' : 'chat' }) + '</div>' : '')); // (A Mate's says how it was answered too. 2027-01-01.)
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
         // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
