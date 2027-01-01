@@ -89,7 +89,7 @@ async function free(g, a) {
     for (const [s, e] of busy) { if (e <= t) continue; if (s >= end) break; if (s - t >= need) gaps.push([t, s]); t = Math.max(t, e); } if (end - t >= need) gaps.push([t, end]);
     if (gaps.length) { n += gaps.length; out.push("- " + saidDay(d) + ": " + gaps.map(([x, y]) => wall(x, tz).slice(11) + "–" + (y === nextDay(day, tz) ? "24:00" : wall(y, tz).slice(11))).join(", ")); }
   }
-  return (out.length ? "Free for at least " + need / 60_000 + " minutes" + (a.with && a.with.length ? ", for everybody" : "") + ", between " + (a.day_start || "09:00") + " and " + (a.day_end || "18:00") + (a.weekends ? "" : ", Monday to Friday") + " (" + tz + "):\n" + out.join("\n") : "There is no time of " + need / 60_000 + " minutes free then. Look at other days, or for a shorter time.") + (blind.length ? "\nTheir calendar can’t be seen, so they are not counted: " + blind.join(", ") + "." : "") + (own.more ? "\nThere are very many events, and not all were counted." : "");
+  return (out.length ? "Free for at least " + need / 60_000 + " minutes" + (a.with && a.with.length ? (!blind.length ? ", for everybody" : a.with.length > blind.length ? ", for everybody whose calendar can be seen" : ", in this account’s own calendar") : "") + ", between " + (a.day_start || "09:00") + " and " + (a.day_end || "18:00") + (a.weekends ? "" : ", Monday to Friday") + " (" + tz + "):\n" + out.join("\n") : "There is no time of " + need / 60_000 + " minutes free then. Look at other days, or for a shorter time.") + (blind.length ? "\nTheir calendar can’t be seen, so they are not counted: " + blind.join(", ") + "." : "") + (own.more ? "\nThere are very many events, and not all were counted." : "");
 }
 
 // ── MADE ──

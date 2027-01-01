@@ -105,3 +105,8 @@ test("MC9 mails and tasks whose answer was lost: never “nothing was changed”
   gone(/PATCH .*tasks\/t1/); t = await bad(call("finish_task", { tasks: [{ list: "Tasks", id: "t1", title: "Milk" }] }), /^Not known of these:\n- “Milk”/); w.fetchFn = real; assert.match(await bad(call("finish_task", { tasks: [{ list: "Tasks", id: "t9", title: "Milk" }] }), /^Nothing was changed\.\nNot these:/), /isn’t there any more/);
   await bad(call("delete_task", { list: "Tasks", id: "t9", title: "Milk" }), /^That isn’t there any more, or its id is wrong/); await bad(call("read_file", { path: "/no.txt" }), /OneDrive/);
 });
+
+test("MC10 free time with people whose calendar can’t be seen is not called free for everybody", async () => {
+  const { me, call } = rig(), ask = (...people) => ok(call("find_free_time", { from: "2031-03-03", to: "2031-03-03", time_zone: TZ, with: people })); me.busy = { "bo@contoso.test": [] };
+  assert.match(await ask("bo@contoso.test"), /30 minutes, for everybody, between/); assert.match(await ask("bo@contoso.test", "cy@shop.test"), /for everybody whose calendar can be seen, between[\s\S]*not counted: cy@shop\.test/); assert.match(await ask("cy@shop.test"), /in this account’s own calendar, between[\s\S]*not counted: cy@shop\.test/);
+});
