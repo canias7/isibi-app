@@ -1,7 +1,8 @@
 // THE SMALL LINES OF A CHAT, ONE LOOK IN CODER AND WITH A MATE (2027-01-01): what shows after something happened and is no card.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, skip } from "./phone-site.mjs";
+import { chromium, skip, site, PHONE_UA } from "./phone-site.mjs";
+import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
 import { chat, step } from "./tool-line-kit.mjs";
 let b = null; before(async () => { if (chromium) b = await chromium.launch(); }); after(async () => { if (b) await b.close(); });
 const look = (p, q) => p.$$eval(q, (l) => l.map((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopWidth, c.borderTopLeftRadius].join(" "); }));
@@ -66,4 +67,16 @@ test("SL6 “Jump to latest” over the box is one look in Coder and with a Mate
     }
     assert.equal(got[1], got[0], dark ? "dark" : "light");
   }
+});
+for (const wide of [true, false]) test("SL7 a group's gray lines, what went wrong in it and what the box says start where the words of a bubble do, as in a Mate's own chat (" + (wide ? "computer" : "phone") + ")", skip, async (t) => {
+  const g = GROUPS()[0], [one, two] = g.members.map((m) => m.id || m), now = Date.now(), full = { ...g, queue: [], now: null, events: [{ type: "user", at: now - 9e5, text: "Hello" }, { type: "said", by: one, at: now - 8e5, text: "Yes?" }, { type: "error", by: two, at: now - 7e5, text: "The connection was lost." }, { type: "note", at: now - 6e5, text: "You stopped it." }] };
+  const f = phoneApi({ groups: [g], answer: (q) => (q.startsWith("GET /gloopy/groups/") ? { ok: true, group: full } : undefined) });
+  const s = await site(b, { ...(wide ? { width: 1280, height: 800, touch: false, ua: "" } : { ua: PHONE_UA }), api: (q, d, u) => (/^POST .*message$/.test(q) ? "offline" : f.api(q, d, u)), list: true, ready: false, start: "/gloopy" }), p = s.page; t.after(() => s.ctx.close());
+  const row = () => [...document.querySelectorAll("#gfRecents button")].find((x) => /Miami trip/.test(x.textContent));
+  await p.waitForFunction(() => window.gfPhoneUI && document.querySelector("#gfRecents")); if (await p.evaluate(() => !/^\/gloopy/.test(location.pathname))) await p.evaluate(() => document.querySelector('.gf-rail [data-agent="gloopy"]').click());
+  await p.waitForFunction("!!(" + row + ")()"); await p.evaluate("(() => { if (window.gfPhoneUI.on() && !window.gfPhoneUI.listOpen()) window.gfPhoneUI.toList(); (" + row + ")().click(); })()"); await p.waitForSelector(".mg-thread .mg-note");
+  for (const words of ["And a footer", "And a map"]) { await p.fill("#mgIn", words); await (wide ? p.press("#mgIn", "Enter") : p.tap(".mg-go")); } await p.waitForSelector(".mg-above .gls-err"); await p.waitForTimeout(400);
+  const at = await p.evaluate(() => { const left = (q) => { const e = document.querySelector(q), r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); }, c = (q) => getComputedStyle(document.querySelector(q)); return { words: left(".mg-thread .cd-ai"), note: left(".mg-note"), err: left(".mg-thread .cd-err"), box: left(".mg-above .gls-err"), ground: c(".mg-thread .cd-err").backgroundColor, sizes: [c(".mg-note").fontSize, c(".mg-thread .cd-err").fontSize, c(".mg-above .gls-err").fontSize] }; });
+  assert.deepEqual(at, { words: at.words, note: at.words, err: at.words, box: at.words, ground: "rgba(0, 0, 0, 0)", sizes: ["13px", "13px", "13px"] });
+  assert.match(await p.innerText(".mg-above .gls-err"), /^Connection lost: check your internet, then send (?:your message again\. Your message is|them again\. Your messages are) back in the box\.$/); assert.deepEqual(s.errors, []);
 });

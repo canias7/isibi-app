@@ -194,6 +194,8 @@
       const its = (by, inner, extra) => { const m = member(by), first = who !== by; who = by; out.push('<div class="mg-row' + (first ? ' is-first' : '') + (extra || '') + '"><span class="mg-face">' + fig(28, shapeOf(m)) + '</span><div class="mg-col">' + (first ? '<small class="mg-name">' + esc(m.name) + '</small>' : '') + inner + '</div></div>'); };
       const mine = (h) => { if (PHONE() && who !== 'you') out.push('<p class="gls-nm is-you">' + esc((window.gfHello && window.gfHello.first()) || 'You') + '</p>'); who = 'you'; out.push(h); };
       const line = (t) => { who = ''; out.push('<p class="gls-time mg-line">' + t + '</p>'); };
+      // (What happened to it is a quiet gray line where the words begin, and what went wrong is red without a bubble, as in a Mate's own chat. 2027-01-01.)
+      const note = (t) => { who = ''; out.push('<p class="cd-localnote mg-note">' + t + '</p>'); };
       const lastNeed = (e) => !ev.some((x) => x !== e && x.at > e.at && x.by === e.by && ['need', 'said'].includes(x.type));
       for (const e of [...ev, ...onWay().filter((q) => !ev.some((e) => e.type === 'user' && e.mid === q.mid)).map((q) => q.show)]) {
         if (e.type === 'user' && Number(e.at) - last > 36e5) line('<time datetime="' + new Date(e.at).toISOString() + '">' + esc(long(e.at)) + '</time>');
@@ -204,7 +206,7 @@
         else if (e.type === 'need') its(e.by, need(e, (g.waits || {})[e.by] && lastNeed(e)));
         else if (e.type === 'error') its(e.by, '<div class="cd-err">' + esc(e.text) + '</div>'); // (as in its own chat. 2027-01-01)
         else if (e.type === 'hand') line(esc(member(e.by).name) + ' handed this to ' + esc(member(e.to).name));
-        else if (e.type === 'note') line(esc(e.text));
+        else if (e.type === 'note') note(esc(e.text));
       }
       const to = g.now ? g.now.to : (g.queue || [])[0];
       if (!to || g.held) V.clock = null;
@@ -286,7 +288,7 @@
       for (let q; (q = l.items[0]);) {
         const { text, files, reply, mid } = q, r = await api('/gloopy/groups/' + id + '/message', post({ text, mid, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(reply ? { reply: { who: reply.who, text: reply.text } } : {}) }), local);
         if (r.status === 200 && r.data && r.data.group) { l.items.shift(); if (V && V.id === id) { take(r.data.group); next(); } continue; }
-        const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.';
+        const why = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send ' + (l.items.length > 1 ? 'them again. Your messages are' : 'your message again. Your message is') + ' back in the box.';
         // (The words go back before what was written meanwhile, wherever the group is now: open, open again, or closed. 2026-12-26.)
         const all = l.items.splice(0), said = all.map((x) => x.text).filter(Boolean).join('\n'), its = all.flatMap((x) => x.files), rep = (all.find((x) => x.reply) || {}).reply || null, both = (t) => [said, t].filter((x) => x && x.trim()).join('\n');
         l.back = { key: JSON.stringify([said, its.map((f) => f.id), rep && rep.at]), items: all, said };

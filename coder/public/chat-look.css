@@ -58,7 +58,7 @@ html.ph #gfApp .cd-meta-u { margin: 1px 4px 0 0; } #gfApp .cd-thread > .cd-meta-
 #gfApp#gfApp .cd-thread .cd-sf-files { margin-left: 14px; }
 /* (A Mate's too; and in both an app's own question, what was said no to, a command left running, an answer that was given, and "Needs your input". 2026-12-30.) */
 #gfGloopyApp.gls .cd-thread > :is(.cd-sf, .cd-sf-live, .cd-findings, .cd-goalline, .cd-gh, .cd-err, .cd-intr, .cd-localnote:not(.cd-note-status), .cd-qlines), :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > :is(.cd-cmd, .cd-perm:not(.gf-askc, .cd-plan), .cd-perm-done, .cd-monev, .cd-bgwait) { margin-left: 14px; }
-#gfGloopyApp .mg-col > .cd-sf-live { margin-left: 14px; } /* (a group's: beside the face of the one that works) */
+#gfGloopyApp .mg-col > :is(.cd-sf-live, .cd-err) { margin-left: 14px; } /* (a group's: beside the face of the one that works) */
 /* (What a Mate found, a receipt, a picture it made, and the page Coder starts from. 2026-12-31.) */
 #gfGloopyApp.gls .cd-thread > .msp { width: calc(100% - 14px); margin-left: 14px; } #gfGloopyApp.gls .cd-thread > .cd-made, :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-thread > .cd-qscard { margin-left: 14px; }
 /* ("Stopped." stood in the middle, alone.) */
@@ -109,7 +109,7 @@ html.ph :is(#gfApp, #gfGloopyApp) :is(.cd-aav, .cd-uav, .mg-face) { --lv-s: 24px
 /* (A card that asks: its question's line.) */
 :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .gf-askc), #gfGloopyApp .mg-face:has(+ .mg-col > .gf-askc) { --lv-p: 14px; --lv-l: 22px; }
 /* (A plain line: what went wrong, a note, a goal, GitHub.) */
-:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :is(.cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)) { --lv-p: 4px; --lv-l: 1.335em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-localnote) { --lv-p: 2px; --lv-l: 1.3em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-intr) { --lv-p: 0px; --lv-l: 1.257em; }
+:is(#gfApp, #gfGloopyApp) .cd-aav:has(+ :is(.cd-localnote, .cd-goalline, .cd-gh, .cd-err, .cd-intr)), #gfGloopyApp .mg-face:has(+ .mg-col > .cd-err) { --lv-p: 4px; --lv-l: 1.335em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-localnote) { --lv-p: 2px; --lv-l: 1.3em; } :is(#gfApp, #gfGloopyApp) .cd-aav:has(+ .cd-intr) { --lv-p: 0px; --lv-l: 1.257em; }
 /* (What it does, before its first words; a Mate's "Thinking…" too.) */
 :is(#gfApp, #gfGloopyApp.gls) .cd-aav:has(+ :is(.cd-sf, .cd-sf-live)), #gfGloopyApp .mg-face:has(+ .mg-col > .cd-sf-live) { --lv-p: 2px; --lv-l: 1.3em; } #gfApp .cd-aav:has(+ .cd-status) { --lv-p: 6px; --lv-l: 1.395em; } :is(#gfApp#gfApp, #gfGloopyApp#gfGloopyApp) .cd-aav + .tl { --tl-row: 37.75px; margin-top: 0; }
 /* (Yours stands before your bubble and takes no room: under what is over it, files or "Queued".) */
