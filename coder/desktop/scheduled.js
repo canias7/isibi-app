@@ -570,7 +570,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     if (bad) {
       const told = (t.history || [])[0], again = told && told.status === "failed" && told.why === bad;
       log(t, { status: "failed", why: bad, scheduledFor, via }); save();
-      if (via !== "run" && !again) { try { notify("A scheduled task could not run", "“" + t.name + "”: " + bad); } catch { /* no notification */ } }
+      if (via !== "run" && !again) { try { notify("A scheduled task could not run", "“" + titleOf(t) + "”: " + bad); } catch { /* no notification */ } }
       return { error: bad };
     }
     const id = crypto.randomBytes(8).toString("hex");
@@ -581,7 +581,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     let took = false;
     try { took = deliver(run) !== false; } catch { took = false; }
     if (!took) { running.delete(t.name); const h = t.history[0]; delete h.open; h.status = "skipped"; h.why = SKIP_WHY.page; save(); return { skipped: SKIP_WHY.page }; }
-    if (catchUp) { try { notify("Catch-up run started", "“" + t.name + "” missed its run at " + new Date(scheduledFor).toLocaleString() + " and is running now."); } catch { /* no notification */ } }
+    if (catchUp) { try { notify("Catch-up run started", "“" + titleOf(t) + "” missed its run at " + new Date(scheduledFor).toLocaleString() + " and is running now."); } catch { /* no notification */ } }
     save();
     return { ok: true, id };
   }
