@@ -348,7 +348,7 @@ async function tokenCall(fetchFn, url, form0, client = {}) {
     if (p.why) return { why: p.why, passing: p.why };
     const r = p.r;
     const j = await r.json().catch(() => null);
-    const over = [400, 401, 403].includes(r.status) || (!!j && ENDED.test(String(j.error || ""))), passing = over || (j && j.access_token) ? {} : { passing: "the sign-in server refused (" + r.status + ")" };
+    const over = [400, 401].includes(r.status) || (r.status === 403 && !!j && !!j.error) || (!!j && ENDED.test(String(j.error || ""))), passing = over || (j && j.access_token) ? {} : { passing: "the sign-in server refused (" + r.status + ")" };
     if (!r.ok || !j) return { why: "the token answer was HTTP " + r.status, ...passing };
     return { ...j, ...passing };
   } catch (e) { return { why: String((e && e.message) || e), passing: "the sign-in server could not be reached" }; }

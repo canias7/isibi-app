@@ -1608,8 +1608,9 @@ async function tokenCall(endpoint, form, client, fetchFn) {
     const code = String((j && j.error) || ""), said = String((j && j.error_description) || "").slice(0, 2000), theirs = /^(?:invalid_grant|interaction_required|consent_required|login_required)$/.test(code) && !/AADSTS70002\d\d\b/.test(said) && !PASSING.test(said);
     throw Object.assign(new Error(theirs ? "the sign-in server refused (" + r.status + ": " + code + ")" : "the sign-in with " + client.own + " isn't working right now: nothing is lost, try again later"), { refused: theirs, passing: !theirs, approval: approvalIn(client.own, said, code), code: signInCode(code || "http" + r.status, said), soon: !theirs && (/AADSTS(?:7000215|700016)\b/.test(said) || PASSING.test(said) || /^(?:temporarily_unavailable|server_error)$/.test(code) || r.status >= 500 || r.status === 429) });
   }
-  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`.)
-  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401, 403].includes(r.status) || (r.ok && !!j && ENDED.test(String(j.error || ""))), passing: r.status === 429 || r.status >= 500, code: signInCode((j && j.error) || "http" + r.status) });
+  // (Some services, GitHub and Slack among them, say no with an ordinary answer, 200: `ENDED`. A 403 with no word for it is a page of something that stands
+  // before the service, not the service: nobody's sign-in is over by it. 2027-01-01.)
+  if (!r.ok || !j || !j.access_token) throw Object.assign(new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")"), { refused: [400, 401].includes(r.status) || (r.status === 403 && !!j && !!j.error) || (r.ok && !!j && ENDED.test(String(j.error || ""))), passing: r.status === 429 || r.status >= 500, code: signInCode((j && j.error) || "http" + r.status) });
   return j;
 }
 /**

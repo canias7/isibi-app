@@ -48,3 +48,16 @@ test("AG3 one whose sign-in server is gone for good: looked at, it says so; Reco
     });
   }
 });
+
+test("AG4 a page that stands before the sign-in server says no (a 403 with no word for it): the sign-in goes on; the service's own no ends it", async () => {
+  for (const side of SIDES) {
+    const { b, w, id } = await app(side, { exp: 120 }), use = () => M.callTool(envOf(b), b, UID, id, "read_mail", {}, { side, fetchFn: w.fetchFn }); w.exp = 3600;
+    w.renew = () => new Response("<html>Just a moment…</html>", { status: 403, headers: { "content-type": "text/html" } });
+    await later(200_000, async () => {
+      const r = await use(); assert.equal(r.isError, true); assert.doesNotMatch(r.text, /sign in again/); assert.equal(await row(b, side), "ok");
+      w.renew = null; assert.equal((await use()).isError, false);
+    });
+    w.renew = () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 403, headers: { "content-type": "application/json" } });
+    await later(8_000_000, async () => { assert.match((await use()).text, /sign in again/); assert.equal(await row(b, side), "auth"); });
+  }
+});
