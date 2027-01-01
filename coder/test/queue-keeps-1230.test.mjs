@@ -59,7 +59,7 @@ test("it can't be sent: why is said, and the words are in the box (the line is f
 test("a press meant for Stop, as the work ends by itself, starts nothing else", opt, () => each(async (c) => {
   const go = await c.press("#cdStop"); await c.p.evaluate((a) => { window.__left = new Promise((ok) => { const f = () => (document.querySelector(a + "#cdStop") ? requestAnimationFrame(f) : ok()); f(); }); }, c.A);
   c.s.end(); await c.p.evaluate(() => window.__left); await go(); await sleep(700);
-  assert.equal(await c.p.evaluate((a) => document.querySelectorAll(a + ".cd-vmode-tip, .vm-screen, .mv").length, c.A), 0); assert.equal(c.s.stops, 0);
+  assert.equal(await c.p.evaluate((a) => document.querySelectorAll(a + ".mks-toast, .vm-screen, .mv").length, c.A), 0); assert.equal(c.s.stops, 0);
 }, { delay: 60 }));
 
 test("the phone goes to another app the moment the words are typed: they are kept already (it may never come back)", opt, () => each(async (c) => {

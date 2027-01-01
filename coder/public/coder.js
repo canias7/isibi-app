@@ -1581,8 +1581,9 @@
   function keyHint(text) {
     if (!S.root) return;
     let h = S.root.querySelector('.cd-keyhint');
-    if (!h) { h = document.createElement('div'); h.className = 'cd-keyhint'; h.setAttribute('role', 'status'); S.root.append(h); }
-    h.textContent = text;
+    if (!h) { h = document.createElement('div'); h.className = 'mks-toast cd-keyhint'; h.setAttribute('role', 'status'); S.root.append(h); } // (the one black note, mate-skills.js, kept here)
+    document.querySelectorAll('.mks-toast').forEach((x) => { if (x !== h) x.remove(); });
+    h.innerHTML = '<span>' + esc(text) + '</span>'; window.MateSkills.ui.overBox(h);
     keyHintChat = S.project ? String(S.project.id || '') : '';
     clearTimeout(keyHintT); keyHintT = setTimeout(() => { if (h.isConnected) h.remove(); }, KILL_CONFIRM_MS);
   }
@@ -21196,7 +21197,7 @@
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
     on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
     // (Nor is a press meant for Stop, the moment the work ends by itself, a press on what then stands there.)
-    on('#cdVoiceMode', 'click', (e) => { if (e.detail && S.stopLeft && e.timeStamp - S.stopLeft < PRESS_TWICE_MS) return; if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } if (GLS() && MV && S.project) { MV.start(mateNow(S.project.id) || S.project); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    on('#cdVoiceMode', 'click', (e) => { if (e.detail && S.stopLeft && e.timeStamp - S.stopLeft < PRESS_TWICE_MS) return; if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } if (GLS() && MV && S.project) { MV.start(mateNow(S.project.id) || S.project); return; } window.MateSkills.ui.toast(PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon', true); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });

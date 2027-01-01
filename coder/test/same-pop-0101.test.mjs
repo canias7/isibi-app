@@ -66,6 +66,18 @@ test("SP3 on a phone the gray behind an @name lies behind its words, also while 
   await p.keyboard.type("rt.js and a few more words, so that the box needs a second line for them"); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]);
   await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(500); assert.deepEqual(await off(), [0, 0, 0]); await end();
 });
+test("SP4 the short black note is one: what voice mode and a shortcut say in Coder, Storage's, a payment account's and the phone apps': one look, over the box where there is one, one at a time, and gone by itself", skip, async () => {
+  const note = (p) => p.evaluate(() => { const l = document.querySelectorAll(".mks-toast"), e = l[l.length - 1], c = getComputedStyle(e), r = e.getBoundingClientRect(), f = [...document.querySelectorAll(".cd-compose")].find((x) => x.getClientRects().length), b = f && f.getBoundingClientRect(), line = f && [...f.parentNode.querySelectorAll(":scope > :is(.cd-bgline, .cd-goalbar, .cd-loopline)")].map((x) => x.getBoundingClientRect()).filter((x) => x.height > 1).map((x) => x.top), top = b && Math.min(b.top, ...line); return { n: l.length, look: [c.borderRadius, c.padding, c.backgroundColor, c.color, c.fontSize, c.fontWeight, c.boxShadow].join(" | "), text: e.innerText.trim(), tick: !!e.querySelector("svg"), in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, over: b && Math.round(top - r.bottom), mid: b && Math.abs(r.left + r.width / 2 - b.left - b.width / 2) < 2, side: Math.round(r.left + r.right - innerWidth) }; });
+  for (const o of [{}, { dark: true }, { phone: true }]) {
+    const { p, end } = await chat(o), say = (t, no) => p.evaluate(([t, no]) => { window.MateSkills.ui.toast(t, no); }, [t, no]);
+    await say("Deleted"); const m = await note(p); assert.deepEqual([m.text, m.tick, m.n, m.in, m.over, m.mid], ["Deleted", true, 1, true, 10, true]); assert.match(m.look, /^22px \| 11px 18px \|/); await p.waitForFunction(() => !document.querySelector(".mks-toast"), null, { timeout: 3000 });
+    if (!o.phone) { await p.click("#gfApp #cdVoiceMode"); const v = await note(p); assert.deepEqual([v.text, v.tick, v.look, v.over, v.mid, v.n], ["Voice mode is coming soon", false, m.look, 10, true, 1]);
+      await p.keyboard.press("Control+o"); await p.waitForSelector(".cd-keyhint"); const k = await note(p); assert.deepEqual([k.look, k.over, k.mid, k.n], [m.look, 10, true, 1]); assert.match(k.text, /Ctrl\+O/); }
+    await p.evaluate(() => window.MateShop.told("link")); const s = await note(p); assert.deepEqual([s.text, s.tick, s.look, s.n, s.in, s.over], ["Link is connected. Your Mates can use it for your orders.", true, m.look, 1, true, 10]); await p.waitForTimeout(2600); assert.equal(await p.locator(".mks-toast").count(), 1, "a whole sentence stays longer"); await end();
+  }
+  // (On a page with no box it stands at the bottom; a long one keeps to the window, at 320 px too.)
+  const { p, end } = await page({ phone: true }); await p.setViewportSize({ width: 320, height: 640 }); await p.evaluate(() => window.MateSkills.ui.toast("The payment account wasn’t connected. Try again from the Vault, Cards.", true)); const w = await note(p); assert.equal(w.in, true); assert.ok(Math.abs(w.side) <= 2); await end();
+});
 test("SP5 a notification says the same of the same moment: a Mate and Coder that wait for a yes both need your OK", () => {
   const ok = (events, meta) => pushesFor(events, meta, T)[0].title;
   assert.equal(ok([{ type: "approval", step: "Send the email" }], { kind: "gloopy", name: "Rosa" }), "Rosa needs your OK");

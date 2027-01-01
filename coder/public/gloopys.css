@@ -191,7 +191,7 @@ html:not(.ph) #gfGloopyApp.gls .cd-thread > .cd-user { position: relative; }
 .gls-wh { display: flex; align-items: center; gap: 7px; padding: 9px 0 0 18px; font: 13.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
 /* (Not switched on yet: said there, and beside what was pressed.) */
 .gls-off::before { content: '·'; margin-right: 7px; }
-.gls-tip { position: fixed; z-index: 210; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 6px 11px; border-radius: 9px; background: var(--gl-you); color: var(--gl-yout); font: 13px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; pointer-events: none; }
+.gls-tip { position: fixed; z-index: 210; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 11px 18px; border-radius: 22px; background: var(--mks-tip); color: var(--mks-tipt); box-shadow: 0 10px 30px #00000033; font: 600 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; pointer-events: none; }
 
 /* ── Its computer: under the bar, at the right, over the voice when both are open; the chat keeps the same room beside either ── */
 @media (min-width: 1101px) { html:not(.ph) #gfGloopyApp.gls .cd.scr-open, html:not(.ph) #gfGloopyApp.gls.mv-on .cd { margin-right: 0; padding-right: 450px; } html:not(.ph) #gfGloopyApp.gls .cd.scr-open > .gls-head, html:not(.ph) #gfGloopyApp.gls.mv-on .cd > .gls-head { margin-right: -450px; } }

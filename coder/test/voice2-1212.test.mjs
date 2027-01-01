@@ -194,8 +194,8 @@ test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words,
     assert.deepEqual(await p.evaluate(() => { const r = ["#cdModelEff", "#cdPlanSw", "#cdCtxChip"].map((q) => document.querySelector(q).getBoundingClientRect()); return [1, 2].map((i) => Math.round(r[i].left - r[i - 1].right) >= 4); }), [true, true]);
     assert.equal(await p.evaluate(() => document.querySelector("#cdVoiceMode").getBoundingClientRect().left - document.querySelector("#cdMic").getBoundingClientRect().right), 8);
     await p.click("#cdVoiceMode");
-    await p.waitForSelector(".cd-vmode-tip");
-    assert.equal(await p.textContent(".cd-vmode-tip"), "Voice mode is coming soon");
+    await p.waitForSelector(".mks-toast");
+    assert.equal(await p.textContent(".mks-toast"), "Voice mode is coming soon");
     await shot(p, "2-voice-mode-soon");
     // With text: Send takes voice mode's place (2026-12-30, as in a Mate's box).
     await p.fill("#cdIn", "Hey, how you doing today");

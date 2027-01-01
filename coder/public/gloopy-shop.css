@@ -74,7 +74,6 @@ a.msp-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .msp-lims li small { white-space: normal; }
 .msp-lims .cd-switch { flex: none; }
 html[data-theme="dark"] :is(.msp-amt input, .msp-cur) { color-scheme: dark; }
-.msp-toast { position: fixed; z-index: 400; left: 50%; bottom: 28px; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 14px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 @media (max-width: 640px) {
   .msp li { gap: 12px; align-items: flex-start; }
   .msp-pic { width: 60px; height: 60px; }

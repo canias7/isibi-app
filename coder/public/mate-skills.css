@@ -144,7 +144,8 @@ select:is(.mks-sel, .tm-win .tm-in, .tm-win .tm-sel, .mks-box .gls-in) { appeara
 .mks-form > .cd-sure-text { margin-top: 10px; color: var(--mks-d); overflow-wrap: anywhere; } .cd-pick-col { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .cd-pick-col button { flex: none; padding: 11px 16px; border: 0; border-radius: 18px; background: var(--mks-in); text-align: left; overflow-wrap: anywhere; } @media (hover: hover) { .cd-pick-col button:hover { background: var(--mks-top); } } .cd-pick-col :is(.cd-pick-main, .cd-pick-sub) { display: block; } .cd-pick-col .cd-pick-sub { margin-top: 2px; font-size: 13px; color: var(--mks-d); }
 .mks-pick { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.mks-toast { position: fixed; z-index: 220; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 22px; background: var(--mks-tip); color: var(--mks-tipt); font: 600 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: 0 10px 30px #00000033; }
+.mks-toast { position: fixed; z-index: 400; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; pointer-events: none; padding: 11px 18px; border-radius: 22px; background: var(--mks-tip); color: var(--mks-tipt); font: 600 14px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; box-shadow: 0 10px 30px #00000033; }
+.mks-toast button { flex: none; min-height: 24px; margin-left: 6px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 @media (min-width: 761px) { .mks-toast { margin-left: 100px; } }
 @media (max-width: 860px) { .mks-tip { left: 0; } }
 

@@ -118,14 +118,15 @@
   new MutationObserver(bar).observe(D.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   bar();
 
-  // ── A SHORT LINE AT THE BOTTOM, with one thing to press at most ──
+  // ── A SHORT LINE AT THE BOTTOM, with one thing to press at most ── (the one black note, mate-skills.js; a page of Coder's own, opened by itself, has only this. `ok`: it was done.)
   let toastT = 0;
-  function toast(text, act, fn) {
+  function toast(text, act, fn, ok) {
+    const M = window.MateSkills && window.MateSkills.ui; if (M) return void M.toast(text, !ok, { act, fn, cls: 'gf-ph-toast' });
     const old = D.querySelector('.gf-ph-toast'); if (old) old.remove();
     const t = D.createElement('div'); t.className = 'gf-ph-toast'; t.setAttribute('role', 'status');
     const s = D.createElement('span'); s.textContent = text; t.append(s);
     if (act) { const b = D.createElement('button'); b.type = 'button'; b.textContent = act; b.onclick = () => { t.remove(); fn(); }; t.append(b); }
-    D.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 6000);
+    D.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 5000);
   }
 
   // ── FILES A CHAT MADE ── a page can't save a file in an app. iPhone: the share sheet, which has Save to Files and Save Image.
@@ -147,7 +148,7 @@
     const x = parts(href), n = cleanName(name), failed = () => toast('That file could not be saved.');
     if (!x) return failed();
     const again = () => share(n, x).catch(failed);
-    if (ANDROID) { try { await run('GoFarther', 'save', { name: n, type: x.type, data: x.data }); toast('Saved to Downloads', 'Share', again); return undefined; } catch (e) { /* an older Android: shared instead */ } }
+    if (ANDROID) { try { await run('GoFarther', 'save', { name: n, type: x.type, data: x.data }); toast('Saved to Downloads', 'Share', again, true); return undefined; } catch (e) { /* an older Android: shared instead */ } }
     return again();
   }
   function saveLink(a) {
