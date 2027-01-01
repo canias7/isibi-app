@@ -165,3 +165,15 @@ test("AG13 Google's own servers, with an app the person registered there: a sign
   assert.deepEqual(lasting("https://notmicrosoftonline.com/a", ["offline_access"]), { google: false, consent: true }); assert.deepEqual(lasting("https://accounts.google.com.evil.test/a", ["x"]), { google: false, consent: false });
   const other = service(), c = await browser(store(), other)("POST", "/connectors", { name: "Notes", url: "https://notes.test/mcp" }); assert.equal(new URL(c.data.signIn).searchParams.get("access_type"), null);
 });
+
+test("AG14 a renewed sign-in the app doesn't know yet for a moment: asked once more with the same one, not signed out; one it goes on refusing needs a new one, as before", async () => {
+  await Promise.all(SIDES.flatMap((side) => ["a tool", "its page", "its list", "Reconnect"].flatMap((what) => [true, false].map(async (good) => {
+    const { b, w, id, press } = await app(side), name = side + ", " + what + ", " + good; let knows = true, turned = 0;
+    const use = async () => (what === "a tool" ? M.callTool(envOf(b), b, UID, id, "send_mail", {}, { side, fetchFn: w.fetchFn }) : what === "its list" ? M.refreshTools(envOf(b), b, UID, { side, fetchFn: w.fetchFn, force: true }) : press(what === "its page" ? { later: true } : {}));
+    w.valid.clear(); w.renew = () => { knows = false; return null; }; // (the app has ended the one before early; its renewal works)
+    w.hook = (u, init) => { if (knows || u.pathname !== "/mcp" || init.method !== "POST") return null; turned++; if (good) knows = true; return no(); };
+    const r = await use(); assert.equal(w.renewals, 1, name); assert.ok(turned > 0, name); assert.equal(await row(b, side), good ? "ok" : "auth", name);
+    if (what === "a tool") { assert.equal(r.isError, !good, name); assert.equal(w.calls.length, good ? 1 : 0, name + ": it ran once"); }
+    if (what === "Reconnect") assert.equal(!!r.data.signIn, !good, name);
+  }))));
+});

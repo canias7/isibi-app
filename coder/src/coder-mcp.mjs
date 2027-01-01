@@ -1969,6 +1969,11 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
     return next.access;
   } finally { if (over) await turn.free(); }
 }
+/**
+ * ONE JUST RENEWED, TURNED AWAY ONCE (2027-01-01): a service with many machines doesn't know its own new token on all of them for a moment, as after a sign-in (NEW_WAIT_MS).
+ * Taken as the end, it signed the app out although its renewal had just worked. Asked once more, with the same one; a 401 ran nothing.
+ */
+const justRenewed = async (first, again = first) => { try { return await first(); } catch (e) { if (!(e instanceof NeedsSignIn) || e.status === 403 || e.ended || e.scope) throw e; await pause(NEW_WAIT_MS); return again(); } };
 /** `fn(token, again)` with a connector's token; one turned away is refreshed and tried once more, as for a tool's call. */
 async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
   try { return await fn(await tokenOf(env, bucket, uid, c, { fetchFn, now }), false); }
@@ -1976,7 +1981,7 @@ async function withToken(env, bucket, uid, c, { fetchFn, now }, fn) {
     if (!(e instanceof NeedsSignIn) || e.ended || c.auth !== "oauth") throw e;
     const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force: true });
     if (!token) throw e;
-    return await fn(token, true);
+    return await justRenewed(() => fn(token, true));
   }
 }
 
@@ -2190,7 +2195,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       const again = await readConnectors(bucket, uid, side);
       const mine = again.find((x) => x.id === c.id);
       if (mine && mine.aid === c.aid) c.box = mine.box;
-      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
+      c.tools = await justRenewed(() => listTools(c.url, fresh, { fetchFn })); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || c.prompts || []; c.resources = (c.tools && c.tools.resources) || c.resources || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || c.skills || []; newConnection(c, c.tools && c.tools.era);
     }
     // (Its list needs no sign-in, its tools do: until there is one it stays "Needs sign-in". A Sign in that was begun and left, or a look, had it read
     // "Connected"; the next press opened nothing, and its next use asked again. 2027-01-01.)
@@ -2474,8 +2479,8 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
   // connection, probed, with its handshake. Refused so again: its words (sessionExpiredWords). An mcp_tool hook's call, a
   // prompt and a resource are not sent again, as Claude Code's are not; their next call connects anew (dropsVerdict).
   let recovered = false;
-  const send = async (force) => {
-    try { return await once(force); }
+  const send = async (force, anew = force) => {
+    try { return await once(force, anew); }
     catch (e) { if (!(e && e.sessionExpired) || e.anew || recovered) throw e; recovered = true; return await once(force, true); }
   };
   try {
@@ -2502,7 +2507,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     if (/unknown tool|tool not found/i.test(String(e && e.message))) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true, side }).catch(() => {});
     if (e instanceof NeedsSignIn && c.auth === "oauth" && !e.ended) {
       // (Failing now for another reason, that is what is said, and it stays signed in. 2026-12-26.)
-      try { return await send(true); } catch (e2) { if (!(e2 instanceof NeedsSignIn)) e = e2; }
+      try { return await justRenewed(() => send(true), () => send(false, true)); } catch (e2) { if (!(e2 instanceof NeedsSignIn)) e = e2; }
     }
     // (`needScope`: what the server said it needs, so Reconnect opens a sign-in that asks for it, though the list still works. 2026-12-26.)
     if (refusedCall(e)) { if (e.scope) await wantsMore(bucket, uid, c, e.header); return { text: "error: " + refusedWords(c, e), isError: true, ...(money ? { refused: true } : {}), ...(e.scope ? { more: true } : {}) }; }
@@ -2558,15 +2563,15 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
   const toolsOff = meta && Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
   if ((t && permOf(c, t) === "block") || toolsOff.includes(c.id + ":" + tool)) return { ok: false, body: "", withheld: true, error: hookToolBlocked(server, tool) };
   const totalMs = Math.max(1000, Math.min(CALL_TOTAL_MS, Number(h.timeoutMs) || CALL_TOTAL_MS));
-  const once = async (force) => {
+  const once = async (force, fresh = force) => {
     const token = await tokenOf(env, bucket, uid, c, { fetchFn, now, force });
     // (Its Mcp-Param-* headers on a 2026-07-28 session, as any call's: callTool. On the connection Coder keeps: keptSession.)
-    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: args }, t && Array.isArray(t.headers) && t.headers.length ? paramHeaders(t.headers, args) : null]], { fetchFn, idleMs: totalMs, totalMs }, { fresh: force, keep: { env, side: "coder", chat: id, now } });
+    const [r] = await keptSession(bucket, uid, c, token, [["tools/call", { name: tool, arguments: args }, t && Array.isArray(t.headers) && t.headers.length ? paramHeaders(t.headers, args) : null]], { fetchFn, idleMs: totalMs, totalMs }, { fresh, keep: { env, side: "coder", chat: id, now } });
     return hookToolText(r);
   };
   try {
     try { return await once(false); }
-    catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await once(true); throw e; }
+    catch (e) { if (e instanceof NeedsSignIn && !e.ended && c.auth === "oauth") return await justRenewed(() => once(true), () => once(false, true)); throw e; }
   } catch (e) {
     if (refusedCall(e)) { if (e.scope) await wantsMore(bucket, uid, c, e.header); return { ok: false, body: "", error: refusedWords(c, e) }; }
     if (e instanceof NeedsSignIn) { await signInOver(bucket, uid, c); return { ok: false, body: "", error: "the " + c.name + " connector " + SIGN_AGAIN }; }
