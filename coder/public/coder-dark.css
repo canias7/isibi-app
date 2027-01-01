@@ -735,30 +735,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfGloopyApp .cd-mdd-h { color: #9c9c9c }
 #gfGloopyApp .cd-mdd-sep { background: #373737 }
 #gfGloopyApp .cd-bglink { color: #6e98db }
-#gfGloopyApp .cd-bgw-body { border-top: 1px solid #3a3a3a }
-#gfGloopyApp .cd-bgw-nav { border-right: 1px solid #3a3a3a }
-#gfGloopyApp .cd-bgw-kind { color: #b5b5b5 }
-#gfGloopyApp .cd-bgw-kind:hover { background: #323232 }
-#gfGloopyApp .cd-bgw-kind.on { background: #373737; color: #ededed }
-#gfGloopyApp .cd-bgw-n { color: #9d9d9d }
-#gfGloopyApp .cd-bgw-n.some { color: #e1e1e1 }
-#gfGloopyApp .cd-bgw-showb { border: 1px solid #3f3f3f; background: #262626; color: #979797 }
-#gfGloopyApp .cd-bgw-showb b { color: #ededed }
-#gfGloopyApp .cd-bgw-showb.open, #gfGloopyApp .cd-bgw-showb:hover { border-color: #646464 }
-#gfGloopyApp .cd-bgw-car { color: #979797 }
-#gfGloopyApp .cd-bgw-menu { background: #262626; border: 1px solid #3a3a3a; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14) }
-#gfGloopyApp .cd-bgw-mi { color: #e1e1e1 }
-#gfGloopyApp .cd-bgw-mi:hover, #gfGloopyApp .cd-bgw-mi:focus-visible { background: #303030 }
-#gfGloopyApp .cd-bgw-mi.on { background: #323232 }
-#gfGloopyApp .cd-bgw-empty-t { color: #979797 }
-#gfGloopyApp .cd-bgw-empty-h { color: #9d9d9d }
-@media (max-width: 640px) {
-#gfGloopyApp .cd-bgw-kind { color: #9d9d9d }
-#gfGloopyApp .cd-bgw-kind.on { color: #ededed }
-#gfGloopyApp .cd-bgw-kind .cd-bgw-n.some { background: #e4e4e4; color: #212121 }
-#gfGloopyApp .cd-bgw-h { color: #ededed }
-#gfGloopyApp .cd-bgw-win .cd-bgp-stop { background: #262626 }
-}
 #gfGloopyApp .cd-mic { color: #9f9f9f }
 #gfGloopyApp .cd-mic:hover { background: #303030; color: #ebebeb }
 #gfGloopyApp .cd-mic:focus-visible { outline: 2px solid #e6e6e6 }
@@ -949,13 +925,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 :is(#gfApp, .mm-vers) .cd-list-diff { border: 1px solid #3d3d3d; background: #1b1b1b; color: #c2c2c2 }
 :is(#gfApp, .mm-vers) .cd-list-diff .is-add { color: #b3ecc3; background: #2c362e }
 :is(#gfApp, .mm-vers) .cd-list-diff .is-del { color: #e8a2af; background: #342c2b }
-#gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { background: #262626; border: 1px solid #3d3d3d }
-#gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { background: rgba(0, 0, 0, 0.48) }
-#gfApp .cd-pwin-bar, .cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { border-bottom: 1px solid #393939; background: #1b1b1b }
-#gfApp .cd-pwin-t, .cd-pwin-host .cd-pwin-t, #gfGloopyApp .cd-pwin-t { color: #ebebeb }
-#gfApp .cd-pwin-btn, .cd-pwin-host .cd-pwin-btn, #gfGloopyApp .cd-pwin-btn { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
-#gfApp .cd-pwin-btn:hover, .cd-pwin-host .cd-pwin-btn:hover, #gfGloopyApp .cd-pwin-btn:hover { background: #303030 }
-#gfApp .cd-pwin-frame, .cd-pwin-host .cd-pwin-frame, #gfGloopyApp .cd-pwin-frame { background: #262626 }
+.cd-pwin-host .cd-pwin { box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2) }
+.cd-pwin-host .cd-pwin-frame { background: #262626 }
 #gfApp .cd-wf { border: 1px solid #3c3c3c; background: #262626 }
 #gfApp .cd-wf-head { color: #eaeaea }
 #gfApp .cd-wf-chev { color: #9d9d9d }
@@ -974,55 +945,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-loopline { color: #979797 }
 #gfApp .cd-set-fact { color: #979797 }
 #gfApp .cd-bglink { color: #6e98db }
-#gfApp .cd-bgp-back, #gfGloopyApp .cd-bgp-back { background: rgba(0, 0, 0, 0.55) }
-#gfApp .cd-bgp, #gfGloopyApp .cd-bgp { background: #1b1b1b; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22); color: #e1e1e1 }
-#gfApp .cd-bgp-x, #gfGloopyApp .cd-bgp-x { border: 1px solid #3f3f3f; background: #262626; color: #e1e1e1 }
-#gfApp .cd-bgp-x:hover, #gfGloopyApp .cd-bgp-x:hover { border-color: #646464 }
-#gfApp .cd-bgp-all, #gfGloopyApp .cd-bgp-all { color: #979797 }
-#gfApp .cd-bgp-all:hover, #gfGloopyApp .cd-bgp-all:hover { color: #e1e1e1 }
-#gfApp .cd-bgp-card, #gfGloopyApp .cd-bgp-card { background: #323232 }
-#gfApp .cd-bgp-branch, #gfGloopyApp .cd-bgp-branch { color: #9d9d9d }
-#gfApp .cd-bgp-more, #gfGloopyApp .cd-bgp-more { color: #a0a0a0 }
-#gfApp .cd-bgp-path, #gfGloopyApp .cd-bgp-path { color: #a0a0a0 }
-#gfApp .cd-bgp-icon, #gfGloopyApp .cd-bgp-icon { color: #b5b5b5 }
-#gfApp .cd-bgw-old, #gfGloopyApp .cd-bgw-old { color: #a9a9a9 }
-#gfApp .cd-bgp-name, #gfGloopyApp .cd-bgp-name { color: #b5b5b5 }
-#gfApp .cd-bgp-type, #gfGloopyApp .cd-bgp-type { color: #ededed }
-#gfApp .cd-bgp-when, #gfGloopyApp .cd-bgp-when { color: #9c9c9c }
-#gfApp .cd-bgp-link, #gfGloopyApp .cd-bgp-link { color: #6e98db }
-#gfApp .cd-bgp-stop, #gfGloopyApp .cd-bgp-stop { border: 1.5px solid #d7d7d7 }
-#gfApp .cd-bgp-stop span, #gfGloopyApp .cd-bgp-stop span { background: #dbdbdb }
-#gfApp .cd-bgp-h, #gfGloopyApp .cd-bgp-h { color: #979797 }
-#gfApp .cd-bgp-white, #gfGloopyApp .cd-bgp-white { background: #262626; border: 1px solid #3a3a3a }
-#gfApp .cd-bgp-prompt, #gfGloopyApp .cd-bgp-prompt { color: #e1e1e1 }
-#gfApp .cd-bgp-step, #gfGloopyApp .cd-bgp-step { color: #e1e1e1 }
-#gfApp .cd-bgp-step code, #gfGloopyApp .cd-bgp-step code { color: #b5b5b5 }
-#gfApp .cd-bgp-note, #gfGloopyApp .cd-bgp-note { color: #979797 }
-#gfApp .cd-bgw-body { border-top: 1px solid #3a3a3a }
-#gfApp .cd-bgw-nav { border-right: 1px solid #3a3a3a }
-#gfApp .cd-bgw-kind { color: #b5b5b5 }
-#gfApp .cd-bgw-kind:hover { background: #323232 }
-#gfApp .cd-bgw-kind.on { background: #373737; color: #ededed }
-#gfApp .cd-bgw-n { color: #9d9d9d }
-#gfApp .cd-bgw-n.some { color: #e1e1e1 }
-#gfApp .cd-bgw-showb { border: 1px solid #3f3f3f; background: #262626; color: #979797 }
-#gfApp .cd-bgw-showb b { color: #ededed }
-#gfApp .cd-bgw-showb.open, #gfApp .cd-bgw-showb:hover { border-color: #646464 }
-#gfApp .cd-bgw-car { color: #979797 }
-#gfApp .cd-bgw-menu { background: #262626; border: 1px solid #3a3a3a; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14) }
-#gfApp .cd-bgw-mi { color: #e1e1e1 }
-#gfApp .cd-bgw-mi:hover, #gfApp .cd-bgw-mi:focus-visible { background: #303030 }
-#gfApp .cd-bgw-mi.on { background: #323232 }
-#gfApp .cd-bgw-empty-t { color: #979797 }
-#gfApp .cd-bgw-empty-h { color: #9d9d9d }
-#gfApp .cd-bgp-agent, #gfGloopyApp .cd-bgp-agent { color: #b5b5b5 }
-@media (max-width: 640px) {
-#gfApp .cd-bgw-kind { color: #9d9d9d }
-#gfApp .cd-bgw-kind.on { color: #ededed }
-#gfApp .cd-bgw-kind .cd-bgw-n.some { background: #e4e4e4; color: #212121 }
-#gfApp .cd-bgw-h { color: #ededed }
-#gfApp .cd-bgw-win .cd-bgp-stop { background: #262626 }
-}
+:is(#gfApp, #gfGloopyApp) .cd-bgp { box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2) }
+:is(#gfApp, #gfGloopyApp) .cd-bgw-menu { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.149) }
 #gfApp .cd-local-conn { color: #9d9d9d }
 #gfApp .cd-nl-private { color: #c2c2c2 }
 #gfApp .cd-nl-private b { color: #ebebeb }
@@ -1345,8 +1269,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-qline-ok { color: #91d694 }
 #gfApp .cd-qline-show { color: #9d9d9d }
 #gfApp .cd-qline-show:hover { color: #ebebeb }
-.cd-sure .cd-qpop-x { color: #9d9d9d }
-.cd-sure .cd-qpop-x:hover { background: #323232 }
 #gfApp .cd-hl-kids { border-left: 1px solid #3d3d3d }
 #gfApp .cd-hl-kids .cd-hl-fold > .cd-group-head { color: #9d9d9d }
 #gfApp .cd-hl-ran { background: #323232; color: #ebebeb }
@@ -1540,8 +1462,6 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-sentf-img { border: 1px solid #3d3d3d }
 #gfApp .cd-sentf-pic small { color: #9d9d9d }
 #gfApp .cd-sentf-ph { border: 1px solid #3d3d3d }
-#gfApp .cd-sent-lb { background: rgba(231, 231, 231, 0.78) }
-#gfApp .cd-sent-lb-x { background: rgba(38, 38, 38, 0.14); color: #212121 }
 @media (max-height: 330px) {
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2e2e2e, 0 1px 2px rgba(21, 21, 21, 0.04), 0 4px 16px rgba(21, 21, 21, 0.04) }
 }

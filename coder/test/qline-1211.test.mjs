@@ -69,7 +69,7 @@ test("QL1 answered: one line per question with tag, question, answer, check and 
     await page.mouse.click(5, 5);
     await page.waitForSelector(".cd-qpop", { state: "detached" });
     await page.click(".cd-qline-show"); await page.waitForSelector(".cd-qpop");
-    await page.click(".cd-qpop-x");
+    await page.click(".cd-qpop [data-x]");
     await page.waitForSelector(".cd-qpop", { state: "detached" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

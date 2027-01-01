@@ -250,7 +250,7 @@ test("CL3 Add custom connector: name, web address, the trust line, Advanced clos
   } finally { await b.close(); }
 });
 
-test("CL4 Add local connector: Web address or Command, one field, Advanced; the name from the host or the package; sent to the runner", skip, async () => {
+test("CL4 Add local connector: Web address or Program, one field, Advanced; the name from the host or the package; sent to the runner", skip, async () => {
   const b = await chromium.launch();
   try {
     for (const dark of [false, true]) {
@@ -261,7 +261,7 @@ test("CL4 Add local connector: Web address or Command, one field, Advanced; the 
       await open();
       assert.equal(await p.textContent(".cx-lmadd .cd-sure-title"), "Add local connector");
       assert.equal(await txt(p.locator(".cx-lmadd .cd-sure-text")), "Runs on this computer, for chats in calc.");
-      assert.deepEqual(await p.$$eval(".cx-lmadd [data-kind]", (xs) => xs.map((x) => x.textContent)), ["Web address", "Command"]);
+      assert.deepEqual(await p.$$eval(".cx-lmadd [data-kind]", (xs) => xs.map((x) => x.textContent)), ["Web address", "Program"]);
       assert.equal(await p.getAttribute("#lmUrl", "placeholder"), "http://localhost:3000/mcp");
       assert.equal(await p.evaluate(() => document.activeElement.id), "lmUrl");
       assert.equal(await p.isVisible("#lmName"), false); assert.equal(await p.isVisible("#lmScope"), false); assert.equal(await p.isVisible("#lmKeys"), false);

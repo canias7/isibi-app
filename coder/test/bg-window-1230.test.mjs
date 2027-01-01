@@ -124,10 +124,10 @@ test("BW11 a workflow stopped in one chat hides nothing of another chat, whose f
   const x = await deskChat(b, { c1: a, c2: c }, { events: { c1: run, c2: run } }); await x.until(async () => (await x.link()) === "2 running tasks");
   await x.openBg("workflows"); await x.p.click("[data-bg-stopall]"); assert.ok(await x.until(async () => (await x.link()) === "0 running tasks")); await x.p.keyboard.press("Escape");
   await x.go("c2"); assert.ok(await x.until(async () => (await x.link()) === "1 running task", 6000)); await x.openBg("workflows"); await wait(300);
-  assert.match((await x.cards()).join(), /Workflow · release[\s\S]*1 agent running[\s\S]*read the notes Running[\s\S]*write the page Completed/);
+  assert.match((await x.cards()).join(), /release Team of helpers[\s\S]*1 helper running[\s\S]*read the notes Running[\s\S]*write the page Completed/);
   await x.end();
   const m = machine({ background: [row] }), y = await cloudChat(b, m, { width: 390, height: 844, events: run }); assert.ok(await y.until(async () => (await y.link()) === "1 running task", 6000)); await y.openBg("workflows");
-  assert.equal((await y.cards()).length, 1); assert.match((await y.cards())[0], /1 agent running[\s\S]*read the notes Running/);
+  assert.equal((await y.cards()).length, 1); assert.match((await y.cards())[0], /1 helper running[\s\S]*read the notes Running/);
   await y.end();
 }));
 

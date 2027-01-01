@@ -502,7 +502,7 @@ test("browser B17: the comments panel (a comment on an element, reply, resolve, 
     await page.waitForSelector("#pvAsk");
     assert.match(await page.textContent("#pvAsk"), /“Team poll” wants to use your camera\./);
     await shot(page, "device-ask");
-    await page.click("#pvAsk .pv-go");
+    await page.click("#pvAsk .is-k");
     await frame.locator("#camsaid").filter({ hasText: "camera allowed" }).waitFor();
     // Comments: pick an element, comment on it.
     await page.click("#pvComments");

@@ -115,7 +115,7 @@ function bgHTMLWith(list, st = {}) {
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const GLS = () => false, wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const UI_X = '<svg></svg>', GLS = () => false, wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
 }
 
 test("LF2 finished shells and monitors are kept (newest 50) and listed under Finished N, with failed or stopped helpers", () => {
@@ -141,8 +141,8 @@ test("LF2 finished shells and monitors are kept (newest 50) and listed under Fin
   assert.match(html, /Find the cart/);
   assert.match(html, /cd-bgw-n some">1<\/span><\/button><button type="button" class="cd-bgw-kind" data-bg-kind="workflows"/);
   html = one("commands") + one("monitors");
-  assert.match(html, /sleep 120[\s\S]*cd-bgp-type">Shell<\/span><span class="cd-bgp-when">Stopped</);
-  assert.match(html, /tail -f log[\s\S]*cd-bgp-type">Monitor<\/span><span class="cd-bgp-when">Completed</);
+  assert.match(html, /sleep 120[\s\S]*cd-bgp-type">Command<\/span><span class="cd-bgp-when">Stopped</);
+  assert.match(html, /tail -f log[\s\S]*cd-bgp-type">Watching<\/span><span class="cd-bgp-when">Completed</);
   assert.ok(!/data-bg-stop="job1"/.test(html), "no Stop on a finished one");
 });
 

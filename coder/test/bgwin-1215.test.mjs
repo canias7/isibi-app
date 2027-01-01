@@ -21,7 +21,7 @@ function bgHTMLWith(list, st = {}) {
   const start = page.indexOf("  const bgList = () =>");
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + "const UI_X = '<svg></svg>', GLS = () => false;\n" + page.match(/^  const sinceClock = .*$/m)[0] + "\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
 }
 const P = { id: "p1" };
 const LIST = () => [
@@ -33,7 +33,7 @@ const LIST = () => [
   { id: "job3", desc: "npm test", ended: "completed" },
 ];
 const SCHED = { chat: "p1", crons: [{ id: "c1", prompt: "check the deploy", humanSchedule: "Every 5 minutes", nextFireAt: Date.now() + 60000 }], wake: null, watches: [{ id: "pg1", title: "Launch plan" }] };
-const counts = (html) => Object.fromEntries([...html.matchAll(/data-bg-kind="(\w+)"[^>]*><span class="cd-bgw-ki" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><span class="cd-bgw-kname">\w+<\/span><span class="cd-bgw-n( some)?">(\d+)</g)].map((m) => [m[1], Number(m[3])]));
+const counts = (html) => Object.fromEntries([...html.matchAll(/data-bg-kind="(\w+)"[^>]*><span class="cd-bgw-ki" aria-hidden="true"><svg [\s\S]*?<\/svg><\/span><span class="cd-bgw-kname">[\w ]+<\/span><span class="cd-bgw-n( some)?">(\d+)</g)].map((m) => [m[1], Number(m[3])]));
 
 test("BW1 the link is always there in a chat: 0 running tasks, 1 running task, N running tasks; none outside a chat", () => {
   assert.equal(bgHTMLWith([], { project: P }), '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">0 running tasks</button></div>');
@@ -47,12 +47,12 @@ test("BW1 the link is always there in a chat: 0 running tasks, 1 running task, N
 test("BW2 the window: titled Background, no subtitle, the five kinds in order with their counts; it opens on the first kind with something running", () => {
   const html = bgHTMLWith(LIST(), { project: P, chatSched: SCHED, bgPanel: {} });
   assert.match(html, /role="dialog" aria-modal="true" aria-label="Background">/);
-  assert.match(html, /<div class="cd-bgp-title">Background<\/div><\/div><div class="cd-bgw-body">/, "no subtitle");
-  assert.deepEqual([...html.matchAll(/cd-bgw-kname">(\w+)</g)].map((m) => m[1]), ["Helpers", "Workflows", "Commands", "Monitors", "Connectors"]);
+  assert.match(html, /<div class="cd-bgp-top"><h2 class="cd-bgp-title">Background<\/h2><button type="button" class="mks-r" data-bg-close="1" aria-label="Close"><svg[\s\S]*?<\/button><\/div><div class="cd-bgw-body">/, "the title, then the X; no subtitle");
+  assert.deepEqual([...html.matchAll(/cd-bgw-kname">([\w ]+)</g)].map((m) => m[1]), ["Helpers", "Helper teams", "Commands", "Watching", "Connectors"]);
   assert.deepEqual(counts(html), { helpers: 2, workflows: 0, commands: 1, monitors: 1, connectors: 1 }, "the fork counts with the helpers");
   assert.doesNotMatch(html, /check the deploy|Launch plan|data-bg-kind="(scheduled|pages)"/, "scheduled prompts and watched pages are parked, not here");
   assert.match(html, /cd-bgw-kind on" data-bg-kind="helpers" aria-pressed="true"/);
-  assert.match(html, /data-bg-kind="workflows"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Workflows<\/span><span class="cd-bgw-n">0</, "a 0 count is pale");
+  assert.match(html, /data-bg-kind="workflows"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Helper teams<\/span><span class="cd-bgw-n">0</, "a 0 count is pale");
   assert.match(html, /data-bg-kind="helpers"[^>]*>[\s\S]*?<span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</, "a count above 0 is dark and bold");
   assert.match(html, /Find where login redirects[\s\S]*cd-bgp-type">Explore<[\s\S]*Side question[\s\S]*cd-bgp-type">Fork</, "a helper names its type, a fork says Fork");
   assert.doesNotMatch(html, /npm run dev/, "only the picked kind's cards");
@@ -80,16 +80,16 @@ test("BW3 Show: Running, Finished or All; the counts follow it; finished helpers
   html = bgHTMLWith(LIST(), { ...st, bgShow: "finished", bgMenu: true });
   assert.match(html, /<div class="cd-bgw-menu" role="menu" aria-label="Show"><button type="button" role="menuitemradio" aria-checked="false" class="cd-bgw-mi" data-bg-show="running">Running<\/button><button type="button" role="menuitemradio" aria-checked="true" class="cd-bgw-mi on" data-bg-show="finished">Finished<\/button><button type="button" role="menuitemradio" aria-checked="false" class="cd-bgw-mi" data-bg-show="all">All<\/button><\/div>/);
   assert.doesNotMatch(html, /&#10003;|✓|type="checkbox"/);
-  assert.match(css, /#gfApp \.cd-bgw-mi\.on \{ background: #f0f0f0; font-weight: 600; \}/);
+  assert.match(css, /\.cd-bgw-mi\.on \{ background: var\(--mks-top\); font-weight: 600; \}/);
 });
 
 test("BW4 an empty kind: a quiet line for the Show choice, and a lighter one saying what the kind is", () => {
   const st = { project: P, bgPanel: {}, bgKind: "monitors" };
-  assert.match(bgHTMLWith([], { ...st, bgShow: "running" }), /<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">No monitors running in this chat<\/div><div class="cd-bgw-empty-h">A monitor watches a command/);
-  assert.match(bgHTMLWith([], { ...st, bgShow: "finished" }), /No finished monitors in this chat/);
-  assert.match(bgHTMLWith([], { ...st, bgKind: "helpers" }), /No helpers or forks running in this chat<\/div><div class="cd-bgw-empty-h">Helpers are sub-agents[^<]*A fork of this chat/);
+  assert.match(bgHTMLWith([], { ...st, bgShow: "running" }), /<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">Nothing is being watched in this chat<\/div><div class="cd-bgw-empty-h">Something is watched here, like a log/);
+  assert.match(bgHTMLWith([], { ...st, bgShow: "finished" }), /Nothing was watched earlier in this chat/);
+  assert.match(bgHTMLWith([], { ...st, bgKind: "helpers" }), /No helpers or forks running in this chat<\/div><div class="cd-bgw-empty-h">Helpers do a part of the work for this chat[^<]*A fork of this chat/);
   assert.match(bgHTMLWith([], { ...st, bgKind: "helpers", bgShow: "finished" }), /No finished helpers or forks in this chat/);
-  assert.match(bgHTMLWith([], { ...st, bgShow: "all" }), /Nothing in Monitors in this chat/);
+  assert.match(bgHTMLWith([], { ...st, bgShow: "all" }), /Nothing in Watching in this chat/);
   assert.match(bgHTMLWith([], { ...st, bgKind: "connectors" }), /No connector tasks running in this chat/);
 });
 
@@ -99,7 +99,7 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
   assert.match(one("helpers"), /Side question[\s\S]*cd-bgp-type">Fork</);
   assert.doesNotMatch(one("helpers"), /data-bg-kind="forks"/, "no Forks kind");
   assert.match(one("commands"), /npm run dev[\s\S]*npm test/);
-  assert.match(one("monitors"), /tail -f log[\s\S]*cd-bgp-type">Monitor</);
+  assert.match(one("monitors"), /tail -f log[\s\S]*cd-bgp-type">Watching</);
   assert.match(one("connectors"), /Export the sheet[\s\S]*cd-bgp-type">Connector task</);
   // (Parked, not deleted: the row builder and its Stop stay in the page. They are listed on the Schedule page now.)
   assert.match(page, /function chatTimerGroups\(server, names, now\)/);
@@ -115,13 +115,15 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
 });
 
 test("BW6 the style: the wide window, the two columns, the counts' greys, the phone's icons; dark sheet made", () => {
-  assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/);
-  assert.match(css, /#gfApp \.cd-bgw-body \{[^}]*grid-template-columns: 200px minmax\(0, 1fr\)/);
-  assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #6c6c6c/);
-  assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #282828; font-weight: 600; \}/);
-  assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-body \{ grid-template-columns: 63px minmax\(0, 1fr\); \}[^@]*#gfApp \.cd-bgw-kind \{[^}]*width: 46px; height: 46px/);
-  assert.match(css, /#gfApp \.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
-  assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, ""), /#gfApp \.cd-bgw-kind\.on \{/);
+  // (One set of rules for Coder's and a Mate's, in the small windows' colours, which are dark by themselves.)
+  assert.match(css, /\.cd-bgp \{[^}]*width: 760px;[^}]*border-radius: 28px; background: var\(--mks-bx\)/);
+  assert.match(css, /\.cd-bgw-body \{[^}]*grid-template-columns: 208px minmax\(0, 1fr\)/);
+  assert.match(css, /\.cd-bgw-n \{[^}]*color: var\(--mks-d\)/);
+  assert.match(css, /\.cd-bgw-n\.some \{ color: inherit; font-weight: 600; \}/);
+  assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.cd-bgw-body \{ grid-template-columns: 62px minmax\(0, 1fr\); \}[^@]*\.cd-bgw-kind \{[^}]*width: 46px; height: 46px/);
+  assert.match(css, /\.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
+  const mine = css.split("\n").filter((l) => /\.cd-bg[pw](-| \{)/.test(l)); assert.ok(mine.length > 30);
+  for (const l of mine) { assert.ok(l.replace(/^\s*(@media [^{]*\{ )?/, "").startsWith(":is(#gfApp, #gfGloopyApp)"), "one rule for both: " + l); assert.doesNotMatch(l.replace(/#gfApp|#gfGloopyApp|#000000\w\w/g, ""), /#[0-9a-f]{3,8}\b|rgba?\(/i, "no colour of its own, so no blue: " + l); }
   // (Remembered in this browser, read and written inside try.)
   assert.match(page, /try \{ v = localStorage\.getItem\('gf_bg_show'\) \|\| ''; \} catch \(e\) \{ v = ''; \}/);
   assert.match(page, /try \{ localStorage\.setItem\('gf_bg_show', v\); \} catch \(e\)/);
@@ -196,7 +198,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.waitForFunction(() => /3 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
     await pg.click(".cd-bglink");
     await pg.waitForSelector(".cd-bgw-win .cd-bgp-card");
-    assert.deepEqual(await kindsText(pg), ["Helpers 2", "Workflows 0", "Commands 1", "Monitors 0", "Connectors 0"]);
+    assert.deepEqual(await kindsText(pg), ["Helpers 2", "Helper teams 0", "Commands 1", "Watching 0", "Connectors 0"]);
     assert.doesNotMatch(await pg.textContent(".cd-bgp"), /check the deploy|keep checking the CI run/, "the chat's scheduled prompts are parked");
     assert.equal(await pg.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");
     assert.match(await pg.textContent(".cd-bgw-list"), /Find where login redirects/);
@@ -224,7 +226,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     assert.equal(await pg.evaluate(() => localStorage.getItem("gf_bg_show")), "finished", "remembered in this browser");
     assert.match(await pg.textContent(".cd-bgw-list"), /Fix the redirect[\s\S]*View transcript[\s\S]*Message/);
     assert.doesNotMatch(await pg.textContent(".cd-bgw-list"), /Find where login redirects/);
-    assert.deepEqual(await kindsText(pg), ["Helpers 1", "Workflows 0", "Commands 0", "Monitors 1", "Connectors 0"]);
+    assert.deepEqual(await kindsText(pg), ["Helpers 1", "Helper teams 0", "Commands 0", "Watching 1", "Connectors 0"]);
     // Message and View transcript have a proper gap.
     const gap = await pg.evaluate(() => { const a = document.querySelector('[data-bg-etr="earlier-1"]').getBoundingClientRect(), b = document.querySelector('[data-bg-emsg="earlier-1"]').getBoundingClientRect(); return b.left - a.right; });
     assert.ok(gap >= 14, "gap " + gap);
@@ -245,8 +247,8 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await pg.focus('[data-bg-kind="monitors"]');
     await pg.keyboard.press("Enter");
     await pg.waitForSelector(".cd-bgw-empty");
-    assert.equal((await pg.textContent(".cd-bgw-empty-t")).trim(), "No monitors running in this chat");
-    assert.match(await pg.textContent(".cd-bgw-empty-h"), /monitor watches a command/);
+    assert.equal((await pg.textContent(".cd-bgw-empty-t")).trim(), "Nothing is being watched in this chat");
+    assert.match(await pg.textContent(".cd-bgw-empty-h"), /watched here, like a log/);
     await shot(pg, "3-empty-kind");
     // Stop still works, from Helpers.
     await pg.click('[data-bg-kind="helpers"]');

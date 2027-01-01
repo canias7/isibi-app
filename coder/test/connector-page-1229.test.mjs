@@ -63,9 +63,9 @@ test("CP3 in the page: two calls are two questions, a remembered answer is not g
     await f.evaluate(async () => { const m = await window.claude.use("mcp"); window.R = []; window.buy = () => m.callTool("Bank", "place_order", { buy: 1 }).then((v) => R.push(v.payload), (e) => R.push(e.code)); buy(); buy(); });
     const answers = () => f.evaluate(() => R);
     const until = async (g) => { for (let i = 0; i < 100; i++) { if (await g()) return; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error("never " + JSON.stringify(await answers())); };
-    for (let i = 1; i <= 2; i++) { await until(() => me.page.$("#pvAsk")); assert.equal((await answers()).length, i - 1); await me.page.click("#pvAsk .pv-go"); await until(async () => (await answers()).length === i); }
+    for (let i = 1; i <= 2; i++) { await until(() => me.page.$("#pvAsk")); assert.equal((await answers()).length, i - 1); await me.page.click("#pvAsk .is-k"); await until(async () => (await answers()).length === i); }
     assert.deepEqual(await answers(), [1, 2]);
-    await f.evaluate(() => { buy(); }); await until(() => me.page.$("#pvAsk")); assert.equal((await answers()).length, 2, "nothing said before the person answered"); await me.page.click("#pvAsk button:not(.pv-go)"); await until(async () => (await answers()).length === 3); assert.equal((await answers())[2], "not_granted");
+    await f.evaluate(() => { buy(); }); await until(() => me.page.$("#pvAsk")); assert.equal((await answers()).length, 2, "nothing said before the person answered"); await me.page.click("#pvAsk button:not(.is-k)"); await until(async () => (await answers()).length === 3); assert.equal((await answers())[2], "not_granted");
     const was = ops.filter((x) => x === "approve").length; await f.evaluate(() => window.parent.postMessage({ gfCap: { id: 991, cap: "mcp", op: "approve", args: { server: "Bank", tool: "place_order", input: { buy: 9 } } } }, "*")); await new Promise((ok) => setTimeout(ok, 500)); assert.equal(ops.filter((x) => x === "approve").length, was);
   } finally { await s.close(); }
 });

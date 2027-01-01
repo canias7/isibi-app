@@ -158,6 +158,6 @@ test("LC3 in Chromium: Open in chat's window is outside the chat's root, so a re
 });
 
 test("LC3b the window's styles follow it out of the root", () => {
-  assert.match(css, /\.cd-pwin-host \.cd-pwin, #gfGloopyApp \.cd-pwin \{ position: fixed/);
+  assert.match(css, /\.cd-pwin-host \.cd-pwin \{ position: fixed/);
   assert.match(page, /app\.id = 'cdPageWinHost'/);
 });

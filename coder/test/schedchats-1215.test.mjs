@@ -165,10 +165,10 @@ test("SCH3 the browser: grouped rows, Stop asks then calls the right route, the 
     assert.match(r0[0][1], /^Timed prompt · Every 10 minutes · next \d{1,2}:\d{2}.* · Shop$/); assert.equal(r0[1][0], "/loop · waiting for the build to finish"); assert.match(r0[1][1], /· wakes /);
     assert.equal(r0[2][1], "Goal · 5m so far · Bakery site"); assert.match(r0[3][1], /replies to comments/); assert.deepEqual([/replies paused/.test(r0[4][1]), r0[4][2]], [true, false], "a paused page has no Stop");
     // Stop asks first; Cancel keeps it.
-    const row = (t) => p.locator("li:has([data-goto])", { hasText: t }); await row("Check the deploy").locator("[data-stop]").click(); assert.match(await p.innerText(".gls-dlg.is-small"), /Stop this\?/); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".gls-dlg.is-small"));
+    const row = (t) => p.locator("li:has([data-goto])", { hasText: t }); await row("Check the deploy").locator("[data-stop]").click(); assert.match(await p.innerText(".gls-dlg.is-ask"), /Stop this\?/); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".gls-dlg.is-ask"));
     assert.equal(state.posts.length, 0);
     // Yes: each kind its route.
-    const stop = async (t) => { const n = state.posts.length; await row(t).locator("[data-stop]").click(); await p.click(".gls-dlg.is-small .is-bad"); for (let i = 0; i < 100 && state.posts.length === n; i++) await p.waitForTimeout(30); await p.waitForTimeout(150); };
+    const stop = async (t) => { const n = state.posts.length; await row(t).locator("[data-stop]").click(); await p.click(".gls-dlg.is-ask [type=submit]:not(.is-bad)"); for (let i = 0; i < 100 && state.posts.length === n; i++) await p.waitForTimeout(30); await p.waitForTimeout(150); };
     const n0 = state.gets.length; await stop("Check the deploy"); assert.ok(state.gets.length > n0, "read again after a Stop"); await stop("/loop"); await stop("All pages pass"); await stop("Menu draft");
     assert.deepEqual(state.posts, [
       ["/api/coder/schedules?chat=local-run1", { cancel: "c1a2b3c4" }],

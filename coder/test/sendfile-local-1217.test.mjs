@@ -307,23 +307,23 @@ test("SF5 page: a tap opens the picture full size over the page; Escape closes i
     const { p, errors } = await site(browser);
     await p.waitForSelector(".cd-sentf-img img");
     await p.click(".cd-sentf-img");
-    await p.waitForSelector("#cdSentLb img");
-    const img = await p.locator("#cdSentLb img").boundingBox();
+    await p.waitForSelector("#phPhoto img"); await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || !a.effect.target || !a.effect.target.closest("#phPhoto")));
+    const img = await p.locator("#phPhoto img").boundingBox();
     assert.ok(img.width > 400, "full size: " + img.width);
-    assert.equal(await p.locator("#cdSentLb").getAttribute("aria-label"), "chart.png");
+    assert.match(await p.textContent("#phPhoto .phv-n"), /^chart\.png/); assert.equal(await p.locator('#phPhoto [aria-label="Download"]').count(), 1);
     if (SHOT) await p.screenshot({ path: join(SHOT, "sendfile-1217-lightbox.png") });
     await p.keyboard.press("Escape");
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     await p.click(".cd-sentf-img");
-    await p.waitForSelector("#cdSentLb img");
+    await p.waitForSelector("#phPhoto img"); await p.waitForTimeout(500);
     // (A click on the picture itself keeps it open; outside it, closes.)
-    await p.click("#cdSentLb img");
-    assert.equal(await p.locator("#cdSentLb").count(), 1);
+    await p.click("#phPhoto img");
+    assert.equal(await p.locator("#phPhoto").count(), 1);
     await p.mouse.click(20, 450);
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     await p.click(".cd-sentf-img");
-    await p.click("#cdSentLbX");
-    await p.waitForSelector("#cdSentLb", { state: "detached" });
+    await p.click('#phPhoto [aria-label="Close"]');
+    await p.waitForSelector("#phPhoto", { state: "detached" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -378,7 +378,7 @@ test("without a plan what a chat shows still opens: a picture that was sent, a p
     const { p, errors } = await site(browser, { events: [{ ...RECORD[0], text: RECORD[0].text + "\n\n" + long, pastes: [long.length], images: 1, thumbs: [dot], files: [{ name: "list.zip", size: 900 }] }, ...RECORD.slice(1)] });
     await p.waitForSelector(".cd-sentf-img img"); await p.evaluate(() => { window.gfPlan.locked = () => true; });
     assert.equal(await p.evaluate(() => window.gfPlanLock.on()), true);
-    for (const [press, shown] of [[".cd-sentf-img", "#cdSentLb img"], ["[data-upeek-pic]", "#cdPeek .cd-peek-img"], ["[data-upeek-file]", "#cdPeek .cd-peek-none"], ["[data-upeek-paste]", "#cdPeek .cd-peek-text"]]) {
+    for (const [press, shown] of [[".cd-sentf-img", "#phPhoto img"], ["[data-upeek-pic]", "#phPhoto img"], ["[data-upeek-file]", "#cdPeek .cd-peek-none"], ["[data-upeek-paste]", "#cdPeek .cd-peek-text"]]) {
       await p.locator(press).first().click(); await p.waitForTimeout(250); assert.equal(await p.locator(".gf-lock").count(), 0, press + ": the card about plans came instead");
       await p.waitForSelector(shown); await p.keyboard.press("Escape"); await p.waitForSelector(shown, { state: "detached" });
     }

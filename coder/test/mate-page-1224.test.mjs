@@ -49,7 +49,7 @@ walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each as
   await x.chat(); x.steps([say("Hello.")]); await x.send("Hi"); await x.see("Hello."); await x.see("Ready"); await r.settle();
   const did = []; const renew = r.pool.renew; r.pool.renew = async (id, how) => { did.push(how); return how === "reset" ? { ok: false, why: "busy" } : renew(id, how); };
   await settings(x, "computer"); await p.click('[data-pc="recover"]'); await p.click(".gls-dlg [data-no]"); assert.deepEqual(did, [], "nothing without a yes");
-  for (const [k, said] of [["update", "Done."], ["recover", "Done."], ["reset", "busy"]]) { await p.click('[data-pc="' + k + '"]:not([disabled])'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction((s) => (document.querySelector('.gls-pcs [role="status"]') || {}).textContent?.includes(s), said, { timeout: 40000 }); }
+  for (const [k, said] of [["update", "Done."], ["recover", "Done."], ["reset", "busy"]]) { await p.click('[data-pc="' + k + '"]:not([disabled])'); await p.click(".gls-dlg [type=\"submit\"]"); await p.waitForFunction((s) => (document.querySelector('.gls-pcs [role="status"]') || {}).textContent?.includes(s), said, { timeout: 40000 }); }
   assert.deepEqual(did, ["update", "recover", "reset"]);
   await x.chat(); r.up = false; await settings(x, "computer"); await p.waitForFunction(() => /Off right now/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
   assert.equal(await p.$eval("#gsRoute, .cd-gset", (e) => !!e), true);

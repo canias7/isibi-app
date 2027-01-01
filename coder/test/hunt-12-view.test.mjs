@@ -65,9 +65,9 @@ on("VW6 two connector tools asked for at once are two questions, and a yes to on
   await f.evaluate(async () => { const m = await window.claude.use("mcp"); window.R = {}; for (const t of ["read", "write"]) m.callTool("Shop", t).then((v) => { R[t] = v; }, (e) => { R[t] = e.code; }); });
   await until("a question", () => me.page.$("#pvAsk"));
   const first = await me.page.textContent("#pvAsk p");
-  await me.page.click("#pvAsk .pv-go");
+  await me.page.click("#pvAsk .is-k");
   await until("the other question", async () => { const q = await me.page.$("#pvAsk p"); return q && (await q.textContent()) !== first; });
-  await me.page.click("#pvAsk button:not(.pv-go)");
+  await me.page.click("#pvAsk button:not(.is-k)");
   await until("both answered", () => f.evaluate(() => Object.keys(R).length === 2));
   assert.equal(approved.length, 1); assert.equal(first, "Allow " + approved[0] + "?");
 });

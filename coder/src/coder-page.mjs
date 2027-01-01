@@ -63,7 +63,7 @@ export function pageWrapperHtml() {
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}' +
     '.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}' +
     '.pv-tag{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px}' +
-    '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
+    '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:99px;padding:5px 12px;cursor:pointer}' +
     '.pv-copy:hover{border-color:var(--soft)}' +
     // (Live test 6, 2026-12-01: at 390px the bar cut off Copy link. On a phone the buttons go to a second line, whole.)
     '.pv-copy{white-space:nowrap;flex:0 0 auto}' +
@@ -83,9 +83,7 @@ export function pageWrapperHtml() {
     '.pv-ta{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;resize:vertical;min-height:54px}' +
     '.pv-anchor{font-size:12px;color:var(--soft)}.pv-row{display:flex;gap:6px;flex-wrap:wrap}.pv-sm{font-size:12px;padding:3px 9px}' +
     '.pv-go{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pv-err{color:#b42318;font-size:13px;margin:0}' +
-    '.pv-ask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}' +
-    '.pv-ask-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
-    '.pv-ask-box p{margin:0 0 14px}.pv-ask-box .pv-row{justify-content:flex-end}' +
+    '.pv-ask.is-ask p{font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--mks-t)}' +
     // (Switches, never tick boxes, owner 2026-12-15: the share box's on/off settings are sliding toggles, in the page's colours.)
     'input.cd-switch{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border-radius:10px;background:var(--sw);cursor:pointer;transition:background .15s}' +
     'input.cd-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}' +

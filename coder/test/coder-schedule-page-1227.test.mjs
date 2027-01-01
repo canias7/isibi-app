@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
+import { still } from "./fixtures/window-look.mjs";
 test.after(done);
 const D = 864e5, H = 36e5, now = Date.now(), mid = (n = 0) => { const t = new Date(now); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); }, tz = Intl.DateTimeFormat().resolvedOptions().timeZone, iso = (t) => new Date(+t).toISOString();
 const T = (id, o) => ({ view: "task", id, name: id, prompt: "Do " + id, cron_expression: "0 9 * * *", run_once_at: null, timezone: tz, schedule: "", has_schedule: true, repo: null, enabled: true, model: null, effort: "low", connectors: "all", created_at: iso(now - 10 * D), next_run_at: iso(+mid(1) + 9 * H), last_run: null, hooks: [], runs: [], run_counts: { total: 0 }, ...o });
@@ -90,7 +91,7 @@ test("CS10 changing an alert sends only what changed; a duplicate is a new one w
 
 test("CS11 an alert from before with a web address: its token is made and shown once, or taken away", async () => {
   const { p, last, alertsTab, end } = await page({ tasks: [T("Hook", { view: "alert", cron_expression: null, has_schedule: false, hooks: [{ id: "h1", source: "webhook", url: "https://gofarther.dev/x", hasToken: true }] })] }); await alertsTab(); assert.match(await p.innerText("li[data-id]"), /When its web address is called/); await p.click("[data-open]"); await p.click("[data-edit]"); assert.match(await p.innerText(".cds-hook"), /gofarther\.dev\/x/);
-  await p.click("[data-token]"); await p.click('.gls-dlg.is-small button:text-is("New token"), .gls-dlg button.is-main:text-is("New token")'); await p.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value === "tok-1")); assert.deepEqual(last(), { trigger: "Hook", hook: "h1", token: true }); await end();
+  await p.click("[data-token]"); await p.click('.gls-dlg.is-ask button:text-is("New token"), .gls-dlg button.is-main:text-is("New token")'); await p.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value === "tok-1")); assert.deepEqual(last(), { trigger: "Hook", hook: "h1", token: true }); await end();
 });
 
 test("CS12 alerts not ready: no New there, Tasks still has it; GitHub off is grey and says why; no connectors at all points to Plugins", async () => {
@@ -109,7 +110,7 @@ test("CS14 the phone: a row of days, no Local or Cloud, Back goes to the chats, 
 
 for (const [w, h, phone] of [[390, 844, true], [360, 640, true], [768, 900], [1280, 640], [1440, 900]]) test("CS15 at " + w + " by " + h + ": long names, 50 tasks and 12 connectors fit; a tall window's middle scrolls and its buttons stay", async () => {
   const cons = [CONS[0], ...Array.from({ length: 12 }, (_, i) => ({ id: "x" + i, name: i ? "Connector " + i : "A connector with a name that goes on and on and on and on", ok: true }))], long = "A very long name for a task that will never fit " + "x".repeat(60), { p, fits, end } = await page({ phone: !!phone, size: [w, h], cons, tasks: Array.from({ length: 50 }, (_, i) => T("t" + i, { name: i ? "Task " + i : long, cron_expression: "0 " + (i % 24) + " * * *" })) });
-  assert.equal(await fits(), true); await p.click("#mtsNew"); await p.fill("#cdsWords", "word ".repeat(300)); const g = await p.evaluate(() => { const d = document.querySelector(".gls-dlg").getBoundingClientRect(), f = document.querySelector(".gls-dlg [type=submit]").getBoundingClientRect(), m = document.querySelector(".mts-mid"); return { in: d.top >= 0 && d.bottom <= innerHeight, foot: f.bottom <= d.bottom, scroll: m.scrollHeight > m.clientHeight, wide: m.scrollWidth <= m.clientWidth }; }); assert.deepEqual(g, { in: true, foot: true, scroll: true, wide: true }); await end();
+  assert.equal(await fits(), true); await p.click("#mtsNew"); await still(p); await p.fill("#cdsWords", "word ".repeat(300)); const g = await p.evaluate(() => { const d = document.querySelector(".gls-dlg").getBoundingClientRect(), f = document.querySelector(".gls-dlg [type=submit]").getBoundingClientRect(), m = document.querySelector(".gls-dlg .mks-form"); return { in: d.top >= 0 && d.bottom <= innerHeight, foot: f.bottom <= d.bottom, scroll: m.scrollHeight > m.clientHeight, wide: m.scrollWidth <= m.clientWidth }; }); assert.deepEqual(g, { in: true, foot: true, scroll: true, wide: true }); await end();
 });
 
 test("CS16 by keyboard alone: the tabs, a task, its window and back to where it was", async () => {

@@ -30,14 +30,11 @@ html[data-theme="dark"] { --tm-bg: #262626; --tm-ln: #3a3a3a; --tm-tx: #efefef; 
 .tm-av.is-big { width: 64px; height: 64px; font-size: 22px; }
 .tm-av.is-team { border-radius: 9px; background: var(--tm-dk); color: var(--tm-dkt); }
 .tm-av.is-wait { background: none; border: 1px dashed var(--tm-dm); }
-.tm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 8px 17px; border: 1px solid var(--tm-ln); border-radius: 8px; background: var(--tm-bg); color: var(--tm-tx); font: 500 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
+.tm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 5px 18px; border: 1px solid var(--mks-l); border-radius: 22px; background: var(--tm-bg); color: var(--tm-tx); font: 600 14px/1.3 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
 .tm-btn:hover { border-color: var(--tm-dm); }
 .tm-btn.is-main { background: var(--tm-dk); border-color: var(--tm-dk); color: var(--tm-dkt); }
-.tm-btn.is-bad { background: var(--tm-bad); border-color: var(--tm-bad); color: var(--tm-dkt); }
 .tm-btn:disabled, .tm-link:disabled { opacity: .55; cursor: default; }
 .tm-link { border: 0; background: none; padding: 6px 2px; font: 500 14px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--tm-tx); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.tm-link.is-bad { color: var(--tm-bad); text-decoration: none; }
-.tm-link.is-bad:hover { text-decoration: underline; }
 .tm-btns { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
 .tm-page :focus-visible, .tm-win :focus-visible, .tm-menu :focus-visible, .tm-eye:focus-visible { outline: 2px solid var(--tm-tx); outline-offset: 2px; }
 .tm-kind { display: flex; flex-direction: column; width: 138px; line-height: 1.35; }
@@ -90,7 +87,6 @@ html[data-theme="dark"] { --tm-bg: #262626; --tm-ln: #3a3a3a; --tm-tx: #efefef; 
 .tm-menu button:hover:not(:disabled), .tm-menu button[aria-checked="true"] { background: var(--tm-on); }
 .tm-menu button > svg { flex: none; width: 17px; height: 17px; }
 .tm-menu .is-act { color: var(--tm-dm); }
-.tm-menu .is-act.is-bad { color: var(--tm-bad); }
 .tm-menu .tm-pop { bottom: auto; }
 .tm-pop { left: auto; right: 0; bottom: auto; top: calc(100% - 12px); width: 210px; }
 .tm-tabs { display: flex; gap: 6px; margin: -6px 0 22px; overflow-x: auto; scrollbar-width: none; }

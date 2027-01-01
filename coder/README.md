@@ -3818,6 +3818,13 @@ keeps it over a phone's keyboard): Rewind, Continue in cloud, a folder's connect
 computer) and /sandbox. The panels over the message box (`boxPanel` in `coder.js`, `.cd-btw`: /btw, /agents, /output-style) and the row of a running preview are the
 ask card's gray (`--ga-*`), as wide as the box; what only some want to read (tools, model, files) is under "Show details". Tests: `test/cards-two-win-1231.test.mjs`.
 
+The last windows that were their own are New skill's too (2026-12-31): a question you answered, New task and a task, New Mate and Change, New group, Share a Mate
+and adding one, Bring memory over, Add from GitHub, a team's security windows, Background (its X at the right; its kinds are called Helpers, Helper teams, Commands,
+Watching and Connectors) and a page in its own window (`.cd-pwin-host`; on a phone from the bottom). "Turn on notifications?", "<Mate> is added" and a page that asks
+for the camera are "Are you sure". A yes is red only where something is gone for good; where nothing is lost (Disconnect, Hand over, Leave, Remove a person, Restore,
+Trust folder, Cancel plan) it is black: `safe` in `askSure` and `gfDialog.ask`, `bad` in `ui.ask` and `T.sure`. The buttons of the pages are round. Tests:
+`test/windows-mates-1231.test.mjs`, `test/windows-coder-1231.test.mjs` (both hold a window against the real New skill, `test/fixtures/window-look.mjs`).
+
 **The notes in a chat and the lines around its box** (2026-12-31) are drawn by `coder.js` in that look, in everyday words:
 - "Stopped." has Resume in Coder too (`turnStopped`; not in a chat that takes no message, `canWrite`). It sends the message a Mate's sends; what is typed in the box stays there.
 - A watch's news (`monitorHTML`) stands under the watch's own name, its end in words (`MONITOR_END`); the model still reads the runner's words.
@@ -3874,8 +3881,9 @@ tells it of each call that failed or came (`gfNet`), and it asks the site's `/sw
 connected, then every 3 to 10 seconds while the line shows. Back again it says so for two seconds and what was missed is read (`online` for the page's
 own listeners, the lists, the open page, a chat that could not be opened). What waits to be sent is not touched. Tests: `test/phone-net-1230.test.mjs`.
 
-**A chat's pictures, full screen** (2026-12-30): `public/phone-photo.js` and `phone-photo.css`, on a phone upright or turned; a computer keeps its own
-small window. A press on a photo that was sent, a picture that was made, a screenshot in a tool line's sheet or a team chat's picture is taken before the
+**A chat's pictures, full screen** (2026-12-30; on a computer too since 2026-12-31): `public/phone-photo.js` and `phone-photo.css`, one look for Coder's and
+the Mates'. A phone shows it as before, upright or turned; on a computer (`.is-pc`) its name and size stand at the top, Download at the right, and a picture
+is never drawn larger than it is. A press on a photo that was sent, a picture that was made, a screenshot in a tool line's sheet or a team chat's picture is taken before the
 chat's own press; a new kind of picture is named in `PICS` there. Pinch, double tap, to the side, down to close; Back closes it (a step of its own in the
 history, so the file is loaded before the page's others that listen to `popstate`). Share or Save goes the way the page's other downloads go: the
 phone's sheet, Android's Downloads, or a file. Nothing of the app itself changed. Tests: `test/phone-photo-1230.test.mjs`, `test/messages-page.test.mjs`.

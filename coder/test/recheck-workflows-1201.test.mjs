@@ -73,6 +73,6 @@ test("the machine, the Worker and the page carry pause, resume and restart", () 
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /data-wf-pause=/);
   assert.match(page, /data-wf-restart=/);
-  assert.match(page, /Large workflow/);
+  assert.match(page, /Large team: it uses a lot/); // (a workflow is a team of helpers to read, 2026-12-31)
   assert.match(page, /data-bg-tr="wv:'/, "the panel's workflow card opens its transcript");
 });

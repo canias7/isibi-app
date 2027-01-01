@@ -150,10 +150,10 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     assert.ok(tr.includes("Find the TODOs") && tr.includes("grep -rn TODO src"), tr); assert.doesNotMatch(tr, /SubagentHandback/);
     await shot(page, "transcript");
     await page.click("[data-bg-back]");
-    await page.click(".cd-bgp-x[data-bg-close]");
+    await page.click(".cd-bgp [data-bg-close]");
     await page.click(".cd-wfc-chev");
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
-    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Workflow");
+    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Helper team");
     assert.ok((await page.textContent(".cd-bgp-body")).includes("src/b.js"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

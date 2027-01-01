@@ -3727,7 +3727,7 @@ test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's 
   // Preview: on PDFs and pictures only; the viewer over the chat with Download; Escape closes it.
   assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\) \|\| \(GLOOPY/);
   assert.match(ui, /data-file-view="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Preview<\/button>/);
-  assert.match(ui, /\(v\.type === 'application\/pdf' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/);
+  assert.match(ui, /\(v\.type !== 'video\/mp4' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/); assert.match(ui, /if \(!\/\^\(application\\\/pdf\|video\\\/mp4\)\$\/\.test\(r\.data\.type \|\| ''\)\) return window\.gfPhoto\.show\(/, "a picture: the one view of a picture (phone-photo.js)");
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\) \+ '\/view'\)/);
   assert.match(ui, /if \(e\.key === 'Escape' && S\.view\) \{ S\.view = null; draw\(\); \}/);
   // The sign-ins card.

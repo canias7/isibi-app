@@ -1732,7 +1732,7 @@
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
     w.className = 'cd-pwin'; w.id = 'cdPageWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title || 'Page');
-    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe name="gfPageWin" class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
+    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="mks-b cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="mks-r" data-pwin-size aria-label="Make the page bigger">' + PWIN_SIZE + '</button><button type="button" class="mks-r" data-pwin-x aria-label="Close the page">' + UI_X + '</button></div><iframe name="gfPageWin" class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
     app.appendChild(back); app.appendChild(w);
     const size = w.querySelector('[data-pwin-size]');
     w.querySelector('[data-pwin-x]').addEventListener('click', pageWinClose);
@@ -1747,7 +1747,7 @@
     // Dragging by the bar (the normal window only).
     const bar = w.querySelector('.cd-pwin-bar');
     bar.addEventListener('pointerdown', (e) => {
-      if (w.classList.contains('is-big') || e.target.closest('button')) return;
+      if (w.classList.contains('is-big') || e.target.closest('button') || matchMedia('(max-width: 760px)').matches) return; // (on a phone it stands at the bottom)
       const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
       w.classList.add('is-drag');
       const move = (m) => {
@@ -1888,7 +1888,7 @@
         });
         body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
           const id = V.id, n = Number(b.dataset.pgRestore);
-          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
+          if (!title(id) || !(await askSure('Restore version ' + n + ' of “' + title(id) + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore', true))) return;
           const r = await post({ restore: id, version: n });
           if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
           // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
@@ -2296,7 +2296,7 @@
       choose: async () => {
         try {
           const f = await DESKTOP_LOCAL.choose(); if (!f) return null;
-          if (!f.trusted) { if (!(await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'))) return null; if (!(await DESKTOP_LOCAL.trust(f.path))) return { error: 'That folder can’t be trusted. Choose a folder inside your home folder instead.' }; }
+          if (!f.trusted) { if (!(await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder', true))) return null; if (!(await DESKTOP_LOCAL.trust(f.path))) return { error: 'That folder can’t be trusted. Choose a folder inside your home folder instead.' }; }
           return { path: f.path };
         } catch (er) { return { error: 'The folder could not be opened.' }; }
       },
@@ -2608,7 +2608,7 @@
       on('[data-sc-all]', () => loadRuns(false)); on('[data-sc-more-runs]', () => loadRuns(true));
       on('[data-sc-del]', async (e) => {
         const c = chatItems[Number(e.currentTarget.dataset.scDel)], wake = c.kind === 'wake';
-        if (!(await askSure(wake ? 'Stop the loop wake-up?' : 'Delete this scheduled prompt?', (wake ? 'The loop in “' : 'It will not run again in “') + (c.chatTitle || 'its chat') + (wake ? '” will not wake up again.' : '”.'), wake ? 'Stop' : 'Delete'))) return;
+        if (!(await askSure(wake ? 'Stop the loop wake-up?' : 'Delete this scheduled prompt?', (wake ? 'The loop in “' : 'It will not run again in “') + (c.chatTitle || 'its chat') + (wake ? '” will not wake up again.' : '”.'), wake ? 'Stop' : 'Delete', wake))) return;
         const r = await call('/schedules?chat=' + encodeURIComponent(c.chat || ''), { method: 'POST', body: JSON.stringify(wake ? { stopWake: true } : { cancel: c.id }) });
         if (r.status !== 200) { err = (r.data && r.data.error) || 'That could not be changed.'; return paint(); }
         load();
@@ -2831,7 +2831,7 @@
         '<p class="cd-sure-text cd-share-warn">' + esc(SHARE_WARN) + '</p>' +
         (vis === 'public' ? '<div class="cd-share-link"><input readonly id="cdShareLink" aria-label="Link" value="' + esc(shareLink(id)) + '"><button type="button" id="cdShareCopy">' + (copied ? 'Copied' : 'Copy link') + '</button></div><p class="cd-share-note">' + (mine ? 'People who open the link see the chat as it was when you shared it. What came after is not in it. Your GitHub name shows on it.' : 'People who open the link see the chat as it is then; it doesn’t update as they watch. Your GitHub name shows on it.') + '</p>' + (mine && localHere(p) ? '<button type="button" class="cd-btn-2" id="cdShareAgain"' + (busy ? ' disabled' : '') + '>' + (fresh ? 'Updated' : 'Update the shared copy') + '</button>' : '') : '') +
         (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdShareDone">Done</button></div>';
+        '<div class="cd-sure-row"><button type="button" class="cd-am-done" id="cdShareDone">Done</button></div>';
     };
     const end = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') end(); };
@@ -2882,7 +2882,8 @@
   // answers the first with no, and moving to another page or chat answers any open one with no (sureCloseAll).
   const SURE_OPEN = new Set();
   function sureCloseAll() { for (const end of [...SURE_OPEN]) end(false); }
-  function askSure(title, text, yes) {
+  // (`safe`: nothing is deleted or gone for good by a yes, so it is black. Red is for what can't be got back. 2026-12-31.)
+  function askSure(title, text, yes, safe) {
     sureCloseAll();
     return new Promise((done) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
@@ -2891,7 +2892,7 @@
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
       const row = document.createElement('div'); row.className = 'cd-sure-row';
       const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
-      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = yes;
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes' + (safe ? ' is-main' : ''); ok.textContent = yes;
       row.append(no, ok); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
       const end = (v) => { if (!SURE_OPEN.has(end)) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); done(v); };
       SURE_OPEN.add(end);
@@ -7920,13 +7921,13 @@
     }
     return got ? '<button type="button" class="cd-filecard-inline" data-file-view="' + esc(id) + '" data-file-name="' + esc(name) + '" data-tip="Open the preview"><img src="' + esc(got) + '" alt="' + esc(name) + '"></button>' : '';
   }
-  // A PREVIEW OF A FILE (the audit, 2026-11-10): a PDF or a picture Gloopy made, shown over the chat at its signed address
-  // (10 minutes), with Download; Escape or × closes it.
+  // A PREVIEW OF A FILE (the audit, 2026-11-10): a PDF or a video Gloopy made, shown over the chat at its signed address
+  // (10 minutes), with Download; Escape or × closes it. (A picture: phone-photo.js, as on a phone. 2026-12-31.)
   function viewHTML() {
     const v = S.view;
     return '<div class="cd-view" id="cdView" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><div class="cd-view-box">' +
       '<div class="cd-view-bar"><b>' + esc(v.name) + '</b><button type="button" class="cd-card-no cd-sched-btn" data-file-get="' + esc(v.id) + '" data-file-name="' + esc(v.name) + '">Download</button><button type="button" class="cd-view-x" id="cdViewClose" aria-label="Close">×</button></div>' +
-      '<div class="cd-view-body">' + (v.type === 'application/pdf' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : v.type === 'video/mp4' ? '<video controls playsinline src="' + esc(v.url) + '" aria-label="' + esc(v.name) + '"></video>' : '<img src="' + esc(v.url) + '" alt="' + esc(v.name) + '">') + '</div></div></div>';
+      '<div class="cd-view-body">' + (v.type !== 'video/mp4' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : '<video controls playsinline src="' + esc(v.url) + '" aria-label="' + esc(v.name) + '"></video>') + '</div></div></div>';
   }
 
   // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17; the owner approved the design): the caption as plain
@@ -7989,10 +7990,6 @@
     const put = () => { if (b) res.push('<div class="cd-sentf">' + b + '</div>'); b = ''; };
     for (const x of all) { if (x.card) { put(); res.push(x.card); } else b += x; }
     put(); return res;
-  }
-  function sentLightboxHTML() {
-    const v = S.sentView;
-    return '<div class="cd-sent-lb" id="cdSentLb" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><img src="' + esc(v.url) + '" alt="' + esc(v.name) + '"><button type="button" class="cd-sent-lb-x" id="cdSentLbX" aria-label="Close">×</button></div>';
   }
 
   // A PAGE GLOOPY MADE, OPENED (2026-11-09; src/gloopy-pages.mjs): over the chat, from its own short-lived address, in a
@@ -8714,9 +8711,7 @@
     // (Under the bar, on every width.)
     const under = () => (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
       // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
-      (S.view ? viewHTML() : '') +
-      // (A picture sent in a local chat, full size over the page: 2026-12-17.)
-      (S.sentView ? sentLightboxHTML() : '');
+      (S.view ? viewHTML() : '');
     // (ON A PHONE THE SAME TOP AS A MATE'S, 2026-12-30: a pill with its logo, the chat's name and how it is, between two round buttons. chat-look.css)
     const say = () => '<small role="status">' + (cardWaits() ? 'Waiting for you' : S.running || S.sending ? 'Working on it…' : (S.queue || []).length ? 'Waiting for its computer' : 'Ready') + '</small>';
     if (PHU()) return '<div class="cd-head cl-top">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() +
@@ -9366,9 +9361,8 @@
     document.addEventListener('keydown', peekKey_, true);
     if (after) after(o);
   }
-  function peekPicture(url) {
-    peekOpen('Image', '<img class="cd-peek-img" src="' + esc(url) + '" alt="">', (o) => { const im = o.querySelector('img'); const t = () => { if (im.naturalWidth) o.querySelector('.cd-peek-t').textContent = 'Image · ' + im.naturalWidth + '×' + im.naturalHeight; }; if (im.complete) t(); else im.addEventListener('load', t); });
-  }
+  /** A picture, full size: the phone's view of one, on a computer too (phone-photo.js). 2026-12-31. */
+  function peekPicture(url, el) { peekClose(); window.gfPhoto.show({ src: url, said: 'Image', sized: true, name: 'picture.' + ((/^data:image\/(png|gif|webp)/.exec(url) || [])[1] || 'jpg'), el }); }
   function peekFile(f) {
     const k = PEEKS.get(peekKey(f)) || (typeof f.data === 'string' ? { b64: f.data, type: f.type || '', pages: f.pages || 0 } : null);
     const pages = f.pages || (k && k.pages) || 0;
@@ -9379,7 +9373,7 @@
         k ? (o) => { peekPdfPages(o, k.b64).catch(() => { /* the words found above stay */ }); } : null);
     }
     const title = f.name + ' · ' + sizeWords(Number(f.size) || 0);
-    if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) return peekOpen(title, '<img class="cd-peek-img" src="data:' + esc(k.type) + ';base64,' + esc(k.b64) + '" alt="">');
+    if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) { peekClose(); return window.gfPhoto.show({ src: 'data:' + k.type + ';base64,' + k.b64, said: title, name: f.name }); }
     if (k && (TEXT_EXT.test(f.name) || /^text\/|json|xml/.test(k.type))) return peekOpen(title, '<pre class="cd-peek-text">' + esc(b64Text(k.b64)) + '</pre>');
     peekOpen(title, '<p class="cd-peek-none">No preview for this kind of file.</p>');
   }
@@ -9495,6 +9489,7 @@
   // THE BUILT-IN HELPER TYPES (as coder-agents.mjs AGENT_TYPES; 2026-12-02 adds coder and coder-guide): name, description,
   // tools and model, for the @ list and the /agents view.
   const SUB_TOOLS = 'every tool available to helpers';
+  const PWIN_SIZE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
   const UI_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const BUILTIN_AGENTS = [
     { name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks', tools: SUB_TOOLS },
@@ -10210,7 +10205,7 @@
     };
     window.addEventListener('keydown', key, true);
   }
-  /** "Add local connector" (owner-approved mockup, 2026-12-14): Web address or Command, one field; name, keys and save for under
+  /** "Add local connector" (owner-approved mockup, 2026-12-14; its words, 2026-12-31): Web address or Program, one field; name, keys and save for under
    * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
     if (!p) return;
@@ -10218,9 +10213,9 @@
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add local connector');
     const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
     box.innerHTML = '<div class="cd-sure-title">Add local connector</div><div class="cd-sure-text">Runs on this computer, for chats in <b>' + esc(folder) + '</b>.</div>' +
-      '<div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Kind"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web address</button><button type="button" data-kind="computer" role="radio" aria-checked="false">Command</button></div>' +
-      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Server URL</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
-      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
+      '<div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Kind"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web address</button><button type="button" data-kind="computer" role="radio" aria-checked="false">Program</button></div>' +
+      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Its address</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
+      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">The line that starts it</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
       CX_TRUST +
       '<details class="cx-adv2"><summary>Advanced: name, keys, sign-in, save for ' + CX_CHEV + '</summary>' +
       '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" maxlength="48" autocomplete="off">' +
@@ -10239,7 +10234,7 @@
     const help = () => {
       const oa = box.querySelector('.cx-lm-oauth'); if (oa) oa.hidden = kind !== 'web';
       const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.';
-      const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the command if left empty';
+      const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the program if left empty';
     };
     box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); field().focus(); }; });
     help();
@@ -10253,7 +10248,7 @@
       e.preventDefault();
       const note = box.querySelector('.cx-addnote');
       const value = field().value.trim();
-      if (!value) { note.textContent = kind === 'web' ? 'Type the server’s address.' : 'Type the command that starts the server.'; field().focus(); return; }
+      if (!value) { note.textContent = kind === 'web' ? 'Type its address.' : 'Type the line that starts it.'; field().focus(); return; }
       const name = box.querySelector('#lmName').value.trim() || mcpGuessName(kind, value);
       // (Words that are no address gave no name, and the answer was about the name. 2026-12-22.)
       if (kind === 'web' && !name) { note.textContent = 'The web address must start with https:// (or http:// for one on this computer).'; field().focus(); return; }
@@ -11235,7 +11230,7 @@
   // (A helper's card names its type, Explore, general-purpose or your own; a fork's says Fork; the Background window, 2026-12-15.
   // A connector's task reads "Connector task": owner, 2026-12-15.)
   const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
-  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Workflow' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Team of helpers' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Watching' : 'Command'); // (everyday words, 2026-12-31)
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // (A HELPER STILL IN CODER'S TURN IS STOPPED BY THE ID IT RUNS UNDER, 2026-12-30: its row's own, `ev:…`, is the page's, and no machine took it.)
   const HELPER_KEY = /^(?:h\d{1,6}|a[0-9a-f]{16}|(?:agent|earlier)-[0-9a-z-]{1,40})$/;
@@ -11419,10 +11414,10 @@
         (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
     return '<div id="' + bgCardId(b.id) + '" class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + bgIcon(bgKindOf(b)) + '</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
+      '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(bgKindOf(b) === 'workflows' && b.desc ? b.desc.replace(/^Workflow · /, '') : b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
-      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
+      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' helper' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large team: it uses a lot</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>') + '</div>' +
       (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(bgStopId(b))) + '"' + (bgStoppingNow(bgStopId(b)) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + (b.wfRun || bgIsHelper(b) ? '' : bgOutHTML(b.id)) + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
@@ -11451,14 +11446,14 @@
   // top right picks Running, Finished or All, kept in this browser. Only this chat. On a phone it is the same window with only
   // the kinds' icons on the left, a small count on each that has something, and the picked kind's name over the cards (2026-12-30). bgwin-1215.
   const BG_KINDS = [
-    { id: 'helpers', name: 'Helpers', noun: 'helpers or forks', hint: 'Helpers are sub-agents this chat starts: Explore, Plan, general-purpose or your own. A fork of this chat (/fork, /subtask or from a /btw answer) is here too.' },
-    { id: 'workflows', name: 'Workflows', noun: 'workflows', hint: 'A workflow runs several agents together; each one shows under it.' },
+    { id: 'helpers', name: 'Helpers', noun: 'helpers or forks', hint: 'Helpers do a part of the work for this chat: Explore, Plan, general-purpose or your own. A fork of this chat (/fork, /subtask or from a /btw answer) is here too.' },
+    { id: 'workflows', name: 'Helper teams', noun: 'helper teams', hint: 'A team of helpers does a big job together (a workflow); each one shows under it.' },
     { id: 'commands', name: 'Commands', noun: 'commands', hint: 'Commands this chat runs in the background, like a dev server or a long test run.' },
-    { id: 'monitors', name: 'Monitors', noun: 'monitors', hint: 'A monitor watches a command’s output and tells the chat when something happens.' },
+    { id: 'monitors', name: 'Watching', none: { running: 'Nothing is being watched in this chat', finished: 'Nothing was watched earlier in this chat' }, hint: 'Something is watched here, like a log, and the chat is told when something happens.' },
     { id: 'connectors', name: 'Connectors', noun: 'connector tasks', hint: 'Long tasks a connector is doing for this chat.' },
   ];
   // (A Mate's window is the same one; what it says of Helpers and Workflows there is how those are with a Mate. 2026-12-30.)
-  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A workflow runs several agents together. Coder has them; a Mate doesn’t.'; }
+  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A team of helpers does a big job together (a workflow). Coder has them; a Mate doesn’t.'; }
   // (Five kinds, only what really runs: owner, 2026-12-15, "Only one to six", then forks inside Helpers, as the reference
   // lists forks among its sub-agents. Scheduled and watched pages are parked: schedRows.)
   const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
@@ -11484,8 +11479,8 @@
     const all = ['helpers', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1"' + (S.project && S.bgStoppingAll === S.project.id ? ' disabled>Stopping…' : '>Stop all') + '</button>' : '';
     const word = (BG_SHOWS.find((x) => x[0] === show) || BG_SHOWS[0])[1];
     const menu = S.bgMenu ? '<div class="cd-bgw-menu" role="menu" aria-label="Show">' + BG_SHOWS.map(([id, w]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === show ? 'true' : 'false') + '" class="cd-bgw-mi' + (id === show ? ' on' : '') + '" data-bg-show="' + id + '">' + w + '</button>').join('') + '</div>' : '';
-    const empty = show === 'running' ? k.run || 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat';
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
+    const empty = (k.none && k.none[show]) || (show === 'running' ? 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat');
+    return '<div class="cd-bgp-top"><h2 class="cd-bgp-title">Background</h2><button type="button" class="mks-r" data-bg-close="1" aria-label="Close">' + UI_X + '</button></div>' +
       '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
       '<div class="cd-bgw-bar"><div class="cd-bgw-h" aria-hidden="true">' + k.name + '</div>' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
       (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') + (S.bgStale && list.some((b) => !b.ended) ? '<p class="cd-bgw-old" role="status">' + BG_OLD + '</p>' : '') +
@@ -11527,20 +11522,20 @@
   function bgTrHTML() {
     const o = S.bgTr;
     const row = bgList().find((b) => b.id === S.bgPanel.tr);
-    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') || String(S.bgPanel.tr || '').startsWith('wv:') ? 'Workflow' : 'Helper';
+    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') || String(S.bgPanel.tr || '').startsWith('wv:') ? 'Helper team' : 'Helper';
     let body;
     if (!o || !o.loaded) body = '<div class="cd-bgp-note">Loading…</div>';
     else if (o.error) body = '<div class="cd-bgp-note">' + esc(o.error) + '</div>';
     else {
       const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
-      body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
+      body = '<div class="cd-bgp-h">What it was asked</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">Not known.</span>') + '</div>' +
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
         // (A WORKFLOW'S AGENTS, FILTERED BY STATUS, AND ITS SCRIPT SAVED AS A COMMAND: the reference /workflows keys f, "Filter
         // the agent list ... by status. Press again to cycle", and s, "Save the run's script as a command". 2026-12-01.)
         (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> ' + wfSaveButtons(o.run) + '</div>' : '') +
-        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+        '<div class="cd-bgp-h">Steps (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No steps yet.</div>') + '</div>';
     }
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to Background">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
+    return '<div class="cd-bgp-top"><button type="button" class="mks-r" data-bg-back="1" aria-label="Back to Background"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button><h2 class="cd-bgp-title">' + title + '</h2></div><div class="cd-bgp-body">' + (title === 'Helper team' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
   }
   // A CHAT THAT WATCHES 25 PAGES (pages A, 2026-12-07; the reference drops the oldest on its own, "made room for a newer
   // watch"; the owner chose to be asked): the question the server left on the chat's record, with Yes and No.
@@ -12998,17 +12993,17 @@
   // A QUESTION CARD CODER WAITS ON (the reference app's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools
   // execpt for the notify one"): Submit sends the owner's picks (nothing when nothing is chosen), Skip sends none; the step
   // that waits takes them (/answer), as a permission card's answer.
-  /** The full answered question card, read-only, in a popup over the page (the owner, 2026-12-11). */
+  /** The full answered question card, read-only, in a window over the page (the owner, 2026-12-11), New skill's (2026-12-31). */
   function askShowFull(html) {
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-qpop';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-qpop-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Question');
-    box.innerHTML = '<button type="button" class="cd-tl-x cd-qpop-x" data-close aria-label="Close">&times;</button>' + html;
-    wrap.append(box); document.body.append(wrap);
-    const close = () => { document.removeEventListener('keydown', key, true); wrap.remove(); };
+    const U = window.MateSkills.ui, wrap = document.createElement('div'); wrap.className = 'cd-sure mks-veil is-new cd-qpop';
+    const box = document.createElement('div'); box.className = 'cd-sure-box mks-box cd-qpop-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Question');
+    box.innerHTML = U.head('Question') + '<div class="mks-form">' + html + '</div>';
+    wrap.append(box); document.body.append(wrap); const rest = U.above(wrap);
+    const close = () => { document.removeEventListener('keydown', key, true); rest(); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     document.addEventListener('keydown', key, true);
-    wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
-    const x = box.querySelector('[data-close]'); if (x) x.focus();
+    const x = box.querySelector('[data-x]'); x.onclick = close; x.focus();
+    wrap.onclick = (e) => { if (e.target === wrap) close(); };
   }
   async function askAnswer(pid, choice) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
@@ -14490,7 +14485,7 @@
   function nlAs(f) {
     const n = S.nlPending, real = S.project && S.project.id === n.made ? S.project : null, info = (S.local && S.local.info) || {};
     const look = { phase: 'chat', opening: '', openFailed: '', events: [nlEvent(n.text, n.at, n)], queue: [], running: !n.cloud, sending: n.cloud, sendingFor: n.cloud ? n.made || '' : null, ending: false, turnStartAt: 0, drafting: null, localTurnFrom: 0,
-      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, sentView: null, chatSched: null, lpr: null, replyTo: null, rewinding: false,
+      background: undefined, bgFinished: undefined, btw: null, agentsView: false, styleView: null, showChanges: false, renaming: false, view: null, chatSched: null, lpr: null, replyTo: null, rewinding: false,
       project: { ...(n.cloud ? {} : { where: 'local', computer: info.computer || '', computerId: hereCid() || info.computerId || '', folder: n.folder, name: String(n.folder || '').split(/[\\/]/).filter(Boolean).pop() || '', kind: 'folder', localModeSet: true }), turn: 0, status: 'idle', at: n.at, ...n.look, ...(real || {}), id: n.made || (n.private ? 'priv-0000000000000000' : ''), title: (real && real.title) || firstTitle(n.text), mode: n.mode } };
     const was = {}; for (const k of Object.keys(look)) was[k] = S[k];
     Object.assign(S, look);
@@ -15649,7 +15644,7 @@
     const now = localDirs(p.id);
     if (now.includes(dir) || dir === p.folder) return note(dir + ' is already a working directory of this chat.');
     if (!trusted && !(await trustedDirs()).includes(dir)) {
-      const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder');
+      const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder', true);
       if (!ok) return note('Not added: ' + dir + ' was not trusted.');
     }
     if (!S.project || S.project.id !== p.id) return;
@@ -15669,7 +15664,7 @@
     try { f = await DESKTOP_LOCAL.choose(); } catch (er) { return note('The folder could not be opened.'); }
     if (!f || !f.path) return;
     if (!f.trusted) {
-      const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder');
+      const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder', true);
       if (!ok) return note('Not added: ' + f.path + ' was not trusted.');
       let t = false; try { t = await DESKTOP_LOCAL.trust(f.path); } catch (er) { t = false; }
       if (!t) return note('That folder can\u2019t be trusted. Choose a folder inside your home folder instead.');
@@ -17473,7 +17468,7 @@
     }
     if (RC.settings && RC.settings.never) { note('Remote Control is turned off on this computer. Settings > Remote Control > Never allow Remote Control on this computer.'); return false; }
     if (!(RC.settings && RC.settings.explained)) {
-      const ok = await askSure('Turn on Remote Control?', 'Your chat keeps running on this computer. Your phone is only a window into it.', 'Turn on');
+      const ok = await askSure('Turn on Remote Control?', 'Your chat keeps running on this computer. Your phone is only a window into it.', 'Turn on', true);
       if (!ok) return false;
       RC.settings = { ...(RC.settings || {}), ...(await DESKTOP_REMOTE.save({ explained: true }).catch(() => ({}))), explained: true };
     }
@@ -17523,7 +17518,7 @@
       '<div class="cd-sure-text">Your chat keeps running on this computer. Your phone is only a window into it. Scan this with your phone, signed in to the same account, to open the chat in the Go Farther app.</div>' +
       (st.state === 'failed' ? '<p class="cd-rc-err">' + esc(st.reason || 'Remote Control failed') + '</p>' : '') +
       '<div class="cd-rc-qr">' + qr + '</div>' +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdRcClose">Close</button><button type="button" class="cd-sure-yes cd-rc-off" id="cdRcOff">Disconnect</button></div>';
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdRcClose">Close</button><button type="button" class="cd-sure-yes is-main" id="cdRcOff">Disconnect</button></div>';
     wrap.append(box); document.body.append(wrap);
     const end = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') end(); };
@@ -20710,20 +20705,19 @@
         // (A data: address, as the page's pictures are: its rules block blob: ones.)
         const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(new Blob([got.blob], { type })); });
         if (!url) { note('That file could not be shown.'); return; }
-        S.view = { id, name, url, type };
-        draw();
-        return;
+        return window.gfPhoto.show({ src: url, said: name, sized: true, name, el: b.querySelector('img') });
       }
       const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files/' + encodeURIComponent(id) + '/view');
       b.disabled = false;
       if (r.status !== 200 || !r.data || !r.data.url) { note((r.data && r.data.error) || 'That file could not be shown.'); return; }
-      S.view = { id, name, url: r.data.url, type: r.data.type || '' };
+      if (!/^(application\/pdf|video\/mp4)$/.test(r.data.type || '')) return window.gfPhoto.show({ src: r.data.url, said: name, sized: true, name, el: b.querySelector('img'), keep: () => getFile({ dataset: { fileGet: id, fileName: name } }) });
+      S.view = { id, name, url: r.data.url, type: r.data.type };
       draw();
     });
     on('#cdViewClose', 'click', () => { S.view = null; draw(); });
     // FILES SENT IN A LOCAL CHAT (2026-12-17): the picture full size; Open; Show in Finder. The desktop app answers only for
     // the paths this chat sent; one deleted since is drawn as "File no longer there".
-    on('[data-sent-view]', 'click', (e) => { const b = e.currentTarget, chat = (S.project && S.project.id) || ''; const s = S.sentState && S.sentState[sentKey(chat, b.dataset.sentView)]; if (s && s.url) { S.sentView = { url: s.url, name: b.dataset.sentName || '' }; draw(); } });
+    on('[data-sent-view]', 'click', (e) => { const b = e.currentTarget, chat = (S.project && S.project.id) || ''; const s = S.sentState && S.sentState[sentKey(chat, b.dataset.sentView)]; if (s && s.url) window.gfPhoto.show({ src: s.url, said: b.dataset.sentName || 'Image', sized: true, name: b.dataset.sentName || 'picture', el: b.querySelector('img') }); });
     const sentDo = async (b, how) => {
       const chat = (S.project && S.project.id) || '', path = how === 'open' ? b.dataset.sentOpen : b.dataset.sentShow;
       if (!DESKTOP_SENT || !chat || !path) return;
@@ -20736,9 +20730,6 @@
     };
     on('[data-sent-open]', 'click', (e) => sentDo(e.currentTarget, 'open'));
     on('[data-sent-show]', 'click', (e) => sentDo(e.currentTarget, 'show'));
-    on('#cdSentLb', 'click', (e) => { if (e.target === e.currentTarget) { S.sentView = null; draw(); } });
-    on('#cdSentLbX', 'click', () => { S.sentView = null; draw(); });
-    if (!S.sentEsc) { S.sentEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sentView) { S.sentView = null; draw(); } }); }
     on('#cdGset', 'click', () => { PAGE.open('mate-settings'); });
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
@@ -21195,7 +21186,7 @@
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
     on('[data-peek]', 'click', (e) => { if (e.target.closest && e.target.closest('button')) return; peekFrom(e.currentTarget.dataset.peek); });
     on('[data-upeek-paste]', 'click', (e) => { const n = Number(e.currentTarget.dataset.upeekPaste); if (e.currentTarget.dataset.upeekPaste === '') return; const t = [...PASTE_SENT.keys()].find((k) => PASTE_SENT.get(k) === n); if (t) peekPaste({ text: t, lines: t.replace(/\n$/, '').split('\n').length }); });
-    on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic));
+    on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic, e.currentTarget.matches('img') ? e.currentTarget : e.currentTarget.querySelector('img')));
     on('[data-upeek-file]', 'click', (e) => { const d = e.currentTarget.dataset; const f = { name: d.upeekFile, size: Number(d.upeekSize) || 0, pages: Number(d.upeekPages) || 0 }; if (!PEEKS.has(peekKey(f)) && d.fileGet) return; e.stopImmediatePropagation(); peekFile(f); });
     on('[data-unattach]', 'click', (e) => { e.stopPropagation(); S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
