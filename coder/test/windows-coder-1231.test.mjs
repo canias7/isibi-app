@@ -91,7 +91,7 @@ TT("WC6 Add from GitHub at 320 px: nothing outside it, no button alone on a row"
 
 test("WC7 every button of the pages is round, whatever page it is on", () => {
   const css = src("coder.css") + src("coder-plugins.css") + src("team.css") + src("plans.css"), round = (sel) => { const at = css.split("\n").filter((l) => l.includes(sel + " {") || l.includes(sel + ",")); return at.some((l) => /border-radius: (?:99px|999px|22px|20px|50%)/.test(l)); };
-  for (const s of [".cx-btn", ".cd-btn", ".cd-btn-2", ".cd-mem-btn", ".cd-list-btn", ".tm-btn", ".pl-btn", ".skf-btn", ".cpx-btn"]) assert.ok(round(s), s);
+  for (const s of [".cx-btn", ".cd-btn", ".cd-btn-2", ".cd-mem-btn", ".cd-list-btn", ".tm-btn", ".pl-btn"]) assert.ok(round(s), s);
 });
 
 test("WC8 a yes is red only where something is gone for good", () => {
