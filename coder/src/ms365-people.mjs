@@ -2,7 +2,7 @@
 // or task can be taken back, so it counts as gone, and the answer gives what was in it (2027-01-01). What is changed is given by its id and by
 // its name, which is checked, so the card says what it is about.
 import { Say, called } from "./own-words.mjs";
-import { part, each } from "./ms365-graph.mjs";
+import { part, each, outcome } from "./ms365-graph.mjs";
 import { recipients, sameTitle } from "./ms365-mail.mjs";
 import { plainOf, asHtml } from "./ms365-mail-more.mjs";
 import { zoneOf, when, said, saidDay, dueDay, wall, dayOf, msOf, graphZone } from "./ms365-time.mjs";
@@ -92,7 +92,7 @@ async function changeTask(g, a) {
   const r = await g.patch(at, c); return "Changed: " + taskSaid({ ...t, ...c, ...r }, zoneOf(a.time_zone, "UTC"));
 }
 async function finish(g, a) {
-  const r = await each(a.tasks, async (x) => { const { at } = await taskAt(g, x); await g.patch(at, { status: "completed" }); }, 2), bad = r.map((x, i) => [x, a.tasks[i]]).filter(([x]) => x.no), n = a.tasks.length - bad.length, text = (n ? n + (n === 1 ? " task is" : " tasks are") + " finished." : "Nothing was changed.") + (bad.length ? "\nNot these:\n" + bad.map(([x, t]) => "- “" + t.title + "”: " + x.no).join("\n") : "");
+  const r = await each(a.tasks, async (x) => { const { at } = await taskAt(g, x); await g.patch(at, { status: "completed" }); }, 2), bad = r.map((x, i) => [x, a.tasks[i]]).filter(([x]) => x.no), n = a.tasks.length - bad.length, text = outcome(n ? n + (n === 1 ? " task is" : " tasks are") + " finished." : "", bad.map(([x, t]) => [t.title, x.no]));
   if (!n) throw new Say(text); return text;
 }
 async function removeTask(g, a) {

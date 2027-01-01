@@ -95,3 +95,13 @@ test("MC8 a card that changes a workbook without naming a sheet says which it is
   const x = rig({ kind: "personal" }); put(x.me, "/B.xlsx", await newBook({ name: "One", rows: [["old"]] })); await ok(x.call("excel_copy_sheet", { ...P, sheet: "One", new_name: "Two" })); await ok(x.call("excel_replace", { ...P, find: "old", replace_with: "new" })); for (const sheet of ["One", "Two"]) assert.match(await ok(x.call("excel_read", { ...P, sheet })), /\tnew/);
   await ok(x.call("excel_change_sheet", { ...P, sheet: "One", hidden: true })); assert.match(await ok(x.call("excel_write", { ...P, start: "A1", rows: [["z"]] })), /of the sheet “Two”/);
 });
+
+test("MC9 mails and tasks whose answer was lost: never “nothing was changed”, and each is named; a task that is gone isn’t looked for in OneDrive", async () => {
+  const { me, w, call } = rig({ mails: [mail("m1", "One"), mail("m2", "Two"), mail("m3", "Three")], tasks: [{ id: "t1", list: "list-1", title: "Milk", status: "notStarted", body: { contentType: "text", content: "" } }] }), all = { mails: [1, 2, 3].map((i) => ({ id: "m" + i, subject: ["One", "Two", "Three"][i - 1] })) };
+  // Done, and then the answer is lost: of all, or of one of them.
+  const real = w.fetchFn, gone = (re) => { w.fetchFn = async (u, i = {}) => { const r = await real(u, i); if (re.test((i.method || "GET") + " " + u)) throw new TypeError("gone"); return r; }; };
+  gone(/PATCH .*messages\/m\d/); let t = await bad(call("mark_mail", { ...all, read: false }), /^Not known of these:\n- “One”: Microsoft’s answer was lost[\s\S]*“Three”/); assert.doesNotMatch(t, /Nothing was changed|Not these/); assert.ok(me.mails.every((m) => m.isRead === false));
+  gone(/PATCH .*messages\/m2/); t = await ok(call("mark_mail", { mails: [...all.mails.slice(0, 2), { id: "m3", subject: "Other" }], read: true })); assert.match(t, /^1 mail marked as read\.\nNot these:\n- “Other”: not done: the mail with that id is “Three”[^\n]*\nNot known of these:\n- “Two”: Microsoft’s answer was lost/);
+  gone(/PATCH .*tasks\/t1/); t = await bad(call("finish_task", { tasks: [{ list: "Tasks", id: "t1", title: "Milk" }] }), /^Not known of these:\n- “Milk”/); w.fetchFn = real; assert.match(await bad(call("finish_task", { tasks: [{ list: "Tasks", id: "t9", title: "Milk" }] }), /^Nothing was changed\.\nNot these:/), /isn’t there any more/);
+  await bad(call("delete_task", { list: "Tasks", id: "t9", title: "Milk" }), /^That isn’t there any more, or its id is wrong/); await bad(call("read_file", { path: "/no.txt" }), /OneDrive/);
+});

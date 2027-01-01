@@ -6,7 +6,7 @@
 // good: "delete" moves to Deleted Items.
 // Ids are asked for as ones that stay when a mail moves to another folder (Prefer: IdType="ImmutableId").
 import { Say, cutText, called } from "./own-words.mjs";
-import { part, each } from "./ms365-graph.mjs";
+import { part, each, outcome } from "./ms365-graph.mjs";
 import { zoneOf, when, dayOf, said, saidDay, dueDay, msOf, iso } from "./ms365-time.mjs";
 import { showFile, ownFile, isShared, fileBytes, b64of, mb } from "./ms365-files.mjs";
 
@@ -254,7 +254,7 @@ async function sendIt(g, a) {
 }
 export async function acted(list, done, fn) {
   const r = await each(list, fn), bad = r.map((x, i) => [x, list[i]]).filter(([x]) => x.no), n = list.length - bad.length;
-  const words = (n ? done(n) : "Nothing was changed.") + (bad.length ? "\nNot these:\n" + bad.map(([x, m]) => "- “" + m.subject + "”: " + x.no).join("\n") : "");
+  const words = outcome(n ? done(n) : "", bad.map(([x, m]) => [m.subject, x.no]));
   if (!n) throw new Say(words); return words;
 }
 export const mails = (n) => n + (n === 1 ? " mail" : " mails");

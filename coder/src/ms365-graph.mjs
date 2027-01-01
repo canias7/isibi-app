@@ -25,10 +25,18 @@ const WORDS = {
   ErrorQuotaExceeded: "The mailbox is full.", ErrorMessageSizeExceeded: "That mail is too big to send. Share the file with a link instead.", ErrorSendAsDenied: "This account isn’t allowed to send from that address.", ErrorInvalidRecipients: "One of the addresses can’t be used. Check them.",
   ErrorExceededMessageLimit: "Microsoft’s limit for sending mail from this account is reached. Try again tomorrow.", ErrorAccountSuspend: "Microsoft has paused sending from this account. Its owner has to sign in to Outlook and confirm who they are.", ErrorAccountSuspendShowTierUpgrade: "Microsoft has paused sending from this account. Its owner has to sign in to Outlook and confirm who they are.",
 };
-/** Why Graph said no, in words. `j`: its answer. */
-function whyNot(status, j) {
+/**
+ * What came of several things in one call: `done`, what was done, in words ("" : nothing for certain), and `bad`, those that weren't: [its name, why]. One whose
+ * answer was lost may be done, so of it is never said that nothing was changed.
+ */
+export const outcome = (done, bad) => {
+  const all = (l) => l.map(([name, why]) => "- “" + name + "”: " + why).join("\n"), lost = bad.filter(([, why]) => why === LOST), no = bad.filter(([, why]) => why !== LOST);
+  return [done || (lost.length ? "" : "Nothing was changed."), no.length ? "Not these:\n" + all(no) : "", lost.length ? "Not known of these:\n" + all(lost) : ""].filter(Boolean).join("\n");
+};
+/** Why Graph said no, in words. `j`: its answer, `path`: what it was asked about. */
+function whyNot(status, j, path = "/me/drive") {
   const e = (j && j.error) || {}, code = String(e.code || ""), said = clean(e.message), deep = String((e.innerError && e.innerError.code) || (e.innererror && e.innererror.code) || "");
-  const known = WORDS[code] || WORDS[deep]; if (known) return known;
+  const known = WORDS[code] || WORDS[deep]; if (known) return known === WORDS.itemNotFound && !/^\/(?:me\/drive|drives|shares)\b/.test(path) ? WORDS.ErrorItemNotFound : known; // (To Do may say it with the same word.)
   if (status === 403) return "Microsoft doesn’t let this account do that" + (said ? " (it said: " + said + ")" : "") + ". If a permission wasn’t given when it was connected, connecting it again under Connectors asks for it. For a work account its company may have switched it off.";
   if (status === 404) return "That isn’t there. Look for it again" + (said ? " (Microsoft said: " + said + ")" : "") + ".";
   if (status === 409) return "Something is already there, or it was changed at the same moment. Look again" + (said ? " (Microsoft said: " + said + ")" : "") + ".";
@@ -87,7 +95,7 @@ export function graph(token, { fetchFn = fetch, signal = null, wait = pause } = 
       if (soft.includes(r.status)) return { status: r.status, body: j };
       // (Trouble on Microsoft's side in the middle of a change: nobody knows.)
       if (!reads && [500, 502, 504].includes(r.status)) throw new Say(LOST);
-      throw Object.assign(new Say(whyNot(r.status, j)), { status: r.status, code: String((j && j.error && j.error.code) || "") });
+      throw Object.assign(new Say(whyNot(r.status, j, String(path))), { status: r.status, code: String((j && j.error && j.error.code) || "") });
     }
   }
   const g = {
