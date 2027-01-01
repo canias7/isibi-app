@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open, done } from "./fixtures/mate-skills-open.mjs";
 import { alertsRig, LIN } from "./fixtures/alerts-rig.mjs";
+import { rig as mateRig } from "./fixtures/mate-rig.mjs";
 test.after(done);
 const saved = (p) => p.waitForFunction(() => !document.querySelector(".mts-form")), ready = async (p) => { await p.waitForSelector(".cds .mts-h"); await p.waitForFunction(() => !document.querySelector(".mts-wait")); };
 const ask = async (r, k, b, u) => { const [m] = k.split(" "), q = await r.json(u.pathname.slice(11) + u.search, { method: m, ...(m === "POST" ? { body: b } : {}) }); return [q.status, q]; };
@@ -43,3 +44,14 @@ test("SP4 after a save that was refused the keyboard is still on the button; pre
     try { await p.waitForSelector("#mtsNew"); await p.waitForFunction(() => !document.querySelector(".mts-wait")); await p.click("#mtsNew"); if (!mate) await p.fill("#cdsName", "A task"); await p.fill(mate ? "#glsTask" : "#cdsWords", "Do it."); await p.focus('.mts-form [type="submit"]'); await p.keyboard.press("Enter"); assert.equal(await said(p), "It could not be kept."); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => document.activeElement.type), "submit"); await p.keyboard.press("Enter"); await p.waitForTimeout(300); assert.equal(await p.locator(".mts-form").count(), 1); } finally { await x.end(); }
   }
 });
+
+/** The Mates' Schedule page, its tasks kept by the real Worker for the account's first Mate. */
+async function mateReal(f, o = {}) {
+  const G = "gloopy-main", r = await mateRig({ worker: true }); let x = null; await r.json("gloopy"); const mine = (b) => { const c = b && { ...b }; for (const k of ["add", "edit"]) if (c && c[k] && c[k].chat) c[k] = { ...c[k], chat: G }; return c; };
+  const go = async (k, b) => { const m = k.split(" ")[0], q = await r.json("projects/" + G + "/schedules", { method: m, ...(m === "POST" ? { body: mine(b) } : {}) }); return [q.status, q]; };
+  try { x = await open({ at: "/gloopy/schedule", wait: false, ...o, answer: (k, b, u) => (u.pathname.endsWith("/schedules") ? go(k, b) : undefined) }); await x.p.waitForSelector("#mtsNew"); await x.p.waitForFunction(() => !document.querySelector(".mts-wait")); await f(r, x.p, async () => (await r.json("projects/" + G + "/schedules")).schedules); assert.deepEqual(x.errors, []); } finally { if (x) await x.end(); r.stop && r.stop(); }
+}
+
+test("SP5 a Mate's one time that is more than a year away is refused in plain words", () => mateReal(async (r, p, list) => {
+  await p.click("#mtsNew"); await p.fill("#glsTask", "Do it."); await p.selectOption("#glsEvery", "once"); await p.fill("#glsAt", new Date().getFullYear() + 2 + "-02-01T09:00"); await create(p); assert.equal(await said(p), "At most a year from now"); assert.equal((await list()).length, 0);
+}));

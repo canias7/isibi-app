@@ -191,7 +191,7 @@
 
   window.makeMateSchedule = function (U) {
     const { S, X, MAIN, OFF, call, fig, faceOf, nameOf, list, mine, isLocal, LOCAL, MAY, ask, dialog, openOne, refresh, shutSide, PHU } = U;
-    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : U.say(r, t));
+    const say = (r, t) => (r && r.status === 404 ? 'That is no longer there. It may have been deleted on another device.' : String(U.say(r, t)).replace(/^(?:at|days|hours|until): (.)/, (_, c) => c.toUpperCase())); // (the server's checks are the Mate's own tool's too, and name its fields)
     const base = () => '/projects/' + MAIN + '/schedules' + (LOCAL() ? '?here=1' : '');
     const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: x.chat || MAIN, name: 'Mate' };
     const hoursWords = (x) => (Number(x.hours) > 1 ? 'Every ' + x.hours + ' hours' : 'Every hour');
