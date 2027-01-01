@@ -136,7 +136,7 @@ test("CF2-5 the right-click menu on a file in the Files tree, a Changes row and 
     await p.click("#cdFlBtn"); await p.waitForSelector('.cd-ft-row[data-dk-f="notes.md"]');
     await p.click('.cd-ft-row[data-dk-f="notes.md"]', { button: "right" }); await p.waitForSelector("#cdFileCtx");
     assert.deepEqual(await p.$$eval("#cdFileCtx > button, #cdFileCtx > .cd-fctx-subw > button", (b) => b.map((x) => x.textContent)), ["Attach as context", "Open in›", "Show in Finder", "Copy path", "Copy relative path"]);
-    assert.deepEqual(await p.$eval("#cdFileCtx", (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.position]; }), ["10px", "fixed"]);
+    assert.deepEqual(await p.$eval("#cdFileCtx", (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.position]; }), ["22px", "fixed"]);
     await p.hover('[data-fx="open"]'); await p.waitForSelector('[data-fx="app"][data-fx-app="vscode"]');
     assert.deepEqual(await p.$$eval('[data-fx="app"]', (b) => b.map((x) => x.textContent)), ["VS Code"], "Finder is its own item");
     await shot(p, "fctx.png");

@@ -20297,7 +20297,7 @@
     if (on && seen !== S.listSeen) {
       const a = l.getBoundingClientRect(), b = on.getBoundingClientRect();
       const up = b.top - (a.top + l.clientTop), down = b.bottom - (a.top + l.clientTop + l.clientHeight);
-      if (up < 0) l.scrollTop += up; else if (down > 0) l.scrollTop += down;
+      if (up < 0) l.scrollTop += up - 6; else if (down > 0) l.scrollTop += down + 6; // (and the 6 px round the list, so its round corner is not cut)
     }
     S.listSeen = seen;
   }

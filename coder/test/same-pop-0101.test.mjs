@@ -46,6 +46,17 @@ async function chat(o = {}) {
   const s = await site(await browser(), { width: o.phone ? 390 : 1280, height: o.phone ? 844 : 800, touch: !!o.phone, dark: !!o.dark, project, events, api: async (k, y, q) => (/\/files\b/.test(k) ? { files: ["src/cards/", "src/cart.js", "src/cards/list.js"], folders: [] } : o.api ? o.api(k, y, q) : undefined), init: o.init || "" }), p = s.page;
   await p.waitForSelector("#gfApp #cdIn"); return { p, end: async () => { assert.deepEqual(s.errors, []); await s.ctx.close(); } };
 }
+test("SP2 the list over the box (/ and @) is the group's: box, rows, letters and the one you are on, as wide as the box and just over it", skip, async () => {
+  for (const o of [{}, { dark: true }, { phone: true }]) {
+    const how = (sel, row, on, box) => p.evaluate(([sel, row, on, box]) => { const m = document.querySelector(sel), c = getComputedStyle(m), a = m.getBoundingClientRect(), b = document.querySelector(box).getBoundingClientRect(), r = getComputedStyle([...m.querySelectorAll(row)].find((x) => !x.matches(on))), n = getComputedStyle(m.querySelector(on)), t = getComputedStyle(m.querySelector(on + " > b") || m.querySelector(on));
+      return { box: [c.padding, c.borderRadius, c.border, c.backgroundColor, c.boxShadow].join(" | "), row: [r.padding, r.borderRadius, r.fontSize, r.fontFamily, r.color, r.backgroundColor].join(" | "), on: n.backgroundColor, bold: Number(t.fontWeight) >= 600, left: Math.round(a.left - b.left), gap: Math.round(b.top - a.bottom), right: Math.round(b.right - a.right) }; }, [sel, row, on, box]);
+    let { p, end } = await chat(o); await p.focus("#gfApp #cdIn"); await p.keyboard.type("@ca"); await p.waitForSelector(".cd-mention-i.on"); await p.waitForTimeout(350); const at = await how(".cd-mention", ".cd-mention-i", ".on", "#gfApp #cdForm");
+    await p.fill("#gfApp #cdIn", ""); await p.keyboard.type("/re"); await p.waitForSelector(".cd-slash .cd-mention-i.on"); await p.waitForTimeout(350); const sl = await how(".cd-mention", ".cd-mention-i", ".on", "#gfApp #cdForm"); await end();
+    ({ p, end } = await page({ ...o, groups: true, start: "/gloopy" })); await p.waitForSelector('[data-group^="group-"], [data-gl^="group-"]', { state: "attached" }); await p.evaluate(() => document.querySelector('[data-group^="group-"], [data-gl^="group-"]').click()); await p.waitForSelector("#mgIn"); await p.focus("#mgIn"); await p.keyboard.type("@"); await p.waitForSelector(".mg-at:not([hidden])"); await p.waitForTimeout(350);
+    const g = await how(".mg-at", "button", '[aria-selected="true"]', ".mg-box"); await end();
+    for (const k of ["box", "row", "on", "bold", "left", "gap"]) { assert.equal(at[k], g[k], JSON.stringify(o) + " @ " + k); assert.equal(sl[k], g[k], JSON.stringify(o) + " / " + k); } assert.equal(at.right, 0); assert.equal(sl.right, 0);
+  }
+});
 test("SP3 on a phone the gray behind an @name lies behind its words, also while the box opens, grows and closes", skip, async () => {
   const { p, end } = await chat({ phone: true }), off = () => p.evaluate(() => { const i = document.querySelector("#gfApp #cdIn").getBoundingClientRect(), h = document.querySelector("#gfApp .cd-in-hl:not(.cd-in-ut)").getBoundingClientRect(); return [Math.round(h.left - i.left), Math.round(h.top - i.top), Math.round(h.height - i.height)]; });
   await p.focus("#gfApp #cdIn"); await p.keyboard.type("@ca"); await p.waitForTimeout(700); assert.deepEqual(await off(), [0, 0, 0]);

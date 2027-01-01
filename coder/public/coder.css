@@ -496,14 +496,16 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cd-thumbs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .cd-thumbs img{max-width:180px;max-height:140px;border-radius:12px;border:1px solid #e3e3e3}
 .cd-imgnote{font-size:12px;color:#6c6c6c}
-.cd-mention{max-width:760px;width:calc(100% - 40px);margin:6px auto 0;background:#fff;border:1px solid #e3e3e3;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.08);overflow:hidden}
+/* (THE LIST OVER THE BOX IS THE GROUP'S, 2027-01-01: box, rows, letters and the one you are on as `.mg-at`, mate-groups.css.) */
+.cd-mention{max-width:760px;width:100%;box-sizing:border-box;margin:6px auto 2px;padding:6px;background:var(--gl-bx);border:1px solid var(--gl-ln);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.14);overflow:hidden;color:var(--gl-tx);font:14.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif}
+.cd-mention.cd-slash-none{padding:13px 16px;color:var(--gl-dm)}
 /* THE "/" AND "@" LISTS STAY INSIDE THE WINDOW (2026-12-05; found live: a bare "/" drew all 46 commands, 2066 px in an 860 px
    window, and the whole page scrolled up with it). At most 45% of the window's height, and never more than the room above
    the box (--cd-list-room, measured by the page: listFit); the rest scrolls inside the list, and the page behind does not
    take the wheel over at its ends. The reference app shows a short window of matches that moves with the selection. */
 .cd-mention[role="listbox"] { max-height: min(45vh, var(--cd-list-room, 45vh)); overflow-y: auto; overscroll-behavior: contain; }
-.cd-mention-i{display:block;width:100%;text-align:left;border:0;background:#fff;padding:8px 14px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1e1e1e;cursor:pointer}
-.cd-mention-i.on,.cd-mention-i:hover{background:#f3f3f3}
+.cd-mention-i{display:block;width:100%;box-sizing:border-box;text-align:left;border:0;border-radius:9px;background:none;padding:7px 10px;font:600 14.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif;color:inherit;overflow-wrap:anywhere;cursor:pointer}
+.cd-mention-i.on,.cd-mention button.cd-mention-i:hover{background:var(--gl-on)}
 
 /* Review menu */
 
@@ -1234,9 +1236,8 @@ label.cd-gset-row{cursor:pointer}
 .cd-set-adv > summary { cursor: pointer; font: 500 14.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; padding: 6px 0; }
 .cd-set-adv > summary::after { content: " · hooks and Auto mode rules, written as code"; font-weight: 400; font-size: 13px; color: #6c6c6c; }
 .cd-slash .cd-mention-i { display: flex; gap: 12px; align-items: baseline; }
-.cd-slash .cd-mention-i b { font-weight: 500; min-width: 110px; }
-.cd-slash .cd-mention-i span { color: #6c6c6c; font-size: 13px; }
-.cd-slash .cd-mention-i span { font-family: "DM Sans", "DM Sans wait", system-ui, sans-serif; }
+.cd-slash .cd-mention-i b { min-width: 110px; overflow-wrap: normal; }
+.cd-slash .cd-mention-i span { color: var(--gl-dm); font-size: 13.5px; font-weight: 400; }
 
 /* THE TYPEWRITER PLAYING on the new-chat page (owner, 2026-11-15: "a bit more animated … doing funny stuff"): it types
    all the time (a line every 2.5 s), says "ding!" at each return, and on a 10-second loop hops with a squash, wiggles,
@@ -2101,9 +2102,9 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-sc-ri i svg { width: 13px; height: 13px; }
 @media (max-width: 1300px) { #gfApp .cd-sc-cols { flex-direction: column; } }
 #gfApp .cd-mention-ag { display: flex; gap: 10px; align-items: baseline; }
-#gfApp .cd-mention-ag b { font-weight: 500; white-space: nowrap; }
-#gfApp .cd-mention-ag em { font-style: normal; color: #6c6c6c; font: 12px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: nowrap; }
-#gfApp .cd-mention-ag span { color: #6c6c6c; font: 13px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#gfApp .cd-mention-ag b { white-space: nowrap; }
+#gfApp .cd-mention-ag em { font-style: normal; color: var(--gl-dm); font: 13.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: nowrap; }
+#gfApp .cd-mention-ag span { color: var(--gl-dm); font: 13.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #gfApp .cd-hl-sum { margin: -2px 0 4px 26px; color: #6c6c6c; font-size: 13px; line-height: 1.4; }
 
 /* THE PAGE PILL (owner's pick A, 2026-12-02): the newest page of this chat, under the box. */
@@ -2688,7 +2689,7 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sent { margin: 6px 0 4px; padding: 8px 10px; border-radius: 10px; background: #ece8fb; color: #1e1e1e; }
 #gfApp .cd-sent-h { font: 500 12px/16px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6b6b6b; margin-bottom: 4px; }
 #gfApp .cd-sent-t { font: 13px/1.5 "DM Sans", "DM Sans wait", system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
-#gfApp .cd-mention-h { padding: 6px 12px 2px; font: 500 11px/16px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; text-transform: none; }
+#gfApp .cd-mention-h { padding: 7px 10px 4px; font: 600 12.5px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); text-transform: none; }
 #gfApp .cd-mention-chat em { margin-left: auto; }
 @media (--gf-dark) {
   #gfApp .cd-peer .cd-peer-link { text-decoration-color: #686868; }
