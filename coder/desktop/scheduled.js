@@ -607,7 +607,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
         const r = start(t, { via: "schedule", scheduledFor: t.schedule.at, catchUp: n - due > 2 * MIN });
         // NOT TAKEN, NOT LOST (2026-12-18): the window could not take it (on a Mac, the app open with its window closed) or
         // other tasks filled every place: it stays on and is tried at the next check, noted once in its history.
-        if (r && (r.skipped === SKIP_WHY.page || r.skipped === SKIP_WHY.full)) {
+        // (Nor while its own Run now is still going: there is no next time for it. 2027-01-01.)
+        if (r && r.skipped) {
           t.fired = false; t.enabled = true; t.ended = ""; t.lastFor = before.lastFor;
           const [last, prev] = t.history || [];
           if (last && prev && prev.status === "skipped" && prev.why === last.why && prev.scheduledFor === last.scheduledFor) t.history.shift();
