@@ -98,15 +98,15 @@ for (const [where, o] of WAYS) test("SC14 the red line over the box starts where
   }
 });
 
-for (const [where, o] of WAYS) test("SC11 an answered question's Show opens it in a window as wide as it was meant, with its x in the corner, and a long one scrolls, with both: " + where, skip, async () => {
+for (const [where, o] of WAYS) test("SC11 an answered question's Show opens it in New skill's window, with its X in the corner, and a long one scrolls inside it, with both: " + where, skip, async () => {
   const many = [1, 2, 3, 4].map((k) => ({ header: "Part " + k, text: "Which of these do you want for part " + k + "?", options: [1, 2, 3, 4, 5, 6].map((i) => ({ label: "Choice " + i, description: "What it means when you take this one, in a line that is long enough to go over the end of the row on a phone." })) })), seen = {};
   for (const who of WHO) {
     const q = { type: "question", at: T - 5e3, questions: many, ...(who === "coder" ? { pid: "p1" } : {}) }, c = await openChat(await browser(), who, [u("Go", { at: T - 9e3 }), q, ...(who === "coder" ? [{ type: "permanswer", pid: "p1", choice: "answers", picks: many.map(() => ({ options: [0] })), at: T - 4e3 }] : [u("Choice 1", { at: T - 4e3 })]), end("Thanks")], o);
     await c.p.click(c.A + "[data-qline-show]"); await c.p.waitForSelector(".cd-qpop-box"); await c.p.waitForFunction(() => !document.getAnimations().some((x) => x.playState === "running" && x.effect.target && x.effect.target.closest(".cd-qpop")));
-    seen[who] = await c.p.evaluate(() => { const b = document.querySelector(".cd-qpop-box"), x = b.querySelector(".cd-qpop-x"), r = b.getBoundingClientRect(), k = x.getBoundingClientRect(); return { in: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, w: r.width, wide: r.width === Math.min(620, innerWidth - 32), long: b.scrollHeight > b.clientHeight, scrolls: getComputedStyle(b).overflowY, x: [Math.round(r.right - k.right) < 30, Math.round(k.top - r.top)], line: getComputedStyle(x).borderTopWidth }; });
-    await c.p.click(".cd-qpop-x"); await c.p.waitForSelector(".cd-qpop", { state: "detached" }); await c.end();
+    seen[who] = await c.p.evaluate(() => { const b = document.querySelector(".cd-qpop-box"), x = b.querySelector(".mks-r[data-x]"), f = b.querySelector(".mks-form"), r = b.getBoundingClientRect(), k = x.getBoundingClientRect(); return { in: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, w: r.width, wide: r.width === Math.min(500, innerWidth), long: f.scrollHeight > f.clientHeight, scrolls: getComputedStyle(f).overflowY, x: [Math.round(r.right - k.right) < 30, k.width, k.height] }; });
+    await c.p.click(".cd-qpop [data-x]"); await c.p.waitForSelector(".cd-qpop", { state: "detached" }); await c.end();
   }
-  assert.deepEqual(seen.mate, seen.coder); assert.deepEqual({ ...seen.coder, w: 0 }, { in: true, w: 0, wide: true, long: true, scrolls: "auto", x: [true, 8], line: "0px" });
+  assert.deepEqual(seen.mate, seen.coder); assert.deepEqual({ ...seen.coder, w: 0 }, { in: true, w: 0, wide: true, long: true, scrolls: "auto", x: [true, 38, 38] });
 });
 
 test("SC16 the card behind Show marks what was picked, and has your own words and notes, with both: one question, several, and one answered in your own words", skip, async () => {

@@ -370,7 +370,7 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cd-ask:not(.is-live) .cd-ask-row:not(:has(>input:checked)){opacity:.6}
 .cd-ask:not(.is-live) .cd-ask-row>input{-webkit-appearance:none;appearance:none;box-sizing:border-box;border:1px solid #767676;border-radius:50%;background:#fff;cursor:default}
 .cd-ask:not(.is-live) .cd-ask-row>input:checked{border-color:#1e1e1e;background:#1e1e1e;box-shadow:inset 0 0 0 2.5px #fff}
-.cd-qpop .cd-perm-ok{color:inherit}
+.cd-qpop .cd-perm-ok{color:inherit}.cd-qpop .cd-ask{margin:16px 0 0}
 /* The waiting line under a card (owner, 2026-12-11): no fill, a dark rule on the left. */
 .cd-ask-wait{display:block;font-size:13px;font-weight:500;color:#444;background:none;border-left:2px solid #222;border-radius:0;padding:0 0 0 12px;margin:0 0 10px}
 .cd-ask-hint{color:#6c6c6c}
@@ -3026,11 +3026,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-qline-ok{color:#2e7d32;font-weight:700}
 #gfApp .cd-qline-show{border:0;background:none;padding:0;margin-left:4px;font:inherit;font-size:12px;color:#6c6c6c;text-decoration:underline;cursor:pointer}
 #gfApp .cd-qline-show:hover{color:#1e1e1e}
-/* (This window stands outside the app's root, so these start at .cd-sure: they never applied. A question taller than the window scrolls in it. 2026-12-31.) */
-.cd-sure .cd-qpop-box{position:relative;max-width:620px;max-height:85vh;overflow:auto;padding-top:36px}
-.cd-sure .cd-qpop-box .cd-ask{margin:0}
-.cd-sure .cd-qpop-x{position:absolute;right:12px;top:8px;border:0;background:none;font-size:20px;line-height:1;color:#6c6c6c;cursor:pointer;padding:4px 8px;border-radius:8px}
-.cd-sure .cd-qpop-x:hover{background:#f1f1f1}
 /* A HELPER IN THE CHAT (owner-approved 2026-12-11, mockup 38): its steps and asks indented under its line with a thin line. */
 #gfApp .cd-hl-kids { margin: 2px 0 4px 6px; padding: 2px 0 2px 18px; border-left: 1px solid #e8e8e8; display: flex; flex-direction: column; gap: 8px; }
 #gfApp .cd-hl-kids > .cd-perm.cd-pl { margin: 0; }

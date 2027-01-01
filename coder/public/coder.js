@@ -12956,17 +12956,17 @@
   // A QUESTION CARD CODER WAITS ON (the reference app's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools
   // execpt for the notify one"): Submit sends the owner's picks (nothing when nothing is chosen), Skip sends none; the step
   // that waits takes them (/answer), as a permission card's answer.
-  /** The full answered question card, read-only, in a popup over the page (the owner, 2026-12-11). */
+  /** The full answered question card, read-only, in a window over the page (the owner, 2026-12-11), New skill's (2026-12-31). */
   function askShowFull(html) {
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-qpop';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-qpop-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Question');
-    box.innerHTML = '<button type="button" class="cd-tl-x cd-qpop-x" data-close aria-label="Close">&times;</button>' + html;
-    wrap.append(box); document.body.append(wrap);
-    const close = () => { document.removeEventListener('keydown', key, true); wrap.remove(); };
+    const U = window.MateSkills.ui, wrap = document.createElement('div'); wrap.className = 'cd-sure mks-veil is-new cd-qpop';
+    const box = document.createElement('div'); box.className = 'cd-sure-box mks-box cd-qpop-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Question');
+    box.innerHTML = U.head('Question') + '<div class="mks-form">' + html + '</div>';
+    wrap.append(box); document.body.append(wrap); const rest = U.above(wrap);
+    const close = () => { document.removeEventListener('keydown', key, true); rest(); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     document.addEventListener('keydown', key, true);
-    wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
-    const x = box.querySelector('[data-close]'); if (x) x.focus();
+    const x = box.querySelector('[data-x]'); x.onclick = close; x.focus();
+    wrap.onclick = (e) => { if (e.target === wrap) close(); };
   }
   async function askAnswer(pid, choice) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
