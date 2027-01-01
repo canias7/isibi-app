@@ -5,7 +5,7 @@
 // acts on it by its id is given the mail's subject too, which is checked before anything is done or anything of it is said. Nothing is ever deleted for
 // good: "delete" moves to Deleted Items.
 // Ids are asked for as ones that stay when a mail moves to another folder (Prefer: IdType="ImmutableId").
-import { Say, cutText } from "./own-words.mjs";
+import { Say, cutText, called } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
 import { zoneOf, when, dayOf, said, saidDay, dueDay, msOf, iso } from "./ms365-time.mjs";
 import { showFile, ownFile, isShared, fileBytes, b64of, mb } from "./ms365-files.mjs";
@@ -55,7 +55,7 @@ export async function folderOf(g, name) {
     if (own && own.id !== await idAt(g, k)) return { at: own.id, name: own.displayName };
     return { at: k, name: { inbox: "Inbox", drafts: "Drafts", sentitems: "Sent Items", deleteditems: "Deleted Items", junkemail: "Junk Email", archive: "Archive", outbox: "Outbox" }[k] };
   }
-  const all = await folders(g), hit = all.filter((f) => f.path.toLowerCase() === low), some = hit.length ? hit : all.filter((f) => f.name.toLowerCase() === low);
+  const all = await folders(g), whole = String(name).replace(/^\s*\/+|\/+\s*$/g, ""), hit = called(all, (f) => f.path, whole), some = hit.length ? hit : called(all, (f) => f.name, whole);
   if (some.length === 1) return { at: some[0].id, name: some[0].path };
   throw new Say(some.length ? "Not done: there are several folders called “" + n + "”: " + some.map((f) => "“" + f.path + "”").join(", ") + ". Say which, with its whole path." : "Not done: there is no mail folder called “" + n + "”. There are: " + all.slice(0, 60).map((f) => "“" + f.path + "”").join(", ") + (all.length > 60 ? " and " + (all.length - 60) + " more" : "") + "." + (all.cut ? " " + NOT_ALL : ""));
 }

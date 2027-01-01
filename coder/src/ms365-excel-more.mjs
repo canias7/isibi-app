@@ -3,7 +3,7 @@
 // THE SAME TWO WAYS AS ms365-excel.mjs. Work and school accounts: through Excel at Microsoft, for all its version 1.0 has. Personal accounts, and what
 // version 1.0 hasn't for anybody (copying a sheet, freezing, colour rules, dropdowns, notes, a filter that isn't a table's): in the file itself
 // (ms365-book*.mjs), where only what has to change is changed. What others count on isn't deleted in either: for Excel at Microsoft the file is looked at first.
-import { Say } from "./own-words.mjs";
+import { Say, called } from "./own-words.mjs";
 import { part, quoted } from "./ms365-graph.mjs";
 import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared, sought } from "./ms365-files.mjs";
 import { zoneOf } from "./ms365-time.mjs";
@@ -170,7 +170,7 @@ async function chart(g, a) {
   const go = steps(() => "The chart was made, and is called " + q(c.name) + ".", true); await go(g.post(me + "/setPosition", spot(rangeName(to)), NONE)); await go(g.patch(me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); return "Made " + (a.kind === "area" ? "an " : "a ") + a.kind + " chart from " + rangeName(r) + on(sheet, f) + ". It is called " + q(c.name) + " and is at " + rangeName(to) + ".";
 }
 /** A chart at Microsoft, by its name. */
-async function chartAt(g, api, sheet, name) { const l = (await g.list(at(api, sheet) + "/charts", { $select: "id,name" }, 200)).items, c = l.find((x) => x.name.toLowerCase() === name.trim().toLowerCase()); if (!c) throw new Say("There is no chart called " + q(name) + " on " + q(sheet) + "." + (l.length ? " There are: " + l.map((x) => q(x.name)).join(", ") + "." : " It has none.")); return { name: c.name, me: at(api, sheet) + "/charts/" + part(c.name) }; }
+async function chartAt(g, api, sheet, name) { const l = (await g.list(at(api, sheet) + "/charts", { $select: "id,name" }, 200)).items, c = called(l, (x) => x.name, name)[0]; if (!c) throw new Say("There is no chart called " + q(name) + " on " + q(sheet) + "." + (l.length ? " There are: " + l.map((x) => q(x.name)).join(", ") + "." : " It has none.")); return { name: c.name, me: at(api, sheet) + "/charts/" + part(c.name) }; }
 async function chartChange(g, a) {
   if (a.title === undefined && !a.place && !a.range) throw new Say("Not done: say its new title, place or range."); const { f, api } = await bookAt(g, a.path), r = a.range ? area(a.range) : null; let x; if (!api) x = await changed(g, f, changeChart, { sheet: a.sheet, chart: a.chart, title: a.title ?? null, place: a.place || "", range: r, along: a.series_in || "" });
   else { const sheet = await named(g, api, a.sheet), c = await chartAt(g, api, sheet, a.chart); const go = steps(() => "A part of it was changed."); if (r) await go(g.post(c.me + "/setData", { sourceData: onSheet(sheet, r), ...by(a) }, NONE)); if (a.place) await go(g.post(c.me + "/setPosition", spot(a.place), NONE)); if (a.title !== undefined) await go(g.patch(c.me + "/title", a.title ? { text: a.title, visible: true } : { visible: false })); x = { sheet, name: c.name }; }

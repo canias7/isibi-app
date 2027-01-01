@@ -1,7 +1,7 @@
 // OUTLOOK'S CONTACTS AND MICROSOFT TO DO (2026-12-31). Need Contacts.ReadWrite and Tasks.ReadWrite. Microsoft doesn't say that a deleted contact
 // or task can be taken back, so it counts as gone, and the answer gives what was in it (2027-01-01). What is changed is given by its id and by
 // its name, which is checked, so the card says what it is about.
-import { Say } from "./own-words.mjs";
+import { Say, called } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
 import { recipients, sameTitle } from "./ms365-mail.mjs";
 import { plainOf, asHtml } from "./ms365-mail-more.mjs";
@@ -61,7 +61,7 @@ async function remove(g, a) {
 // ── TO DO ──
 const lists = async (g) => (await g.list("/me/todo/lists", { $top: 100 }, 300)).items;
 async function listOf(g, name) {
-  const all = await lists(g), low = String(name || "").trim().toLowerCase(), hit = low ? all.filter((l) => String(l.displayName).toLowerCase() === low) : all.filter((l) => l.wellknownListName === "defaultList");
+  const all = await lists(g), hit = String(name || "").trim() ? called(all, (l) => l.displayName, name) : all.filter((l) => l.wellknownListName === "defaultList");
   if (hit.length !== 1) throw new Say("Not done: there " + (hit.length ? "are several lists" : "is no list") + " called “" + String(name || "Tasks").slice(0, 80) + "” in To Do. There are: " + all.map((l) => "“" + l.displayName + "”").join(", ") + "."); return hit[0];
 }
 /** A task's notes as text. (To Do takes them as HTML only, and mostly gives them as text.) */

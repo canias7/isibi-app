@@ -1,7 +1,7 @@
 // WHAT A WORD, POWERPOINT OR EXCEL FILE SAYS, AS TEXT (2026-12-31), and the parts of a workbook for ms365-xlsx.mjs. The files are zips of XML; each part is
 // read with a few patterns, nothing in it is run, and a zip made to swell stops at the size it says it has (mate-skill-read.mjs unzip).
 import { zipList, unzip } from "./mate-skill-read.mjs";
-import { Say } from "./own-words.mjs";
+import { Say, called } from "./own-words.mjs";
 import { formulaOut } from "./ms365-formula-in.mjs";
 
 const PART_MAX = 25_000_000, ALL_MAX = 40_000_000; // (opened in the Worker, which has 128 MB for everybody it is serving)
@@ -114,7 +114,7 @@ export async function openBook(b) {
 const inText = (x) => [...x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => unx(unesc(m[1].replace(/\r\n?/g, "\n")))).join("");
 /** The sheet a person means by this name, or a Say that says which there are. Left out: the first that is shown. */
 export function sheetOf(sheets, name) {
-  const real = sheets.filter((s) => !s.chart), want = String(name || "").trim().toLowerCase(), s = want ? real.find((x) => x.name.toLowerCase() === want) : real.find((x) => !x.hidden) || real[0];
+  const real = sheets.filter((s) => !s.chart), s = String(name || "").trim() ? called(real, (x) => x.name, name)[0] : real.find((x) => !x.hidden) || real[0];
   if (!s) throw new Say("There is no sheet called “" + String(name).slice(0, 60) + "”. There are: " + real.map((x) => "“" + x.name + "”").join(", ") + "."); return s;
 }
 /** A sheet's cells: [{ r, c, v (what it shows), f (its formula) }], and where they begin and end. Empty ones are left out. `most`: only the first so many; `see(cell)`: each is given to it instead. */

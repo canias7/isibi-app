@@ -33,3 +33,16 @@ test("MC1 a title counts as the same when an AI writes it with plain quotes, a p
   const get = (attachment) => two.call("get_mail_attachment", { id: "m1", subject: "CV", attachment }); assert.match(await ok(get("Bo's CV.txt")), /CCC/); assert.match(await ok(get("Ana's CV.txt")), /BBB/); assert.match(await ok(get("Ana’s CV.txt")), /AAA/);
 });
 
+test("MC2 a sheet, a list, a folder and a section whose name ends in a space are found, by that name and without the space; two that differ only in it are told apart", async () => {
+  const { me, call } = rig({ mails: [mail("m1", "Hello")], lists: [{ id: "l1", displayName: "Tasks", wellknownListName: "defaultList" }, { id: "l2", displayName: "Groceries " }, { id: "l3", displayName: "Trip" }, { id: "l4", displayName: "Trip " }], books: [{ id: "b1", displayName: "Home", sections: [{ id: "s1", displayName: "Notes " }] }] }); me.folders.push({ id: "f1", displayName: "Clients " });
+  for (const list of ["Groceries ", "Groceries"]) assert.match(await ok(call("create_task", { list, title: "Milk" })), /Groceries/); assert.deepEqual(me.tasks.map((t) => t.list), ["l2", "l2"]);
+  await ok(call("create_task", { list: "Trip ", title: "a" })); await ok(call("create_task", { list: "trip", title: "b" })); assert.deepEqual(me.tasks.slice(2).map((t) => t.list), ["l4", "l3"]);
+  await ok(call("move_mail", { mails: [{ id: "m1", subject: "Hello" }], folder: "Clients " })); assert.equal(me.mails[0].folder, "f1"); for (const section of ["Home/Notes ", "Home/Notes", "notes", "/Home/Notes "]) await ok(call("list_pages", { section }));
+  await bad(call("create_task", { list: "Grocery", title: "x" }), /no list called “Grocery”/);
+  for (const kind of ["personal", "work"]) {
+    const x = rig({ kind }); put(x.me, "/B.xlsx", await newBook({ name: "Jan ", rows: [["n", "v"], ["a", 1]] }), kind === "work" ? { book: { "Jan ": { cells: { A1: "n" } } } } : {});
+    for (const sheet of ["Jan ", "Jan", "jan"]) assert.match(await ok(x.call("excel_read", { path: "/B.xlsx", sheet })), /sheet “Jan ”/, kind);
+  }
+  const x = rig({ kind: "personal" }); put(x.me, "/B.xlsx", await newBook({ name: "Jan", rows: [["first"]] })); await ok(x.call("excel_copy_sheet", { path: "/B.xlsx", sheet: "Jan", new_name: "Feb" })); await bad(x.call("excel_read", { path: "/B.xlsx", sheet: "Mar" }), /no sheet called “Mar”\. There are: “Jan”, “Feb”/);
+});
+
