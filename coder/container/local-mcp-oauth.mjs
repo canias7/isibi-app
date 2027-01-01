@@ -15,7 +15,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { askedScopes } from "./coder-mcperr.mjs";
-import { sameSite, issuerOf } from "./mcp-site.mjs";
+import { sameSite, issuerOf, lasting } from "./mcp-site.mjs";
 import { readObj, writeWhole, inTurn, oneAtATime } from "./keep-json.mjs";
 
 export const SIGNIN_MS = 5 * 60 * 1000;
@@ -189,8 +189,8 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     authMethods: listed(meta.token_endpoint_auth_methods_supported),
     // (Client ID Metadata Documents: the server reads Go Farther's client document by its address, so nothing is registered.)
     cimd: meta.client_id_metadata_document_supported === true,
-    // (Whether its sign-in page may be asked for the person's yes: startSignIn.)
-    consent: !Array.isArray(meta.prompt_values_supported) || meta.prompt_values_supported.includes("consent"),
+    // (What its sign-in page may be asked: mcp-site.mjs, lasting.)
+    prompts: meta.prompt_values_supported,
     // (No settings read, and one of its places gave no answer: it may well have them.)
     busy: busy && !meta.authorization_endpoint,
   };
@@ -307,8 +307,9 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   au.searchParams.set("state", state);
   au.searchParams.set("resource", ep.resource);
   if (ep.scopes.length) au.searchParams.set("scope", ep.scopes.join(" "));
-  // (OpenID Connect ignores `offline_access` without it: the sign-in could not be renewed then. As the account's, src/coder-mcp.mjs. 2027-01-01.)
-  if (ep.scopes.includes("offline_access") && ep.consent) au.searchParams.set("prompt", "consent");
+  const long = lasting(ep.authorize, ep.scopes, ep.prompts);
+  if (long.google) au.searchParams.set("access_type", "offline");
+  if (long.consent) au.searchParams.set("prompt", "consent");
   const client = { client_id: clientId, client_secret: clientSecret, auth_method: authMethod };
   if (cb.expect) cb.expect(state);
   const finished = cb.wait.then(async (got) => {

@@ -25,7 +25,7 @@ import { readJson, updateJson, StoreError } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 import { insideAddress, steadyFetch, jsonUpTo, retryAfterMs, busyWords, hideIn } from "./coder-mcp-net.mjs";
 import { serverIcons, findLogo, sameSite, logoAddress, keepLogo, dropLogo, sumOf } from "./connector-logo.mjs";
-import { issuerOf } from "../container/mcp-site.mjs";
+import { issuerOf, lasting } from "../container/mcp-site.mjs";
 // (A chat's session with an app, kept between its calls. 2026-12-30.)
 import { chatSession, endSession, openSessions, TOUCH_MS } from "./connector-sessions.mjs";
 import { isAppNonce } from "./coder-appback.mjs";
@@ -1566,9 +1566,8 @@ export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce,
   u.searchParams.set("code_challenge_method", "S256");
   if (where.resource) u.searchParams.set("resource", where.resource);
   if (where.scopes) u.searchParams.set("scope", where.scopes);
-  // (OpenID Connect 1.0, 11: `offline_access` is ignored "unless the prompt parameter value contains consent". Without it a service that follows that gave a sign-in that can't be renewed,
-  // so it was asked for again each time it ran out, within hours. Every MCP client made with the official library asks so. Microsoft's, our own app, needs none. 2027-01-01.)
-  const prompt = !where.own && String(where.scopes || "").split(" ").includes("offline_access") && (!where.prompts || where.prompts.includes("consent")) ? ["consent"] : [];
+  const long = lasting(where.authorize, String(where.scopes || "").split(" "), where.prompts), prompt = long.consent ? ["consent"] : [];
+  if (long.google) u.searchParams.set("access_type", "offline");
   if (choose || where.choose) { const p = ["select_account", "login"].find((x) => (where.prompts || []).includes(x)); if (p) prompt.unshift(p); else said.tell = true; }
   if (prompt.length) u.searchParams.set("prompt", prompt.join(" "));
   return u.href;

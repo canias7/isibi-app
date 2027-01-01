@@ -153,3 +153,15 @@ test("AG12 an app that names no permissions: a lasting sign-in is asked for wher
   for (const k of M.CATALOG.filter((x) => x.lasting)) assert.equal(await asks(["openid", "profile", "offline_access", "email"], k.url), "offline_access", k.name);
   assert.ok(M.CATALOG.some((x) => x.lasting));
 });
+
+test("AG13 Google's own servers, with an app the person registered there: a sign-in that can be renewed is asked for in Google's way, from the site and from the computer", async () => {
+  const G = "https://accounts.google.com", url = "https://data.googleapis.com/mcp", meta = { issuer: G, authorization_endpoint: G + "/o/oauth2/v2/auth", token_endpoint: "https://oauth2.googleapis.com/token", scopes_supported: ["openid", "email", "profile"], code_challenge_methods_supported: ["S256"] };
+  const fetchFn = async (at) => { const u = new URL(String(at)); return /oauth-protected-resource/.test(u.pathname) ? Response.json({ resource: url, authorization_servers: [G + "/"], scopes_supported: ["https://www.googleapis.com/auth/data"] }) : u.origin === G ? Response.json(meta) : new Response("no", { status: 401, headers: { "www-authenticate": "Bearer" } }); };
+  const b = store(), r = await browser(b, { fetchFn })("POST", "/connectors", { name: "Data", url, clientId: "mine.example", clientSecret: "made-up" }), there = new URL(r.data.signIn).searchParams;
+  const O = await import("../container/local-mcp-oauth.mjs"), s = await O.startSignIn({ serverUrl: url, endpoint: "url:" + url, store: { set() {}, getSecret: () => "made-up" }, fetchFn, oauth: { clientId: "mine.example" }, listen: async () => ({ port: 4321, wait: new Promise(() => {}), close() {}, give() {} }) }), here = new URL(s.url).searchParams;
+  for (const q2 of [there, here]) { assert.equal(q2.get("client_id"), "mine.example"); assert.equal(q2.get("access_type"), "offline"); assert.equal(q2.get("prompt"), "consent"); assert.equal(q2.get("scope"), "https://www.googleapis.com/auth/data"); }
+  // (Microsoft lists the word too, and is never asked for the yes again: a company's people would be stopped by it.)
+  const { lasting } = await import("../container/mcp-site.mjs"); for (const h of ["login.microsoftonline.com", "login.microsoftonline.us", "contoso.ciamlogin.com"]) assert.deepEqual(lasting("https://" + h + "/common/oauth2/v2.0/authorize", ["Mail.Read", "offline_access"]), { google: false, consent: false }, h);
+  assert.deepEqual(lasting("https://notmicrosoftonline.com/a", ["offline_access"]), { google: false, consent: true }); assert.deepEqual(lasting("https://accounts.google.com.evil.test/a", ["x"]), { google: false, consent: false });
+  const other = service(), c = await browser(store(), other)("POST", "/connectors", { name: "Notes", url: "https://notes.test/mcp" }); assert.equal(new URL(c.data.signIn).searchParams.get("access_type"), null);
+});
