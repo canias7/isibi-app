@@ -2,6 +2,8 @@
 // words, a made-up AI and made-up apps. No network, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 import { runCoder, connectorTools } from "../container/coder-agent.mjs";
 import { coderSend, wholeLetters } from "../container/coder-model.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
@@ -11,6 +13,16 @@ const obj = (properties = {}, required = []) => ({ type: "object", properties, .
 const tool = (app, name, more = {}) => ({ name: "mcp__" + app.toLowerCase() + "__" + name, label: app + ": " + name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " "), connector: app, server: "s-" + app.toLowerCase(), tool: name, perm: "allow", description: "Does " + name.replace(/_/g, " ") + ".", parameters: obj(), ...more });
 const MATE = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: Object.fromEntries(ALL_KEYS.map((k) => [k, "allow"])) };
 const CODER = { github: false, hooks: [], checker: false, rules: null, sessionRules: null };
+
+/** What a connector's card says, in Coder's chat and a Mate's: the page's own words (public/ask-card.js), run here with no page around them. */
+const page = vm.createContext({ document: { addEventListener() {} }, matchMedia: () => ({ matches: false }), addEventListener() {}, console, URL, setTimeout }); page.window = page;
+for (const f of ["ask-words.js", "ask-card.js"]) vm.runInContext(readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), page);
+function card(label, args) {
+  const X = { S: {}, esc: String, see: String, hidden: () => false, rel: String, home: String, gh: () => false, badge: () => "", mark: "", say: String, plain: String, who: () => "Mate", posts: () => "", caps: () => "", before: () => [] }, input = JSON.stringify(args);
+  const plain = (c) => ({ q: c.q, head: (/^<b>(.*?)<\/b>/.exec(c.box.html) || [])[1] || "", rows: [...c.box.html.matchAll(/<div>([^]*?)<\/div>/g)].map((m) => m[1].replace(/<[^>]+>/g, "")) });
+  const c = plain(page.gfAskCard.coder({ tool: "connector", what: "Use " + label, input }, X)), m = plain(page.gfAskCard.mate({ kind: "connector", step: "Use " + label, site: label.split(":")[0], detail: input }, X));
+  assert.deepEqual(m, c, "the same card in both"); return c;
+}
 
 test("U1 half an emoji from an app, or from a cut through its answer, never reaches the AI's service as half a letter", async () => {
   const half = (body) => /(?<!\\)(?:\\\\)*\\ud[89a-f]../.test(body), T = tool("Docs", "read_page", { readOnly: true, description: "Reads a page. " + "x".repeat(4096 - 15) + "😀 and more." });
@@ -25,4 +37,14 @@ test("U1 half an emoji from an app, or from a cut through its answer, never reac
   // (Whole emoji, and words that only look like one written out, stay as they are.)
   for (const t of ["😀 é 漢", "the text \\ud83d in a program", "C:\\udocs", "\\\\ud83d"]) assert.equal(JSON.parse(wholeLetters(JSON.stringify({ t }))).t, t);
   assert.equal(JSON.parse(wholeLetters(JSON.stringify({ t: "\\\ud83d\ud83d!\ude00" }))).t, "\\\ufffd\ufffd!\ufffd");
+});
+
+test("U2 a card's heading is the thing's own name: a guest's, a status's and one of several keep the name of their field", () => {
+  const event = card("Calendar: Create event", { attendees: [{ name: "Ana Roe", email: "ana@example.com" }, { name: "Bo", email: "bo@example.com" }], summary: "Lunch" });
+  assert.equal(event.head, "Lunch"); assert.deepEqual(event.rows, ["Attendees, 1, name: Ana Roe", "Attendees, 1, email: ana@example.com", "Attendees, 2, name: Bo", "Attendees, 2, email: bo@example.com"]);
+  const task = card("Board: Create task", { assignee: { name: "Ana Roe" }, due: "Friday" }); assert.deepEqual([task.head, task.rows], ["", ["Assignee, name: Ana Roe", "Due: Friday"]]);
+  const rows = card("Base: Update records", { table: "People", records: [{ id: "r1", fields: { Name: "Ana", Price: 1 } }, { id: "r2", fields: { Name: "Bo", Price: 2 } }] });
+  assert.deepEqual([rows.head, rows.rows.slice(1, 4)], ["", ["Records, 1, id: r1", "Records, 1, name: Ana", "Records, 1, price: 1"]]);
+  // (As it was: its own, on top, in a wrapper, or in the thing the tool is for.)
+  for (const [l, a] of [["Notes: Create pages", { parent: { page_id: "p1" }, pages: [{ properties: { title: "Plan" }, content: "Hello" }] }], ["Notes: Create page", { title: "Plan", icon: "x" }], ["Notes: createPage", { space: "s", data: { name: "Plan" } }], ["Notes: Make it", { thing: { title: "Plan", icon: "x" } }]]) assert.equal(card(l, a).head, "Plan", l);
 });

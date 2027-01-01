@@ -104,7 +104,7 @@
   }
   const say = (v) => (v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'Yes' : v === false ? 'No' : moment(String(v)));
   /** What is sent, in plain words: every value, each with its field's name. Not to be read as fields (cut short, or no fields at all): as it is. */
-  function fields(X, input, name0) {
+  function fields(X, input, name0, tool) {
     const t = String(input || ''); let a; try { a = JSON.parse(t); } catch (e) { a = null; }
     if (!t.trim() || t.trim() === '{}') return null;
     if (!a || typeof a !== 'object' || Array.isArray(a)) return code(X, t);
@@ -119,7 +119,10 @@
       const k = Object.keys(v); if (!k.length) rows.push([path, key, '(empty)']); for (const x of k) walk(v[x], [...path, x], deep + 1);
     };
     walk(a, [], 0);
-    const head = rows.findIndex((r) => TITLE.test(r[1]) && r[2].length <= 200 && r[2] !== '(empty)'), long = rows.filter((r) => BODY.test(r[1]) && r[2] !== '(empty)'), body = long.length === 1 ? rows.indexOf(long[0]) : -1;
+    // (Its heading is its OWN name or title: on top, or in the thing its tool is for ("create_pages" and `pages`). A guest's name, a status's or
+    // one of several keeps its field's name before it, as any other value: an event with Ana as its first guest was headed "Ana". 2027-01-01)
+    const only = Object.keys(a).length === 1, its = new Set(flat(String(tool || '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')).toLowerCase().split(' ').map(one)), mine = (r) => r[0].slice(0, -1).every((k, i) => WRAP.test(k) || (only && !i) || its.has(one(k.toLowerCase())));
+    const heads = rows.filter((r) => TITLE.test(r[1]) && r[2].length <= 200 && r[2] !== '(empty)' && mine(r)), head = rows.indexOf(heads.sort((x, y) => x[0].length - y[0].length)[0]), long = rows.filter((r) => BODY.test(r[1]) && r[2] !== '(empty)'), body = long.length === 1 ? rows.indexOf(long[0]) : -1;
     const name = (p) => p.filter((k) => !WRAP.test(k)).map((k, i) => (i ? label(k).toLowerCase() : label(k))).join(', ') || label(p[p.length - 1] || 'Value');
     const row = (r) => { const n = name0 ? name0(r[1], r[2]) : ''; return '<div><span class="gf-askc-k">' + X.see(n ? name(r[0]).replace(/ (?:id|ref)$/i, '') : name(r[0])) + ':</span> ' + X.see(n ? n + ' (' + r[2] + ')' : r[2]) + '</div>'; };
     return { cls: '', html: (head >= 0 ? '<b>' + X.see(rows[head][2]) + '</b>' : '') + rows.map((r, i) => (i === head || i === body ? '' : row(r))).join('') + (body >= 0 ? '<div>' + X.see(rows[body][2]) + '</div>' : ''), hid: X.hidden(rows.map((r) => r[0].join() + r[2]).join('')) };
@@ -145,7 +148,7 @@
   const msBox = (X, l) => { const s = X.see; return { cls: '', html: l.map((r) => (r.h ? '<b>' + s(r.h) + '</b>' : '<div>' + (r.k ? '<span class="gf-askc-k">' + s(r.k) + ':</span> ' + s(r.v) : s(r.t) + (r.g ? ' <span class="gf-askc-k">' + s(r.g) + '</span>' : '')) + '</div>')).join(''), hid: l.some((r) => X.hidden([r.h, r.k, r.v, r.t, r.g].join(''))) }; };
   function connector(X, e, what, input) {
     const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what), w = ms(e, app, tool, input);
-    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: (w && w.q) || ofTool(tool, app, parsed(input)), w, l: [acct ? 'With ' + acct : '', ...(w ? w.l : [])], box: w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, input), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: (w && w.q) || ofTool(tool, app, parsed(input)), w, l: [acct ? 'With ' + acct : '', ...(w ? w.l : [])], box: w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, input), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v), tool) };
   }
 
   /**
@@ -213,7 +216,7 @@
    * file with a password in it have buttons of their own, and no note. (2026-12-31)
    */
   const RAN = /^Run a command: ([^]+)$/, BACK = /^Money sent this way often can[’']t be taken back\.$/;
-  const sentBox = (X, e, d) => { const m = parts(e.step || e.what), w = m && ms(e, m.app, m.tool, d); return w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, d)); };
+  const sentBox = (X, e, d) => { const m = parts(e.step || e.what), w = m && ms(e, m.app, m.tool, d); return w && w.rows ? msBox(X, w.rows) : fields(X, noId(e, d), null, m ? m.tool : ''); };
   function sure(e, X, said, hosts = []) {
     const s = e.sure, rows = strs(e.lines), d = e.detail ? String(e.detail) : '', at = said.findIndex((t) => RAN.test(t)), cmd = at < 0 ? '' : RAN.exec(said[at])[1], same = !!cmd && (!d || flat(d).startsWith(flat(cmd).replace(/…$/, '')));
     let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? sentBox(X, e, d) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
