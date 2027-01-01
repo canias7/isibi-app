@@ -64,7 +64,7 @@ const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether `text` names the connector. Its name as a whole; one that its person gave, or that is an everyday word, is taken more strictly. */
 export function named(c, text) {
   const known = catalogEntryOf(c.url), t = String(text || "");
-  const parts = (n) => String(n || "").replace(/\s*\([^)]*\)/g, "").split(/ and /).map((x) => x.trim()).filter((x) => [...x].length >= 3), its = parts(known && known.name);
+  const parts = (n) => String(n || "").replace(/\s*\([^)]*\)/g, "").split(/ and /).map((x) => x.trim()).filter((x) => [...x].length >= 3), its = [...parts(known && known.name), ...((known && known.also) || [])]; // (`also`: own-connectors.mjs)
   return [...new Set([...its, ...parts(c.name)])].some((n) => {
     const strict = !/\s/.test(n) && (!its.includes(n) || EVERYDAY.has(n.toLowerCase())), re = new RegExp("(^|[^\\p{L}\\p{N}_])" + rx(n) + "(?![\\p{L}\\p{N}_])", strict ? "gu" : "giu");
     if (!strict) return re.test(t);

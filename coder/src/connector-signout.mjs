@@ -22,7 +22,7 @@ async function sharer(o, x, kept, { fetchFn }) {
   const near = kept.filter((k) => k.o && sameApp(o, k.o) && !others(o, k.o, x, k.x));
   if (!near.length || near.some((k) => o.who && k.o.who)) return near[0] || null;
   const w = await discover(x.url, "", { fetchFn, signInMs: 3000 }).catch(() => null);
-  if (!w || w.token !== o.endpoint || !w.userinfo) return near[0];
+  if (!w || w.token !== o.endpoint || !(w.userinfo || w.me)) return near[0];
   // (Both asked the same way: what was kept may have a workspace in it that is not said again.)
   const who = async (y) => (await whoSigned({ access_token: y.access, scope: y.scopes }, w, y.client || {}, { fetchFn, ask: true }).catch(() => ({}))).who || "", me = await who(o);
   if (!me) return near[0];

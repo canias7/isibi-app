@@ -388,13 +388,15 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics, dropJobTools, appAsks } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { byName, CALL_TOTAL_MS, cookieFor, authNotesOf, readConnectors, connectorOut, signInAccount, removeAccount, tickAccount, checkAccounts, oneOf, setPerms, asksAlways, stoppedNow, suggestConnectors, redirectUri, catalogEntryOf, addConnector, removeConnector, finishSignIn, dropSignIn, sweepSignIns, lookLogo, lookUnlooked, unlooked, badgeOf, signInNow, sideFrom, sideOfChat, mateMode, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { outputIdOk, stopIdOk, helperChatOf, helperMessageOf } from "./coder-helperchat.mjs";
 import { toolTitle } from "../container/connector-input.mjs";
 import { unaskedNote, unaskedWords } from "./coder-elicit.mjs";
 import { whyNotConnected, whyNotConnectedCoder, whyNotWorking } from "./mate-connectors.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 import { notePage } from "./coder-oauth.mjs";
+// (Connectors with an app of Go Farther's own at the service: in the directory only while their settings are there. 2026-12-31.)
+import { catalogFor, approveLink, approvalIn, approvalWords } from "./own-connectors.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, cancelGithub, userToken, setGithubOff, githubOffNow, GITHUB_OFF, gh, ghRead, branchNames, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, seal, unseal } from "./coder-github.mjs";
@@ -2301,6 +2303,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // Go Farther's client document, read by sign-in servers (coder-mcp.mjs, CLIENT_DOC_PATH): public, no sign-in.
   if (parts[0] === "connectors" && parts[1] === "local-client.json" && request.method === "GET") return new Response(JSON.stringify(localClientDoc(new URL(request.url).origin, env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   if (parts[0] === "connectors" && parts[1] === "client.json" && request.method === "GET") return new Response(JSON.stringify(clientDoc(env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
+  // THE LINK A PERSON SENDS TO THEIR COMPANY'S ADMINISTRATOR (own-connectors.mjs): on to the service's own page, which asks the administrator to approve.
+  if (parts[0] === "connectors" && parts[1] === "approve" && parts.length === 3 && request.method === "GET") { const to = approveLink(env, parts[2], redirectUri(env)); return to ? Response.redirect(to, 302) : notePage("Nothing to approve", "This link doesn’t work any more. Ask the person who sent it for a new one."); }
   if (parts[0] === "connectors" && parts[1] === "callback") {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     // (This sign-in's own cookie; the one name they all had, for one begun before 2026-12-29.)
@@ -2312,9 +2316,14 @@ export async function handleCoder(request, env, ctx, deps) {
     const to = async (q) => Response.redirect(back + q + (await pageAt(env, begun.uid)), 302);
     // (Of a place that shut, or an account whose plan ended, while they were away signing in: nothing is kept in it.)
     if (begun.uid && ((await placeShut(env, begun.uid)) || (await withoutPlan(env, begun.uid)))) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return isAppNonce(begun.nonce) ? backToApp({ connector: "failed", ...(whose ? { for: "mates" } : {}) }) : to("?connector=failed" + whose); }
+    // (An administrator who opened the link above is back: no sign-in of ours, so only what they did is said.)
+    if (url.searchParams.has("admin_consent") && !begun.uid) return url.searchParams.get("error") ? notePage("Not approved", "Nothing was changed. You can open the link again to approve Go Farther.") : notePage("Approved", "People in your company can now connect it to Go Farther. You can close this page.");
+    // (A no that may be their company's: what to do about it is said. In the app's case here, in the browser it opened, as an app from before doesn't know it.)
+    const turned = url.searchParams.get("error") ? approvalIn(begun.own, url.searchParams.get("error_description"), url.searchParams.get("error")) : "";
+    if (turned && isAppNonce(begun.nonce)) { await dropSignIn(env, bucket, url.searchParams.get("state"), begun.nonce); return notePage("Not connected", approvalWords(turned, back), "gofarther://back?connector=failed" + whose); }
     if (isAppNonce(begun.nonce)) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", ...(whose ? { for: "mates" } : {}), code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     let nonce = ""; try { nonce = cookie ? decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)) : ""; } catch { /* not one of ours */ }
-    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=failed" + whose); }
+    if (url.searchParams.get("error")) { await dropSignIn(env, bucket, url.searchParams.get("state"), nonce); return to("?connector=" + (turned && nonce === begun.nonce ? turned : "failed") + whose); }
     // (Begun somewhere else: a browser without this one's mark, as when a desktop app from before 0.1.102 opened it. It went to the front page without a word.
     // Not finished, as before; and said. 2026-12-30.)
     if (!cookie && begun.uid) { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: "", fetchFn }).catch(() => {}); return notePage("Not connected", "This sign-in was started somewhere else, like the Go Farther app, so it can’t be finished here. Go back there and try again. If it is the app, update it first."); }
@@ -2503,13 +2512,13 @@ export async function handleCoder(request, env, ctx, deps) {
     const outOne = async (c0) => { const c = shared ? (await readConnectors(bucket, uid, side)).find((x) => x.id === c0.id) || c0 : c0; return out((c.prompts || []).length || (c.resources || []).length ? { ...c, typed: ((await readConnectors(bucket, uid, side)).find((x) => x.id === c.id) || {}).typed } : c); };
     const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
     // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
-    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), has = new Set(own.map((c) => oneServer(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(oneServer(k.url))).map(off)]; };
+    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), has = new Set(own.map((c) => oneServer(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...catalogFor(env).filter((k) => !has.has(oneServer(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } if (typeof b2.allOff !== "boolean") return json({ error: "On or off?" }, 400); await writeConnectorSettings(bucket, uid, { allOff: b2.allOff }, side); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") {
       const [mine, { allOff }] = await Promise.all([readConnectors(bucket, uid, side), readConnectorSettings(bucket, uid, side)]), now = Date.now(), soon = ctx && typeof ctx.waitUntil === "function" ? unlooked(mine, now) : [];
       if (soon.length) ctx.waitUntil(lookUnlooked(bucket, uid, soon, { fetchFn, now })); // (logos never looked for, after the answer: it says they are coming)
-      return json({ ok: true, for: side, allOff, connectors: byName(mine).map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+      return json({ ok: true, for: side, allOff, connectors: byName(mine).map((c) => out(soon.includes(c.id) ? { ...c, logoAsk: now } : c, now)), catalog: shared ? catalogHere(shared) : catalogFor(env), callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     }
     // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
     if (cid === "finish" && parts.length === 2 && request.method === "POST") {
@@ -4045,7 +4054,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: byName(list).map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list, catalogFor(env)) } : {}), allOff: (await readConnectorSettings(bucket, uid, side)).allOff, connectors: byName(list).map((c) => ({ id: c.id, name: c.name, ...badgeOf(uid, c), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
