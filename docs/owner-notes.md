@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the cards that are in both and didn't match (you asked)
+
+Every card that both Coder and the Mates have was drawn side by side, on a computer and a phone, and measured. Seven things didn't match:
+
+- **A page's versions** open in the same small window in both. Coder had a list under the page. View, Restore and Compare are all still there.
+- **What to know of a connector** ("It isn't one of the connectors Go Farther checked", "Its tools changed") is a gray card like the ones in the chats, with a round "Mark as seen". It was a yellow box.
+- **In a group of Mates** an error and the wait for a computer look as in one Mate's own chat.
+- **Show on a question you answered a Mate** says "Answered" or "Declined" at the end, as in Coder.
+- **What a page may do,** on the card before Coder publishes it, is as big and dark as the rest of its box.
+- **Esc on "Restore this version?"** closes the question. It used to close the window under it.
+- Nothing was taken away, and what is asked stays the same. Not live yet.
+
 ## 2027-01-01: the six Microsoft connectors, looked at a second time (you asked)
 
 A helper used all 90 tools the way the AI does, one step after the other, and held every card against what then happens. 14 faults were found and fixed. The ones that matter most:
