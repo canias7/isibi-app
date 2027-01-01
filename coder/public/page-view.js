@@ -66,6 +66,8 @@
     var r = await fetch('/api/coder/' + path, { method: opts.method || 'GET', headers: h, body: opts.body, cache: 'no-store' });
     return { status: r.status, data: await r.json().catch(function () { return {}; }), res: r };
   }
+  // (The windows' own styles are dark by this mark, the page's by the device itself.)
+  var dark = window.matchMedia('(prefers-color-scheme: dark)'), mark = function () { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'; }; mark(); dark.addEventListener('change', mark);
   // ── ASK FIRST (a device, a connector tool) ──
   // (One question at a time, 2026-12-22: a page that asked for two devices at once put one box on top of the other.)
   function askViewer(text, yes, no, off) {
@@ -75,12 +77,13 @@
   }
   function askNow(text, yes, no) {
     return new Promise(function (ok) {
-      var w = el('div', 'pv-ask'); w.id = 'pvAsk';
-      var b = el('div', 'pv-ask-box'); b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true');
+      // (The app's "Are you sure" window, mate-skills.css. 2026-12-31.)
+      var w = el('div', 'mks-veil is-ask pv-ask'); w.id = 'pvAsk';
+      var b = el('div', 'mks-box'); b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true'); b.setAttribute('aria-label', text);
       b.appendChild(el('p', '', text));
-      var row = el('div', 'pv-row');
-      var n = el('button', 'pv-copy', no || 'Don’t allow'); n.type = 'button';
-      var y = el('button', 'pv-copy pv-go', yes || 'Allow'); y.type = 'button';
+      var row = el('div', 'mks-end');
+      var n = el('button', 'mks-b', no || 'Don’t allow'); n.type = 'button';
+      var y = el('button', 'mks-b is-k', yes || 'Allow'); y.type = 'button';
       n.onclick = function () { w.remove(); ok(false); };
       y.onclick = function () { w.remove(); ok(true); };
       row.appendChild(n); row.appendChild(y); b.appendChild(row); w.appendChild(b); document.body.appendChild(w);

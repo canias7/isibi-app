@@ -263,9 +263,9 @@ web("PU15 a page asking for two devices at once gets one question at a time", as
   const ana = await s.person("ana"), g = ana.page;
   await ana.open(p.linkId); await g.waitForSelector("#pvAsk"); await g.waitForTimeout(500);
   assert.equal((await g.$$(".pv-ask")).length, 1);
-  await g.click(".pv-ask .pv-go");
+  await g.click(".pv-ask .is-k");
   await until("the second", async () => /microphone/.test((await text(g, ".pv-ask p")).join()));
-  await g.click(".pv-ask .pv-copy:not(.pv-go)");
+  await g.click(".pv-ask .mks-b:not(.is-k)");
   assert.equal((await g.$$(".pv-ask")).length, 0);
 });
 
