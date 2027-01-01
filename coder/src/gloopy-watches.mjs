@@ -19,7 +19,7 @@ import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
-import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, newItems, findTool, argsFor, readList, listTools, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
+import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, pageText, hasWords, lineWith, pageDiff, itemsOf, newItems, leftToCheck, findTool, argsFor, readList, listTools, jobOf, ALERTS_KEPT, READS_PER_DAY } from "../container/gloopy-watch.mjs";
 import { taskText, inTheirWords } from "../container/gloopy-schedule.mjs";
 import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
@@ -190,7 +190,7 @@ async function look(env, bucket, uid, w, { fetchFn, now, first = false, email = 
   const f = appFor(w, await connectorsNow(bucket, uid, "mates")); if (f.error) return { trouble: f.error, asks: f.asks === true };
   const args = w.tool ? f.args : argsFor(w, f.c, f.t);
   const r = await readList({ ...w, seen: w.seen || {} }, f.t, args || {}, (a) => callApp(env, uid, f.c, f.t, a, { fetchFn, now, account: w.account }), itemsOf, first || !w.seen); if (r.trouble) return r;
-  const at = r.at, items = at.items, got = newItems(w, items, first ? null : at.seen, r.long);
+  const at = r.at, items = at.items, got = newItems(leftToCheck(w, f.t, args), items, first ? null : at.seen, r.long);
   return { set: { looked: at.looked, long: items.length, seen: got.seen, app: f.c.name, ...(w.connector || w.tool ? {} : { appId: f.c.id }) }, news: got.news.length ? { n: got.news.length, data: "from: " + f.c.name + "\n\n" + (r.more ? "(" + got.news.length + " or more are new: the list goes on, and only these were read)\n\n" : "") + got.news.slice(0, 10).map((x) => x.text).join("\n\n") + (got.news.length > 10 ? "\n\nand " + (got.news.length - 10) + " more" : ""), ids: got.news.map((x) => x.id + " " + x.state) } : null };
 }
 const near = (lines, text) => { const i = Math.max(0, lineWith(lines, text)); return "the page's words around it:\n" + lines.slice(Math.max(0, i - 6), i + 7).join("\n"); };

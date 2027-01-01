@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: the "New email" alert and the sign-in codes work with our Outlook (you said yes)
+
+- **New email alert.** It now finds Outlook by itself, as it does Gmail. You can ask for one sender, a subject, or words in the mail. It tells of each new mail once, looks only in the Inbox, and only reads.
+- **Sign-in codes.** When a Mate signs in to a site for you and the site emails a code, the app can now find it in Outlook too. Only a mail from that very site counts, and only from the last 10 minutes.
+- The permissions are the same as before: the app looks by itself only when Outlook's "Search mail" is on Always allow, and the row "Get sign-in codes from email" still decides about the codes.
+- Found on the way and fixed: with other Outlook apps the alert could miss new mail, because Microsoft's long codes all begin the same and were cut too short to tell apart.
+- Still not possible: the "Calendar event" alert with our Outlook Calendar. It says so when you try. And with two accounts in one email app, a code is not looked for; you type it in, as before.
+- Checked with a made-up Microsoft, not with a real account yet. Not live yet: it is for the test site first.
+
 ## 2027-01-01: the card before something is read says what it is (your pick)
 
 - Four cards still showed nothing but Microsoft's long code: reading a mail, getting a file out of a mail, reading an event, and reading a OneNote page. They now show the subject or the title in bold, like the other Microsoft cards.

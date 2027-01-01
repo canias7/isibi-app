@@ -10,7 +10,7 @@
 // This file has the rules and the reading, with no AI call and no Node APIs (the Worker loads it too). The steps are in
 // coder-agent.mjs (sign_in, code_ref); typing it in is each browser's own fillCode.
 
-import { findTool } from "./gloopy-watch.mjs";
+import { findTool, ownList, ownMail } from "./gloopy-watch.mjs";
 
 /** An email older than this is never used; one this fresh is used at once, an older one only when no newer comes in SETTLE_MS. */
 export const CODE_AGE_MS = 10 * 60_000, FRESH_MS = 2 * 60_000, SETTLE_MS = 12_000;
@@ -149,7 +149,9 @@ const timeIn = (v) => { const n = typeof v === "number" || /^\d{10,13}$/.test(St
 const jsonIn = (s) => { for (const t of [s, (/```(?:json)?\s*([\s\S]*?)```/.exec(s) || [])[1], (/[[{][\s\S]*[\]}]/.exec(s) || [])[0]]) { if (!t || !/^\s*[[{]/.test(t)) continue; try { const v = JSON.parse(t); if (v && typeof v === "object") return v; } catch { /* not JSON */ } } return null; };
 /** The emails in a connector's answer: [{ id, thread, from, at, subject, text }], from JSON of any shape or "From: …" lines. */
 export function mailsIn(answer) {
-  const s = String(answer || "").slice(0, 2_000_000), j = jsonIn(s), out = [];
+  const s = String(answer || "").slice(0, 2_000_000), own = ownList(s), j = own ? null : jsonIn(s), out = [];
+  // (Our own Outlook's list. Its words are cut at 200 letters, which may be in the middle of a code: that last bit doesn't count.)
+  if (own) return own.filter((x) => x.address).map((x) => ({ id: x.id, thread: "", from: x.address, at: x.at, subject: x.subject, text: x.subject + "\n" + (x.words.length < 200 ? x.words : x.words.replace(/\S+$/, "")), own: true }));
   if (j) {
     let steps = 0;
     const words = (v, deep, l) => { if (deep > 8 || l.length > 200) return; if (typeof v === "string") { l.push(v.length >= 80 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(v) ? from64(v) : v); return; } if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) if (!/^(?:headers|to|cc|bcc|labels?|label_?ids|.*id|url|link)$/i.test(k)) words(x, deep + 1, l); };
@@ -191,8 +193,9 @@ export function mailTools(tools, site = "") {
     const f = findTool({ kind: "mail", from: siteName(site), on: ["new"] }, [{ name, url: "mail", tools: list.map((t) => ({ name: t.tool, readOnly: true, inputSchema: t.parameters, of: t })) }]);
     if (!f) continue;
     let read = null;
-    for (const t of list) { const need = (t.parameters && t.parameters.required) || []; if (t !== f.t.of && /(?:get|read|fetch|open).*(?:e-?mail|message|thread)/i.test(t.tool) && !/attachment|draft|label/i.test(t.tool) && need.length === 1 && /id$/i.test(need[0]) && (!read || /message|mail/i.test(t.tool))) read = { t, key: need[0] }; }
-    out.push({ search: f.t.of, args: f.args, read });
+    for (const t of list) { const all = (t.parameters && t.parameters.required) || [], need = t.tool === "read_mail" ? all.filter((k) => k !== "subject") : all; if (t !== f.t.of && /^read_mail$|(?:get|read|fetch|open).*(?:e-?mail|message|thread)/i.test(t.tool) && !/attachment|draft|label/i.test(t.tool) && need.length === 1 && /id$/i.test(need[0]) && (!read || /message|mail/i.test(t.tool))) read = { t, key: need[0], subject: all.length > need.length }; }
+    // (Our own Outlook: what is in the Inbox now. Its search finds a mail some time after it came.)
+    out.push({ search: f.t.of, args: ownMail(f.t) ? { folder: "Inbox", count: 25 } : f.args, read });
   }
   return out;
 }
@@ -224,9 +227,10 @@ export async function codeFor({ tools, site, call, now = () => Date.now(), sleep
       let got = pick(mailsIn(r.text), { site, now: now(), used, read });
       while (got && got.read && m.read && reads < READS_MOST) {
         const x = got.read, id = /thread/i.test(m.read.key) ? x.thread || x.id : x.id || x.thread; reads++; read.add(x.id || x.thread);
-        const one = await Promise.resolve().then(() => call(m.read.t, { [m.read.key]: id })).catch(() => null);
+        const one = await Promise.resolve().then(() => call(m.read.t, { [m.read.key]: id, ...(m.read.subject ? { subject: x.subject } : {}) })).catch(() => null);
         // (An answer without its date or sender is that email's, whose date and sender the list gave.)
-        const inside = one && !one.isError ? mailsIn(one.text) : [], full = inside.length ? inside.map((y) => ({ ...y, at: y.at || x.at })) : one && !one.isError ? [{ ...x, text: String(one.text || "") }] : [];
+        // (One of our own Outlook is words: who sent it and when were in the list, and nothing in the mail itself may say otherwise.)
+        const text = one && !one.isError ? String(one.text || "") : "", inside = !text ? [] : x.own ? [{ ...x, text: x.subject + "\n" + text.slice(text.indexOf("\n\n") + 1) }] : mailsIn(text), full = inside.length ? inside.map((y) => ({ ...y, at: y.at || x.at })) : one && !one.isError ? [{ ...x, text: String(one.text || "") }] : [];
         got = pick(full, { site, now: now(), used, read });
       }
       if (got && got.theirs) return { why: "theirs" };

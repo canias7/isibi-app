@@ -194,9 +194,32 @@ const when = (v) => { const n = typeof v === "number" || /^\d{10,13}$/.test(Stri
 function hash(s) { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b ^ s.charCodeAt(i), 2246822519); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
 /** How far off such a date can be, in ms: one with no time of day, or a time that doesn't say its zone, is not one moment. */
 const vague = (v) => { const s = typeof v === "string" ? v.trim() : ""; return !s || /^\d{10,13}$/.test(s) || /\d:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[ap]\.?m\.?\s*)?(?:z|gmt|utc|[a-z]{3,4}|[+-]\d{2}:?\d{2})\b/i.test(s) ? 0 : (/\d:\d{2}/.test(s) ? 14 : 38) * 3600_000; };
+/** A thing's id as it is kept. (A long one by its beginning and all of it: Outlook's are the same for the first hundred letters. 2027-01-01.) */
+const idOf = (v) => { const t = one(v, 2000); return t.length > 120 ? t.slice(0, 40) + "~" + hash(t) : t; };
+/**
+ * A LIST OF ONE OF GO FARTHER'S OWN CONNECTORS (2027-01-01; src/ms365-*.mjs), which are words: "1. …" for each thing, and set in below it its id and more of
+ * it. What a mail says is never taken for a line of the list: it stands in one line, behind the number or set in. → [{ id, lines }]; [] when it says that
+ * nothing was found; null for any other answer. A mail has more: { subject, from, address, at (ms, 0 when the list isn't in UTC), words }.
+ */
+export function ownList(answer) {
+  const s = String(answer || ""), top = s.split("\n", 1)[0], mail = /^\d+ mails? in /.test(top); if (/^No (?:mail|pages|tasks) found\b|^No events\b.* in that time\./.test(top) && !/^\d+\. /m.test(s)) return [];
+  if (!/^(?:\d+ (?:mails?|events?|pages?|contacts?)\b|## )/.test(top)) return null;
+  const out = []; let x = null;
+  for (const l of s.split("\n")) {
+    const n = /^\d+\. (.+)$/.exec(l), in1 = /^ {3}(.*)$/.exec(l), id = in1 && x && !x.id && /^id: (\S+)$/.exec(in1[1]);
+    if (n) out.push((x = { id: "", lines: [n[1]] })); else if (!in1) x = null; else if (id) x.id = id[1]; else if (x && in1[1]) x.lines.push(in1[1]);
+  }
+  if (!out.length ? !/^## /.test(top) : out.some((y) => !y.id)) return null;
+  return !mail ? out : out.map((y) => {
+    const [subject, facts = "", words = ""] = y.lines, d = /^[A-Z][a-z]{2} (\d{4}-\d\d-\d\d) (\d\d:\d\d)/.exec(facts), who = /^.*?, (from|a draft to) (.+)$/.exec(facts), from = who && who[1] === "from" ? who[2] : "", address = /(?:<|^)([^\s<>,]+@[^\s<>,]+)>?$/.exec(from);
+    return { ...y, subject: subject.replace(/^“|”$/g, ""), from, address: address ? address[1].toLowerCase() : "", at: d && / Times are in UTC\.$/.test(top) ? Date.parse(d[1] + "T" + d[2] + "Z") : 0, near: d ? d[1] + " " + d[2] : "", words };
+  });
+}
+/** Those, as the things an app's answer lists. (Whether a mail was opened meanwhile is no news.) */
+const ownItems = (l, full) => l.map((x) => { const about = x.lines.map((t, i) => (i === 1 && x.near ? t.replace(/, unread(?=,)/, "") : t)).join("; "), made = x.at || when(x.near || ""); return { id: idOf(x.id), state: hash(about), made, ...(made && !x.at ? { off: vague(x.near) } : {}), text: one(about, 1000) + "; id: " + x.id, ...(x.near ? { from: x.from, subject: x.subject } : {}), ...(full ? { full: about } : {}) }; });
 /** The things an app's answer lists: [{ id, state, made, text }]. JSON when it is that; else each line that names one. */
 export function itemsOf(answer, full = false) {
-  const s = String(answer || ""); let j;
+  const s = String(answer || ""), own = ownList(s); let j; if (own) return ownItems(own, full).slice(0, 200);
   for (const t of [s, (/```(?:json)?\s*([\s\S]*?)```/.exec(s) || [])[1], (/[[{][\s\S]*[\]}]/.exec(s) || [])[0]]) { if (!t || j !== undefined) continue; try { const v = JSON.parse(t); if (v && typeof v === "object") j = v; } catch { /* not JSON */ } }
   if (j !== undefined) {
     let best = null; const line = [[j, 0]];
@@ -210,7 +233,7 @@ export function itemsOf(answer, full = false) {
     // (A mail thread is its newest message: a reply in an old one is new.)
     if (best) return best.slice(0, 200).map((x) => {
       const m = Array.isArray(x.messages) ? x.messages.filter((y) => y && typeof y === "object" && first(y, ID) !== undefined).sort((p, q) => when(first(p, MADE)) - when(first(q, MADE))).at(-1) : null;
-      return { id: one(first(x, ID), 120) + (m ? " " + one(first(m, ID), 80) : ""), state: hash(JSON.stringify(STATE.map((k) => x[k] ?? null))), made: when(first(m || x, MADE)), ...(vague(first(m || x, MADE)) ? { off: vague(first(m || x, MADE)) } : {}), text: one(JSON.stringify(m ? { ...x, messages: [m] } : x), 1500), ...(full ? { full: JSON.stringify(m ? { ...x, messages: [m] } : x).slice(0, 20_000) } : {}) };
+      return { id: idOf(first(x, ID)) + (m ? " " + one(first(m, ID), 80) : ""), state: hash(JSON.stringify(STATE.map((k) => x[k] ?? null))), made: when(first(m || x, MADE)), ...(vague(first(m || x, MADE)) ? { off: vague(first(m || x, MADE)) } : {}), text: one(JSON.stringify(m ? { ...x, messages: [m] } : x), 1500), ...(full ? { full: JSON.stringify(m ? { ...x, messages: [m] } : x).slice(0, 20_000) } : {}) };
     });
     // (A list that is there and empty: nothing, not its brackets as words.)
     return [];
@@ -251,8 +274,8 @@ export function changedThings(items, seen, long = 0) {
 }
 /** Whether an item is one the watch is about: its words, its sender, its subject. */
 export function itemFits(w, item) {
-  const has = (v) => !v || hasWords([item.text], v);
-  return has(w.text) && has(w.from) && has(w.subject);
+  const has = (v, t = item.text) => !v || hasWords([t], v);
+  return has(w.text) && has(w.from, item.from) && has(w.subject, item.subject);
 }
 /**
  * WHAT IS NEW IN AN APP'S LIST: `seen`, { id: state } of the looks before (null: the first look, when all there is counts as
@@ -275,7 +298,7 @@ export function newItems(w, items, seen, long = 0) {
 
 // ── THE APP'S TOOL FOR EACH KIND, FOUND BY ITSELF ──
 const FIND = {
-  mail: { who: /gmail|mail|outlook|zapier/i, tool: /(?:search|list|find|get).*(?:e-?mails?|messages?|threads?|inbox)|(?:e-?mails?|messages?|threads?).*(?:search|list|find)/i },
+  mail: { who: /gmail|mail|outlook|zapier/i, tool: /^(?:search|list)_?mails?$|(?:search|list|find|get).*(?:e-?mails?|messages?|threads?|inbox)|(?:e-?mails?|messages?|threads?).*(?:search|list|find)/i },
   calendar: { who: /calendar|outlook|zapier/i, tool: /(?:search|list|find|get).*events?|events?.*(?:search|list|find)/i, not: /attendee|busy|calendars?$/i },
   linear: { who: /linear/i, tool: /(?:list|search|find).*issues?/i, not: /label|status|comment/i }, sentry: { who: /sentry/i, tool: /(?:search|list|find).*issues?/i, not: /event|tag/i }, pagerduty: { who: /pagerduty/i, tool: /(?:list|get|search).*incidents?/i, not: /note|log|alert|related|past/i },
 };
@@ -320,6 +343,13 @@ export async function readList(w, t, args, call, read, first) {
   }
   return { r, at, more, long };
 }
+// OUR OWN OUTLOOK'S SEARCH (2027-01-01; src/ms365-mail.mjs search_mail) has a field for each. Only the Inbox, as in Gmail. Outlook knows a sender by address or
+// name; a company's address ("shop.com") is no word of its own there, so then the newest mails are gone through here (`byHand`).
+export const ownMail = (t) => { const p = (t && t.inputSchema && t.inputSchema.properties) || {}; return !!t && t.name === "search_mail" && !!(p.query && p.from && p.subject && p.folder); };
+const byHand = (from) => !/\s/.test(from) && !/^[^@]+@[^@]+$/.test(from) && /[.@]/.test(from), exact = (v) => '"' + v.replace(/"/g, " ").trim() + '"';
+const mailArgs = (w) => ({ folder: "Inbox", ...(w.from && !byHand(w.from) ? { from: w.from } : {}), ...(w.subject ? { subject: w.subject } : {}), ...(w.text ? { query: exact(w.text) } : {}) });
+/** The watch, without its words when that search looked for them: they may stand further down in a mail than its list shows. */
+export const leftToCheck = (w, t, args) => (ownMail(t) && w.text && args && args.query === exact(w.text) ? { ...w, text: "" } : w);
 /** A list tool's input, filled from its own definition; null when it needs something nobody here can know. */
 export function argsFor(w, c, t) {
   const s = t.inputSchema && typeof t.inputSchema === "object" ? t.inputSchema : {}, props = s.properties && typeof s.properties === "object" ? s.properties : {}, a = {}, key = (...l) => l.find((k) => props[k]);
@@ -327,6 +357,7 @@ export function argsFor(w, c, t) {
   const words = w.when ? (q && gmail && /mail|message|thread|inbox/i.test(t.name) ? "newer_than:7d in:inbox" : "") : w.kind === "mail" && gmail ? [w.from ? "from:(" + w.from.replace(/[()]/g, "") + ")" : "", w.subject ? "subject:(" + w.subject.replace(/[()]/g, "") + ")" : "", w.text ? '"' + w.text.replace(/"/g, "") + '"' : "", "newer_than:7d", "in:inbox"].filter(Boolean).join(" ") : w.kind === "mail" ? [w.from, w.subject, w.text].filter(Boolean).join(" ") : "";
   if (q && words) a[q] = words;
   const n = key(...MANY); if (n) a[n] = /string/.test(String(props[n].type)) ? String(LOOK_MAX) : Math.min(LOOK_MAX, Number(props[n].maximum) || LOOK_MAX);
+  if (ownMail(t) && !w.when) { delete a[q]; Object.assign(a, mailArgs(w), w.from && byHand(w.from) ? { count: LOOK_WIDE } : {}); }
   const order = key("orderBy", "order_by", "sort", "sortBy", "sort_by"), en = order && (props[order].enum || []); if (order && Array.isArray(en)) { const v = en.find((x) => /updated/i.test(x) && w.on.includes("changed")) || en.find((x) => /created|new|date|first/i.test(x)); if (v) a[order] = v; }
   if (props.instructions) a.instructions = w.when ? "List the newest ones, to see whether: " + w.when : w.kind === "mail" ? "Find the newest emails" + (w.from ? " from " + w.from : "") + (w.subject ? " about " + w.subject : "") : "List the coming events";
   return (Array.isArray(s.required) ? s.required : []).every((k) => a[k] !== undefined || (props[k] && props[k].default !== undefined && ((a[k] = props[k].default), true))) ? a : null;

@@ -1406,7 +1406,8 @@ says so and a connected email connector has a reading tool on Always allow (`mai
 `desktop/gloopy-pane.js`, `code`). The AI never gets it. Never for a bank, an email account or a password or security change: by address and words (`theirs`,
 `purposeOf`), and the look at the page must say `use: "signin"`; with no clear answer the private card comes. On Ask and Never, `blankCodes` hides sign-in codes in connector
 answers, webmail pages, watches and webhooks that are email. It goes by sign-in words near a short code, so it misses links that sign in, pictures, other languages and the
-whole-screen tool.
+whole-screen tool. **Our own Outlook** (2027-01-01) answers in words, which `ownList` in `gloopy-watch.mjs` reads: the newest 25 of the Inbox are
+looked through (Outlook's own search finds a mail only some time after it came), and a mail is opened by its id and its subject (tests `outlook-alerts-0101`).
 
 **Mates together, and with the person's messages** (2026-12-25).
 - **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
@@ -3994,6 +3995,10 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
   "(no title)" when there is none (`titled`, `sameTitle` in `ms365-mail.mjs`), and a long text that is cut says what to give again for the rest. A mail goes
   to exactly the people given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
   contact, a task and a rule can't, which is said, with what was in them.
+- The list `search_mail` gives is read by our own code too, for the "New email" alert and the sign-in codes (2027-01-01; `ownList`, `ownMail` in `container/gloopy-watch.mjs`), and
+  so are the lists of events, pages, contacts and tasks, for an alert on them. Their shape is fixed: "1. " and the title, and below it, three spaces in, the rest, one line each, with
+  the id in a line of its own. In a mail's the address it came from ends its line, so that nothing somebody writes in a subject or a name can pass for another sender
+  (test OA5). Whoever changes the one changes the other.
 - What a card asks and lists is in `public/ask-words.js` (2027-01-01), by the tool's title: the question ("Delete 3 mails from Outlook?"), a gray line for what it
   means to others or where a deleted thing goes, and the fields under names a person would use, with days and times written out. **A new tool, or a new title, needs its
   line there**, unless the question `ask-card.js` makes from the title reads well; a new field whose name isn't plain English needs one in `NAMES`. Everything that is

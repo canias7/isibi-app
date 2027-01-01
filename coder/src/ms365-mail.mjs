@@ -63,6 +63,8 @@ export async function folderOf(g, name) {
 // ── LOOKING ──
 /** Its flag and its colour categories. */
 const marksOf = (m, tz) => ({ flagged: ", flagged" + (m.flag && m.flag.dueDateTime ? " for " + saidDay(dueDay(m.flag.dueDateTime, tz)) : ""), complete: ", flag done" }[(m.flag || {}).flagStatus] || "") + ((m.categories || []).length ? ", category " + m.categories.join(", ") : "");
+// (What somebody else wrote is one line, and who sent it ends its own: alerts and sign-in codes read this list too, container/gloopy-watch.mjs ownList.)
+const line = (s) => String(s || "").replace(/\s+/g, " ");
 const word = (s) => String(s).replace(/["\\]/g, " ").replace(/\s+/g, " ").trim();
 /** One field of Outlook's own search words: from:"ana lopez". */
 const field = (k, v) => k + ":\"" + word(v) + "\"";
@@ -87,7 +89,7 @@ async function search(g, a) {
   if (!r.items.length) return "No mail found" + where + (r.more ? " among the newest " + SEEN + " that match. Say it more closely, or give days." : ".");
   // (Mails of one second may lie on both sides of where this list ends: then that second is asked for again, unless it is all there was.)
   const end = msOf(r.items[r.items.length - 1].receivedDateTime), same = (m) => !!m && Math.floor(msOf(m.receivedDateTime) / 1000) === Math.floor(end / 1000), split = r.more && same(r.next), crowd = split && same(r.items[0]);
-  return r.items.length + (r.items.length === 1 ? " mail" : " mails") + where + ", newest first. Times are in " + tz + ".\n\n" + r.items.map((m, i) => (i + 1) + ". “" + titled(m.subject) + "”, " + (m.isDraft ? "a draft to " + (people(m.toRecipients) || "nobody yet") : "from " + person(m.from)) + ", " + said(msOf(m.receivedDateTime), tz) + (m.isRead === false ? ", unread" : "") + (m.hasAttachments ? ", with attachments" : "") + (m.importance === "high" ? ", important" : "") + marksOf(m, tz) + "\n   id: " + m.id + "\n   " + String(m.bodyPreview || "").replace(/\s+/g, " ").trim().slice(0, 200)).join("\n") +
+  return r.items.length + (r.items.length === 1 ? " mail" : " mails") + where + ", newest first. Times are in " + tz + ".\n\n" + r.items.map((m, i) => (i + 1) + ". “" + line(titled(m.subject)) + "”\n   " + said(msOf(m.receivedDateTime), tz) + (m.isRead === false ? ", unread" : "") + (m.hasAttachments ? ", with attachments" : "") + (m.importance === "high" ? ", important" : "") + line(marksOf(m, tz)) + (m.isDraft ? ", a draft to " + line(people(m.toRecipients) || "nobody yet") : ", from " + line(person(m.from))) + "\n   id: " + m.id + "\n   " + line(m.bodyPreview).slice(0, 200)).join("\n") +
     (r.more ? "\n\nThere are more. For the next ones ask again with \"before\": \"" + iso(end + (split && !crowd ? 1000 : 0)) + "\", or say more closely what to look for." + (crowd ? " More came in that same second than fit here: a larger \"count\" shows them too." : "") : "");
 }
 async function folderList(g) { const all = await folders(g); return all.length + " mail folders (unread / all):\n" + all.map((f) => "- " + f.path + " (" + f.unread + " / " + f.all + ")").join("\n") + (all.cut ? "\n" + NOT_ALL : ""); }
