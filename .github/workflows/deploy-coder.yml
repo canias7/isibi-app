@@ -16,6 +16,8 @@ name: deploy coder
 #   STRIPE_PUBLISHABLE_KEY  (optional, public by nature: with it people pay on our own page, without it on Stripe's;
 #     test.gofarther.dev takes CODER_TEST_STRIPE_PUBLISHABLE_KEY)
 #   FEEDBACK_EMAIL_TO, FEEDBACK_EMAIL_FROM  (optional, live only: an email for each feedback report; without them, no
+#   MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET  (optional: our own app at Microsoft, for the Microsoft 365 connector;
+#                                while either is missing the connector is nowhere to be seen)
 #   email and the same deploy as before)
 # CODER_TOKEN_KEY, the key that encrypts users' GitHub tokens, is derived here
 # from CODER_GITHUB_CLIENT_SECRET (HMAC, 32 bytes), so it is the same on every
@@ -285,9 +287,12 @@ jobs:
           STRIPE_PUBLISHABLE_KEY: ${{ env.MADE_STRIPE_TRIAL && secrets.CODER_TEST_STRIPE_PUBLISHABLE_KEY || !env.MADE_STRIPE_TRIAL && secrets.STRIPE_PUBLISHABLE_KEY || '' }}
           # (2026-12-29, optional: who may change things from the admin site, src/admin-door.mjs. Without it nothing can be changed from there.)
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          # (2026-12-31, optional: our own app at Microsoft, src/own-connectors.mjs. While either is missing its connector is nowhere.)
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
         run: |
           f="$RUNNER_TEMP/live-keys.json"
-          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES", "STRIPE_PUBLISHABLE_KEY", "ADMIN_EMAILS"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
+          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES", "STRIPE_PUBLISHABLE_KEY", "ADMIN_EMAILS", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
           npx --yes wrangler@4.107.0 secret bulk "$f"
           rm -f "$f"
       - name: Deploy Coder
@@ -339,9 +344,11 @@ jobs:
           GITHUB_APP_CLIENT_SECRET: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}
           CODER_GITHUB_WEBHOOK_SECRET: ${{ secrets.CODER_GITHUB_WEBHOOK_SECRET }}
           CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CODER_GITHUB_APP_PRIVATE_KEY }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
         run: |
           f="$RUNNER_TEMP/test-copy-keys.json"
-          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES", "STRIPE_PUBLISHABLE_KEY", "ADMIN_EMAILS"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
+          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES", "STRIPE_PUBLISHABLE_KEY", "ADMIN_EMAILS", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
           npx --yes wrangler@4.107.0 secret bulk "$f" --config wrangler.test.json
           rm -f "$f"
       - name: Check it answers
