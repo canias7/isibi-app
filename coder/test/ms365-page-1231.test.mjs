@@ -96,3 +96,22 @@ T("MP7 the card before a mail with files goes names each of them, its path and i
     }
   } finally { await b.close(); }
 });
+
+T("MP8 the long number Microsoft gives a mail, an event or a task stands on no card that says its name: each tool that takes one needs the name too; one without a name, and another server's, stays", async () => {
+  const pairs = (sch) => { const p = (sch && sch.properties) || {}; return [...(p.id ? [["subject", "title", "name"].find((k) => p[k] && (sch.required || []).includes(k)) || ""] : []), ...Object.values(p).flatMap((v) => pairs(v.type === "array" ? v.items : v))]; }, seen = Object.values(MICROSOFT).flatMap((s) => s.tools.filter((t) => !t.read && pairs(t.input).length).map((t) => [t.name, pairs(t.input)]));
+  assert.equal(seen.length, 19); for (const [n, p] of seen) assert.ok(p.every(Boolean), n + " asks for the name beside the number");
+  const id = "AAMkAGQ5ZTdhMmY4LTNjMWItNGY2ZC05YTcwLWIyYzRkNjE4ZTUzYQBGAAAAAAC7hXv2Kq0mTZ1wPp5cRrYtBwD4uVnE8sJkQ6yL=", m = (subject) => ({ id, subject }), b = await chromium.launch(); try {
+    for (const [who, phone, app, logo, title, args, want, gone] of [
+      ["mate", true, "Outlook", "outlook.svg", "Reply to mail", { ...m("Lunch on Friday"), to: ["bo@shop.test"], body: "See you there." }, ["Lunch on Friday", "To: bo@shop.test", "See you there."], true],
+      ["coder", false, "Outlook", "outlook.svg", "Delete mail", { mails: [m("Lunch on Friday"), m("Old offer")] }, ["Lunch on Friday", "Old offer"], true],
+      ["mate", false, "Outlook Calendar", "outlook.svg", "Reply to an invite", { id, title: "Team lunch", answer: "yes" }, ["Team lunch", "Answer: yes"], true],
+      ["coder", true, "Microsoft To Do", "microsoft-to-do.svg", "Finish To Do tasks", { tasks: [{ list: "Home", id, title: "Call the bank" }, { list: "Work", id, title: "Send the offer" }] }, ["Call the bank", "Send the offer", "Home", "Work"], true],
+      ["mate", false, "Outlook", "outlook.svg", "Read mail", { id }, [id], false],
+      ["mate", false, "Outlook", "", "Reply to mail", { ...m("Lunch on Friday"), body: "See you there." }, ["Lunch on Friday", "Id: " + id], false],
+    ]) {
+      const use = "Use " + app + ": " + title, e = { ...(who === "mate" ? { type: "approval", id: "ap1", kind: "connector", site: app, step: use, request: true, detail: connInput(args, { whole: true }) } : { type: "permission", pid: "p1", tool: "connector", hookTool: "mcp__x__y", what: use, input: connInput(args) }), ...(logo ? { logo } : {}), why: "", at: Date.now() };
+      const c = chatOf(who, "Here it is.", e), x = await openChat(b, who, c.events, { ...c.o, site: phone ? {} : { width: 1180, height: 800, touch: false, ua: undefined } }), sel = x.A + ".gf-askc.is-live"; await x.p.waitForSelector(sel); const t = (await x.p.innerText(sel)).replace(/\s+/g, " ");
+      for (const w of want) assert.ok(t.includes(w), w + " in " + t); if (gone) assert.doesNotMatch(t, /\bid:|AAMk/i, title); await x.end();
+    }
+  } finally { await b.close(); }
+});

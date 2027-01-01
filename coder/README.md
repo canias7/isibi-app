@@ -3982,12 +3982,13 @@ They share one app at Microsoft, whose page there lists all of these (delegated;
 - Files that go with a mail, 25 MB at most in all, are looked at and read before a draft is begun, so nothing is sent without one of them. Each stands on
   the card by its path, and by its size when the AI was given it; a size is checked. Sending a draft takes the names of its files, and checks them too.
 - **Sending a draft** shows on its card what the draft says: its words, whom it goes to, Cc and Bcc each by themselves, and its files. All of it is
-  given with the call and held against the real draft before it goes (`sendIt` in `ms365-mail.mjs`); of a long one its beginning with … is enough. The
-  draft's own id isn't shown (`noId` in `public/ask-card.js`). (2027-01-01)
+  given with the call and held against the real draft before it goes (`sendIt` in `ms365-mail.mjs`); of a long one its beginning with … is enough.
+  (2027-01-01)
 - `suite` in an entry is the name several stand under: in Discover they stand together there, after a small heading (`public/mate-connectors.js`), and
   `find` has more words they are found by. Once connected each stands in Yours by its own name.
 - A tool's title says what it does to others ("Send…", "Reply…", "Share…", "Delete…"): a Mate's permissions go by it (`container/gloopy-check.mjs`).
-- A tool that acts on something by its id is given its title or subject too, which is on the card and is checked first. A mail goes to exactly the people
+- A tool that acts on something by its id is given its title or subject too, which is on the card and is checked first. Beside it the id itself isn't
+  shown (`noId` in `public/ask-card.js`, by our own logos; test MP8): a new tool must require the name and check it before it does anything. A mail goes to exactly the people
   given, with no more. Nothing is asked for twice when its answer was lost. Deleted mails, mail folders and files can be taken back; a
   contact, a task and a rule can't, which is said, with what was in them.
 - A mail rule made here can't forward or redirect mail, nor delete it for good. One that does is listed as such, and can only be switched off or deleted.

@@ -129,11 +129,18 @@
     const m = /^(?:Use )?([^:]+?): ([\s\S]+)$/.exec(flat(what)), a = m && /^(.+?)(?: · (.+)| \(([^()]*@[^()]*)\))$/.exec(m[1]);
     return m ? { app: a ? a[1] : m[1], acct: a ? a[2] || a[3] : '', tool: m[2] } : null;
   }
-  // (A draft's own number tells nobody anything, and everything else about the draft stands there and is checked before it goes: src/ms365-mail.mjs. 2027-01-01)
-  const noId = (input, app, tool) => { const a = app === 'Outlook' && tool === 'Send a draft' ? parsed(input) : null; if (!a || typeof a !== 'object' || !a.id || !('subject' in a)) return input; const { id: _, ...rest } = a; return JSON.stringify(rest); };
+  // (The long number Microsoft gives a mail, an event, a contact, a page or a task tells nobody anything. Each of our own tools that takes one beside the
+  // thing's name, title or subject looks whether the two belong together before it does anything (src/ms365-*.mjs), so the card says the name alone. Known by
+  // the logo: another's server has its own, whatever it calls itself. One with no name beside it stays. 2027-01-01)
+  const NAMED = ['outlook.svg', 'onenote.svg', 'microsoft-to-do.svg'];
+  const noId = (e, input) => {
+    const a = NAMED.includes(e.logo) ? parsed(input) : null; if (!a || typeof a !== 'object') return input;
+    const has = (v) => typeof v === 'string' && !!v.trim(), bare = (v) => (Array.isArray(v) ? v.map(bare) : !v || typeof v !== 'object' ? v : Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'id' || !(has(v.subject) || has(v.title) || has(v.name))).map(([k, x]) => [k, bare(x)])));
+    return JSON.stringify(bare(a));
+  };
   function connector(X, e, what, input) {
     const m = parts(what), app = m ? m.app : flat(e.app || e.site || 'the connector'), acct = m ? m.acct : '', tool = m ? m.tool : flat(what);
-    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, noId(input, app, tool), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
+    return { ic: X.gh(e) || (e.tool !== 'connector' && /^GitHub$/i.test(app) && typeof e.logo !== 'string') ? X.mark : X.badge(app, typeof e.logo === 'string' ? e.logo : ''), q: ofTool(tool, app, parsed(input)), l: [acct ? 'With ' + acct : ''], box: fields(X, noId(e, input), (k, v) => called(X, e, m ? flat(what).replace(/^Use /, '').slice(0, -(tool.length + 2)) : app, k, v)) };
   }
 
   /**
@@ -201,7 +208,7 @@
   const RAN = /^Run a command: ([^]+)$/, BACK = /^Money sent this way often can[’']t be taken back\.$/;
   function sure(e, X, said, hosts = []) {
     const s = e.sure, rows = strs(e.lines), d = e.detail ? String(e.detail) : '', at = said.findIndex((t) => RAN.test(t)), cmd = at < 0 ? '' : RAN.exec(said[at])[1], same = !!cmd && (!d || flat(d).startsWith(flat(cmd).replace(/…$/, '')));
-    let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? fields(X, d) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
+    let l = same ? said.filter((t, i) => i !== at) : said, box = rows.length ? command(X, rows, e.more, hosts) : d ? (e.kind === 'connector' ? fields(X, noId(e, d)) : ends(code(X, d), d, 1500)) : same ? ends(code(X, cmd), said[at], 300) : null, warn = '';
     if (s.kind === 'money') { warn = l.find((t) => BACK.test(t)) || ''; l = l.filter((t) => t !== warn); }
     // (Where in the file it stands, never what it says. In the box, as what Coder finds before a commit.)
     if (s.kind === 'secrets') { l = l.map((t) => t.replace(/^It goes to: /, 'To ')); const to = (t) => /^(?:To |“Send without it” )/.test(t), found = l.filter((t) => !to(t)); if (!box && found.length) { box = list(X, found); l = l.filter(to); } }

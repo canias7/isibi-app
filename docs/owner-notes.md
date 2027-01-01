@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: no more long codes on the Microsoft cards (your pick)
+
+- The cards for Outlook, Outlook Calendar, OneNote and Microsoft To Do showed Microsoft's own code for the mail, event, contact, page or task: four to six lines of letters that told you nothing. It is gone wherever the card says the name or the subject. That is 18 cards, not the 12 first counted: the ones for several mails or tasks at once had it too.
+- Each of these tools still looks whether the name belongs to the right thing before it does anything, and stops if not.
+- A card that has nothing but the code (reading one mail, for example) keeps it for now.
+- In Mates and Coder, on a computer and a phone. Not live yet.
+
 ## 2027-01-01: the card before a draft is sent shows the whole mail (your pick)
 
 - Before a Mate or Coder sends a draft from Outlook, the card now shows the mail's words, with Cc and Bcc each on their own line. The "Id" line is gone.
