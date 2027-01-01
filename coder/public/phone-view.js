@@ -30,7 +30,7 @@
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>', share: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c0-3.6 2.7-5.8 6.2-5.8s6.2 2.2 6.2 5.8M15.8 4.9a3.5 3.5 0 0 1 0 6.2M17.5 14.6c2.3.7 3.7 2.7 3.7 5.4"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     down: '<path d="M6 9l6 6 6-6"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', left: '<path d="M14.5 5l-7 7 7 7"/>',
-    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', box: '<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>', diff: '<path d="M12 4v10M7 9h10M7 19h10"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', box: '<path d="M4 8h16v12H4zM3 4h18v4H3zM10 12h4"/>', diff: '<path d="M12 4v10M7 9h10M7 19h10"/>', cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.6a5 5 0 0 1-.5 9.9z"/>',
   };
   const ic = (n, s, w) => svg(IC[n], s || 22, w);
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

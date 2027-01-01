@@ -1,0 +1,40 @@
+// WHAT POPS UP LOOKS THE SAME IN CODER AND WITH THE MATES (2027-01-01): the small menus, the list over the message box, the black notes that go by
+// themselves. In a real browser, with the page's own code and a stand-in server; no account, no AI.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { site } from "./phone-site.mjs";
+import { phoneApi, GROUPS } from "./fixtures/phone-list.mjs";
+
+let chromium = null; try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
+if (!chromium && process.env.CODER_TESTS_NEED_BROWSER) throw new Error("the browser is needed");
+const skip = { skip: !chromium && "playwright not installed", timeout: 120000 };
+let B = null; const browser = async () => (B = B || (await chromium.launch({ args: ["--no-sandbox"] }))); test.after(async () => { if (B) await B.close(); });
+const T = Date.now(), CHATS = Array.from({ length: 30 }, (_, i) => ({ id: "x" + i, title: "Older chat number " + i, repo: "ana/shop", at: T - i * 7e6, status: "idle" }));
+async function page(o = {}) {
+  const f = phoneApi({ groups: o.groups ? GROUPS : null, chats: o.chats || CHATS, state: {} }), phone = !!o.phone;
+  const s = await site(await browser(), { width: phone ? 390 : 1280, height: phone ? 844 : 800, touch: phone, dark: !!o.dark, api: async (k, y, q) => (o.api && (await o.api(k, y, q))) || f.api(k, y, q), list: true, ready: false, start: o.start || "/pages", init: o.init || "" }), p = s.page;
+  await p.waitForSelector("#gfShell:not([hidden])", { state: "attached" }); return { p, end: async () => { assert.deepEqual(s.errors, []); await s.ctx.close(); } };
+}
+/** How a menu and its rows are drawn. */
+const look = (p, sel) => p.evaluate((q) => { const m = [...document.querySelectorAll(q)].find((e) => e.getClientRects().length), c = getComputedStyle(m), rows = [...m.querySelectorAll('[role^="menuitem"]')], r = getComputedStyle(rows.find((x) => x !== document.activeElement && x.getAttribute("aria-checked") !== "true" && !x.matches(":hover"))), b = m.getBoundingClientRect(), del = rows.find((x) => /^Delete/.test(x.textContent));
+  return { box: [c.borderRadius, c.padding, c.borderTopWidth, c.backgroundColor, c.color, c.boxShadow].join(" | "), row: [r.minHeight, r.padding, r.borderRadius, r.fontSize, r.fontWeight, r.fontFamily, r.backgroundColor].join(" | "), del: del && getComputedStyle(del).color, rows: rows.map((x) => x.textContent.trim()), signs: rows.map((x) => !!x.querySelector("svg")), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, at: [b.right, b.top, b.bottom] }; }, sel);
+
+test("SP1 a chat's ⋯ and a Mate's ⋯ are one menu: box, rows, signs and red Delete, light and dark; Pages' ⋯ too; each opens by its button and whole inside the window, also from the last row of a long list", skip, async () => {
+  for (const dark of [false, true]) {
+    const { p, end } = await page({ dark }); await p.waitForSelector("#gfRecents .gf-item");
+    const row = (last) => p.evaluate((l) => { const b = document.querySelector("#gfRecents").getBoundingClientRect().bottom, all = [...document.querySelectorAll("#gfRecents .gf-item")].filter((x) => x.getBoundingClientRect().bottom <= b); return (l ? all.pop() : all[1]).dataset.chat; }, last);
+    const open = async (id) => { await p.hover('.gf-item[data-chat="' + id + '"]'); await p.click('[data-rowmenu="' + id + '"]'); await p.waitForSelector(".gf-rowmenu"); return look(p, ".gf-rowmenu"); };
+    const c = await open(await row(false)); assert.deepEqual(c.rows, ["Rename", "Pin", "Edit environment", "Archive", "Delete"]); assert.deepEqual(c.signs, c.rows.map(() => true)); assert.equal(c.inside, true);
+    // (Opened with the mouse, the first arrow goes into it; Esc closes it and gives the button back.)
+    const at = () => p.evaluate(() => document.activeElement.textContent.slice(0, 40)); await p.waitForTimeout(120); await p.keyboard.press("ArrowDown"); assert.equal(await at(), "Rename"); await p.keyboard.press("ArrowUp"); assert.equal(await at(), "Delete"); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".gf-rowmenu") && document.activeElement.matches("[data-rowmenu]"), null, { timeout: 3000 });
+    const low = await row(true), l = await open(low), b = await p.evaluate((id) => document.querySelector('[data-rowmenu="' + id + '"]').getBoundingClientRect().top, low); assert.equal(l.inside, true, "cut off at the end of the list"); assert.ok(l.at[2] <= b, "over its button");
+    // (The row's own label, the chat's whole name, stays away while its menu is open: it lay over the first rows.)
+    await p.hover(".gf-rowmenu [data-pin]"); await p.waitForTimeout(900); assert.equal(await p.locator(".cd-tipbox.show").count(), 0);
+    await p.mouse.click(900, 700); await p.waitForSelector(".gf-rowmenu", { state: "detached", timeout: 3000 });
+    await p.click(".cd-pgc-more"); const g = await look(p, ".cd-pgc-menu"); assert.deepEqual(g.rows.slice(0, 3), ["Open in new tab", "Share", "Copy link"]); await p.keyboard.press("Escape");
+    await p.click('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]'); await p.waitForSelector(".gls-more", { state: "attached" }); await p.hover('.gls-bot[data-gl="gloopy-rosa"]'); await p.click('.gls-more[data-more="gloopy-rosa"]'); const m = await look(p, ".gls-menu");
+    for (const k of ["box", "row", "del"]) { assert.equal(c[k], m[k], k + ": a chat's and a Mate's"); assert.equal(g[k], m[k], k + ": a page's and a Mate's"); } assert.deepEqual(m.signs, [true, true]); assert.ok(/^22px \| 7px \| 0px/.test(m.box), m.box);
+    await end();
+  }
+});

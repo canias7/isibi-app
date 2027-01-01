@@ -66,7 +66,7 @@
     // ── ONE FILE ──
     function shut(back) { if (!menu) return; const m = menu; menu = null; m.el.remove(); document.removeEventListener('pointerdown', m.out, true); m.b.setAttribute('aria-expanded', 'false'); if (back && m.b.isConnected) m.b.focus({ preventScroll: true }); }
     function openMenu(b, x) {
-      const was = menu && menu.b === b; shut(); if (was) return; const m = x.chat && X.mate(x.chat), el = document.createElement('div'); el.className = 'mks-menu mm-menu'; el.setAttribute('role', 'menu');
+      const was = menu && menu.b === b; shut(); if (was) return; const m = x.chat && X.mate(x.chat), el = document.createElement('div'); el.className = 'mks-menu gf-menu mm-menu'; el.setAttribute('role', 'menu');
       el.innerHTML = [['open', 'Open'], ...(x.kind === 'pages' ? [['tab', 'Open in new tab'], ['share', 'Share'], ['vers', 'Versions']] : [['get', 'Download']]), ...(m ? [['chat', 'Go to chat']] : []), ['bin', 'Delete']].map(([k, w]) => '<button type="button" role="menuitem" data-m="' + k + '"' + (k === 'bin' ? ' class="is-bad"' : '') + '>' + w + '</button>').join('');
       b.parentNode.append(el); b.setAttribute('aria-expanded', 'true'); if (el.getBoundingClientRect().bottom > innerHeight - 8) el.classList.add('is-up'); el.firstChild.focus({ preventScroll: true });
       menu = { el, b, out: (e) => { if (!el.contains(e.target) && !b.contains(e.target)) shut(); } }; document.addEventListener('pointerdown', menu.out, true);

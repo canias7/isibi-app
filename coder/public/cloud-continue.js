@@ -13,7 +13,7 @@
   const size = (n) => (n < 1024 ? n + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const many = (n, w) => n.toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's');
   const has = () => !!(H && H.desk && typeof H.desk.handoffLook === 'function');
-  const menuItem = (p) => (has() && p && p.where === 'local' && p.folder && H.can(p) ? '<button type="button" role="menuitem" data-cc="' + esc(p.id) + '">Continue in cloud</button>' : '');
+  const menuItem = (p) => (has() && p && p.where === 'local' && p.folder && H.can(p) ? '<button type="button" role="menuitem" data-cc="' + esc(p.id) + '">' + window.gfPhoneUI.ic('cloud', 16) + 'Continue in cloud</button>' : '');
   const lineHTML = (e) => '<div class="cd-localnote cc-line">Continued in the cloud. <button type="button" class="cc-link" data-cc-open="' + esc(e.cloudChat) + '">Open the cloud chat</button></div>';
   const said = (evs) => (Array.isArray(evs) ? evs : []).filter((e) => e && ['user', 'done', 'text', 'answer'].includes(e.type) && e.quiet !== true && !e.agent && typeof e.text === 'string' && e.text.trim()).map((e) => ({ who: e.type === 'user' ? 'you' : 'coder', at: e.at, text: window.CoderKeys ? window.CoderKeys.hide(e.text).text : e.text }));
 

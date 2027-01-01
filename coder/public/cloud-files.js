@@ -21,7 +21,7 @@
   let P = null, wasBusy = false, again = 0;
 
   const button = (p) => (!cloud(p) || !H ? '' : '<button type="button" class="cd-hbtn cd-term-btn cf-btn' + (F.open && F.id === p.id ? ' is-sel' : '') + '" id="cfBtn" data-cf="toggle" aria-label="Files" data-tip="Files" aria-pressed="' + (F.open && F.id === p.id) + '">' + H.icons.folder + '</button>');
-  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="cf-item" data-cf="toggle">Files</button>');
+  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="cf-item" data-cf="toggle">' + window.gfPhoneUI.ic('files', 16) + 'Files</button>');
 
   // ── What is asked ──
   /** One question to the server; while the cloud computer wakes, the pane says so, and one with no room yet is asked again. */

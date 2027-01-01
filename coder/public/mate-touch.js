@@ -35,7 +35,7 @@
     };
     function openMenu(el, all) {
       const m = msg(el); if (!m) return; shut(); off();
-      const box = document.createElement('div'); box.className = 'mg-menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', 'This message');
+      const box = document.createElement('div'); box.className = 'mg-menu gf-menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', 'This message');
       const can = react && !m.mine;
       box.innerHTML = (can ? '<div class="mg-emo">' + EMOJI.map((e) => '<button type="button" role="menuitemradio" aria-checked="' + (m.emoji === e) + '" data-emo="' + e + '" aria-label="React with ' + e + '">' + e + '</button>').join('') + '</div>' : '') +
         (all || !can ? '<button type="button" role="menuitem" data-do="reply">' + svg(REPLY) + 'Reply</button><button type="button" role="menuitem" data-do="copy">' + svg(COPY) + 'Copy</button>' : '');

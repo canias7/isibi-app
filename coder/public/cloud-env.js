@@ -49,13 +49,13 @@
   function menuHTML(cur) {
     const row = (e) => '<div class="ce-row" role="none"><button type="button" class="gf-ro-row' + (e.id === cur ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + (e.id === cur) + '" data-ce-pick="' + esc(e.id) + '"><span class="gf-ro-t"><b>' + esc(e.name) + '</b></span><span class="gf-ro-ck" aria-hidden="true">' + (e.id === cur ? '✓' : '') + '</span></button>' +
       '<button type="button" class="ce-pen" role="menuitem" data-ce-edit="' + esc(e.id) + '" aria-label="Edit ' + esc(e.name) + '" data-tip="Edit">' + PEN + '</button></div>';
-    return '<div class="gf-ro-menu ce-menu" role="menu" aria-label="Environment"><div class="gf-ro-h" role="none">Environment</div>' +
+    return '<div class="gf-ro-menu gf-menu ce-menu" role="menu" aria-label="Environment"><div class="gf-ro-h" role="none">Environment</div>' +
       (list ? '<div class="ce-list" role="none">' + list.map(row).join('') + '</div>' : failed ? '<p class="ce-say">Your environments could not be loaded. <button type="button" class="ce-link" data-ce-retry>Try again</button></p>' : '<p class="ce-say">Loading…</p>') +
       (list ? '<div class="ce-line" role="none"></div><button type="button" class="gf-ro-row" role="menuitem" data-ce-edit="">' + PLUS + '<span class="gf-ro-t">New environment</span></button>' : '') + '</div>';
   }
   function shut(focus) { if (!open) return; open = false; tell(); if (focus) { const b = document.querySelector('[data-ce-btn]'); if (b) b.focus(); } }
   /** "Edit environment", for a cloud chat's ⋯ menu: `chat` is its row in the list. */
-  const menuItem = (chat) => (!chat || chat.where === 'local' || chat.kind === 'gloopy' || chat.agent === 'gloopy' || off ? '' : '<button type="button" role="menuitem" data-ce-chat="' + esc(chat.id) + '">Edit environment</button>');
+  const menuItem = (chat) => (!chat || chat.where === 'local' || chat.kind === 'gloopy' || chat.agent === 'gloopy' || off ? '' : '<button type="button" role="menuitem" data-ce-chat="' + esc(chat.id) + '">' + window.gfPhoneUI.ic('gear', 16) + 'Edit environment</button>');
 
   document.addEventListener('click', (e) => {
     const at = e.target && e.target.closest ? e.target : null; if (!at) return;

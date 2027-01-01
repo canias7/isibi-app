@@ -228,9 +228,7 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-item { position: relative; }
 .gf-more { display: none; border: 0; background: none; color: #6c6c6c; font-size: 15px; line-height: 1; padding: 0 3px; cursor: pointer; flex: none; }
 .gf-item:hover .gf-more, .gf-more[aria-expanded="true"] { display: block; }
-.gf-rowmenu { position: absolute; right: 6px; top: calc(100% - 2px); z-index: 20; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.1); padding: 4px; min-width: 120px; }
-.gf-rowmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; }
-.gf-rowmenu button:hover { background: #f1f1f1; }
+.gf-rowmenu { position: fixed; z-index: 190; min-width: 168px; }
 .gf-archived { display: block; width: 100%; text-align: left; border: 0; background: none; color: #6c6c6c; font: inherit; font-size: 12px; padding: 10px 10px 4px; cursor: pointer; }
 .gf-item.is-archived .gf-item-t { color: #6c6c6c; }
 .gf-unarch { border: 1px solid #e3e3e3; background: #fff; color: #575757; font-size: 11px; border-radius: 6px; padding: 1px 6px; cursor: pointer; flex: none; }
@@ -253,14 +251,13 @@ html:not(.ph) .gf-tab.on { background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0,
 .gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e5e5e5; border-radius: 8px; color: #6c6c6c; background: #fff; }
 .gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; }
 .gf-search-k { font: 11px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; }
-.gf-rowmenu .gf-rowmenu-del { color: #cf222e; }
-.gf-rowmenu .gf-rowmenu-sep { height: 1px; background: #e8e8e8; margin: 4px 2px; }
 /* THE SIDEBAR'S MORE (owner, 2026-12-17): a row like the others with a chevron; its small menu holds Permissions. */
 .gf-more-wrap { position: relative; }
 .gf-more-nav .gf-more-chev { margin-left: auto; display: inline-flex; color: #6c6c6c; transition: transform .15s; }
 .gf-more-nav.is-open .gf-more-chev { transform: rotate(180deg); }
-.gf-rowmenu.gf-moremenu { left: 8px; right: 8px; top: calc(100% + 2px); min-width: 0; }
-.gf-rowmenu.gf-moremenu button { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 8px 10px; color: #151515; }
+.gf-rowmenu.gf-moremenu { position: absolute; z-index: 20; left: 8px; right: 8px; top: calc(100% + 2px); min-width: 0; padding: 4px; border: 1px solid #e3e3e3; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.1); }
+.gf-rowmenu.gf-moremenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; font: inherit; font-size: 14px; color: #151515; text-align: left; cursor: pointer; }
+.gf-rowmenu.gf-moremenu button:hover { background: #f1f1f1; }
 .gf-rowmenu.gf-moremenu button svg { flex: none; width: 16px; height: 16px; }
 /* THE SAME PLACES AS THE MATES' SIDE (owner's design, 2026-12-31): on a computer the icons, the words, More's arrow, the picked row and the + stand
    where gloopys.css has them, so nothing jumps between Mates and Coder. */
@@ -331,10 +328,8 @@ html:not(.ph) .gf-recents :is(.gf-none, .gf-archived) { padding-inline: 12px; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn { display: none; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold2 > .cd-share-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold2 > .cd-share-btn { display: none; }
 .gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more { display: inline-flex; }
-.gf-chatctx { position: fixed; z-index: 90; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; min-width: 150px; font-size: 13px; }
-.gf-chatctx-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; text-align: left; border: 0; background: none; color: #1e1e1e; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
-.gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #f1f1f1; outline: none; }
-.gf-chatctx-arrow { color: #6c6c6c; font-size: 15px; line-height: 1; }
+.gf-chatctx { position: fixed; z-index: 90; min-width: 150px; }
+.gf-chatctx-item { justify-content: space-between; }
 .gf-chatctx-sub { position: absolute; left: calc(100% + 2px); top: 0; }
 /* IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): an app from before 2026-12-23 signs in in its own window; the page only waits. */
 .gf-gate.gf-appwait > :not(#gfAppWait) { display: none !important; }
@@ -351,16 +346,7 @@ html:not(.ph) .gf-recents :is(.gf-none, .gf-archived) { padding-inline: 12px; }
 .gf-ro-at { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #676767; }
 .gf-ro-btn svg, .gf-ro-at svg { flex: none; }
 .gf-ro-caret { font-style: normal; font-size: 11px; color: #6c6c6c; }
-.gf-ro-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: 300px; max-width: calc(100vw - 32px); box-sizing: border-box; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(21, 21, 21,.12); text-align: left; }
-.gf-ro-h { padding: 6px 9px 4px; font: 600 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #676767; }
-.gf-ro-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; border: 0; background: none; border-radius: 8px; padding: 8px 9px; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; text-align: left; }
-button.gf-ro-row { cursor: pointer; }
-button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-row.is-on { background: #f3f3f3; }
-.gf-ro-row:disabled { cursor: default; }
+.gf-ro-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: 370px; max-width: calc(100vw - 32px); box-sizing: border-box; }
 .gf-ro-row:disabled svg, .gf-ro-row:disabled b { opacity: .55; }
-.gf-ro-row > svg { flex: none; }
 .gf-ro-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.gf-ro-t b { font-weight: 500; }
-.gf-ro-t small { font-size: 12px; line-height: 1.35; color: #6c6c6c; }
-.gf-ro-ck { flex: none; width: 12px; color: #1d6b5f; font-weight: 600; }
 .cd-picks > .gf-ro { margin-right: auto; }

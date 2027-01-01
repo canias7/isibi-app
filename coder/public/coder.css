@@ -730,18 +730,9 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-mode-btn svg:last-child { opacity: .7; transform: rotate(90deg); }
 .cd-mode-btn.is-plan { color: #2f5d8a; }
 .cd-mode-btn.is-acceptEdits { color: #6b4fa0; }
-.cd-modes { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 30; width: 320px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid #e8e8e8; border-radius: 14px; box-shadow: 0 10px 32px rgba(0,0,0,.14); padding: 6px; }
-.cd-mode-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; border: 0; background: transparent; border-radius: 10px; padding: 9px 10px; text-align: left; cursor: pointer; font: inherit; color: #1e1e1e; }
-.cd-mode-row:hover, .cd-mode-row:focus-visible { background: #f4f4f4; outline: none; }
+.cd-modes { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 30; width: 320px; max-width: calc(100vw - 32px); }
 .cd-mode-ic { flex: none; width: 18px; display: inline-flex; justify-content: center; padding-top: 2px; color: #545454; }
-.cd-mode-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.cd-mode-t b { font-size: 14px; font-weight: 600; }
-.cd-mode-t small { font-size: 12.5px; color: #6a6a6a; line-height: 1.35; }
-.cd-mode-ck { flex: none; width: 14px; font-size: 13px; color: #1e1e1e; padding-top: 1px; }
 .cd-mode-row kbd, .cd-perm-opt kbd { flex: none; font: 500 11px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; border: 1px solid #e8e8e8; border-radius: 5px; min-width: 18px; text-align: center; padding: 1px 4px; background: #fbfbfb; }
-.cd-modes-sep { height: 1px; background: #ededed; margin: 4px 6px; }
-.cd-mode-rules { display: block; width: 100%; border: 0; background: transparent; border-radius: 10px; padding: 8px 10px 8px 38px; text-align: left; font: 500 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #545454; cursor: pointer; }
-.cd-mode-rules:hover { background: #f4f4f4; color: #1e1e1e; }
 
 /* A STEP WAITING ON THE OWNER (the reference app's permission prompt): what Coder wants to do, why it asks, the numbered choices, a
    note; once answered, the answer in one line. A plan's card shows the plan itself. */
@@ -934,11 +925,9 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #545454; }
 .cd-mem-sel span { font-size: 12.5px; color: #6c6c6c; }
 .cd-mem-sel b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-mem-sel em { font-style: normal; color: #6a6a6a; }
-.cd-mem-menu { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; max-height: 320px; overflow-y: auto; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1); padding: 4px; }
-.cd-mem-menu button { display: flex; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 7px; font: inherit; color: #1e1e1e; cursor: pointer; text-align: left; }
-.cd-mem-menu button:hover, .cd-mem-menu button[aria-selected="true"] { background: #f3f3f3; }
-.cd-mem-menu button span { font-size: 12.5px; color: #6c6c6c; white-space: nowrap; }
-.cd-mem-menu button b { min-width: 0; overflow-wrap: anywhere; }
+.cd-mem-menu { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; max-height: 320px; overflow-y: auto; }
+.cd-mem-menu button span { margin-inline-start: auto; font-size: 13px; font-weight: 400; color: var(--mks-d); white-space: nowrap; }
+.cd-mem-menu button b { min-width: 0; overflow-wrap: anywhere; font-weight: inherit; }
 .cd-mem-menu button span { flex-shrink: 0; } /* the count never cut off ("No memorie", owner 2026-12-04) */
 .cd-mem-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .cd-mem-pane { flex: 1; overflow-y: auto; padding: 32px 44px 48px; min-width: 0; }
@@ -1228,16 +1217,10 @@ label.cd-gset-row{cursor:pointer}
 
 /* THE MODE MENU, LIKE THE REFERENCE APP'S (the owner, 2026-11-15, with both side by side): a small "Mode" title, no icons, plain
    grey numbers, tighter rows, a blue tick. Coder only. */
-#gfApp .cd-modes { padding: 10px 6px 6px; width: 380px; }
-#gfApp .cd-modes::before { content: "Mode"; display: block; padding: 0 12px 6px; font: 400 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; }
+#gfApp .cd-modes { width: 380px; }
+#gfApp .cd-modes::before { content: "Mode"; display: block; }
 #gfApp .cd-mode-ic { display: none; }
-#gfApp .cd-mode-row { padding: 7px 12px; gap: 8px; align-items: center; }
-#gfApp .cd-mode-t { gap: 1px; }
-#gfApp .cd-mode-t b { font-weight: 400; font-size: 14.5px; }
-#gfApp .cd-mode-t small { font-size: 13px; color: #6c6c6c; }
-#gfApp .cd-mode-ck { color: #2f6fdc; font-size: 15px; width: 18px; }
 #gfApp .cd-mode-row kbd { border: 0; background: transparent; color: #6c6c6c; font-size: 13px; }
-#gfApp .cd-mode-rules { padding-left: 12px; font-weight: 400; color: #6c6c6c; }
 .cx-badge.cx-logo { background: #fff; border: 1px solid #ececec; }
 .cx-badge.cx-logo img { display: block; width: 18px; height: 18px; object-fit: contain; }
 
@@ -1280,14 +1263,10 @@ label.cd-gset-row{cursor:pointer}
 @media (prefers-reduced-motion: reduce) { .cd-cl-play * { animation: none !important; } }
 /* THE CHAT TITLE'S ▾ MENU (2026-11-15, like the reference app's): Rename, as an inline edit. Coder only (#gfApp). */
 #gfApp .cd-title-wrap { position: relative; display: inline-flex; margin-left: -6px; }
-#gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 120px; padding: 4px; border-radius: 8px; border: 1px solid #e3e3e3; background: #fff; color: #151515; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
-#gfApp .cd-title-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
-#gfApp .cd-title-menu button:hover { background: #f2f2f2; }
+#gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 168px; white-space: nowrap; }
 /* An open cloud chat's ⋯ at the bar's right end, and the line in place of an archived chat's message box (2026-12-24). */
 #gfApp .cd-chatmore { margin-left: 0; flex: none; }
-#gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; min-width: 160px; }
-#gfApp .cd-title-sep { display: block; height: 1px; background: #e8e8e8; margin: 4px 2px; }
-#gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
+#gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; }
 #gfApp .cd-local-away.cd-arch { display: flex; align-items: center; gap: 12px; }
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
 #gfApp .cd-title-bar[role="button"] { cursor: text; }
@@ -1365,14 +1344,8 @@ label.cd-gset-row{cursor:pointer}
 #gfGloopyApp .cd-mdd-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #e8e8e8; background: #fff; border-radius: 8px; padding: 3px 9px; font: 500 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; cursor: pointer; white-space: nowrap; }
 #gfGloopyApp .cd-mdd-btn.is-plan { color: #2f5d8a; }
 #gfGloopyApp .cd-mdd-btn:hover { border-color: #d3d3d3; }
-#gfGloopyApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 290px; padding: 6px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
-#gfGloopyApp .cd-mdd-row { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; text-align: left; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; }
-#gfGloopyApp .cd-mdd-row:hover, #gfGloopyApp .cd-mdd-row.is-on { background: #f2f2f2; }
-#gfGloopyApp .cd-mdd-row small { display: block; margin-top: 2px; color: #727272; font-size: 12px; }
-#gfGloopyApp .cd-mdd-row .cd-mdd-ck { margin-left: auto; }
-#gfGloopyApp .cd-mdd-me { width: 220px; }
-#gfGloopyApp .cd-mdd-h { padding: 6px 10px 2px; color: #6d6d6d; font: 600 11.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-#gfGloopyApp .cd-mdd-sep { height: 1px; margin: 4px 6px; background: #e8e8e8; }
+#gfGloopyApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 370px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+#gfGloopyApp .cd-mdd-me { width: 230px; }
 #gfGloopyApp .cd-bglink { border: 0; background: none; padding: 0; color: #2457a6; font: inherit; cursor: pointer; }
 #gfGloopyApp .cd-bglink:hover { text-decoration: underline; }
 #gfGloopyApp .cd-mic { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #6a6a6a; display: grid; place-items: center; cursor: pointer; flex: none; margin-right: 4px; padding: 0; }
@@ -1680,14 +1653,8 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-mode-wrap + :is(.cd-mode-wrap, .cd-ctxw) { margin-left: -2px; } /* (4px between them: each has room of its own) */
 #gfApp .cd-tx.is-plan { color: #2f5d8a; }
 #gfApp .cd-tx.is-amber { color: #8a5a08; }
-#gfApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 290px; padding: 6px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
-#gfApp .cd-mdd-row { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; text-align: left; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; }
-#gfApp .cd-mdd-row:hover, #gfApp .cd-mdd-row.is-on { background: #f2f2f2; }
-#gfApp .cd-mdd-row small { display: block; margin-top: 2px; color: #727272; font-size: 12px; }
-#gfApp .cd-mdd-row .cd-mdd-ck { margin-left: auto; }
-#gfApp .cd-mdd-me { width: 220px; }
-#gfApp .cd-mdd-h { padding: 6px 10px 2px; color: #6d6d6d; font: 600 11.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-#gfApp .cd-mdd-sep { height: 1px; margin: 4px 6px; background: #e8e8e8; }
+#gfApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 370px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+#gfApp .cd-mdd-me { width: 230px; }
 
 /* EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Plugins, Skills,
    Projects and the rest open in the main area, where the chat is, the sidebar still showing (coder.js PAGE). The panel's own
@@ -1777,11 +1744,9 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-pgc-desc { font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #2a2a2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-pgc-more { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 16px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #545454; background: #fff; border: 1px solid #e8e8e8; border-radius: 50%; cursor: pointer; padding: 0; }
 #gfApp .cd-pgc-more:hover { background: #f5f5f5; }
-#gfApp .cd-pgc-menu { position: absolute; right: 12px; top: calc(100% - 6px); z-index: 20; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
+#gfApp .cd-pgc-menu { position: absolute; right: 12px; top: calc(100% - 6px); z-index: 20; min-width: 170px; display: flex; flex-direction: column; }
 #gfApp .cd-pgc-menu[hidden] { display: none; }
-#gfApp .cd-pgc-mi { display: block; text-align: left; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; background: none; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; text-decoration: none; }
-#gfApp .cd-pgc-mi:hover { background: #f5f5f5; }
-#gfApp .cd-pgc-mi.is-del { color: #b42318; }
+#gfApp .cd-pgc-menu.is-up { top: auto; bottom: 50px; }
 #gfApp .cd-pgc-vers { grid-column: 1 / -1; }
 #gfApp a.cd-list-btn { text-decoration: none; display: inline-flex; align-items: center; }
 :is(#gfApp, .mm-vers) .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6a6a6a; }
@@ -2204,32 +2169,23 @@ html.ph :is(#gfApp, #gfGloopyApp.gls#gfGloopyApp) .cd-vrow > button { width: 40p
 #gfApp .cd-nl-fchip svg { flex: none; width: 15px; height: 15px; }
 #gfApp #cdNlGhTab { cursor: pointer; }
 #gfApp .cd-nl-caret { font-style: normal; font-size: 11px; color: #6c6c6c; }
-#gfApp .cd-nl-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; min-width: 240px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(21, 21, 21,.14); text-align: left; display: flex; flex-direction: column; gap: 1px; }
+#gfApp .cd-nl-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; min-width: 240px; display: flex; flex-direction: column; }
 #gfApp .cd-nl-envmenu { min-width: 280px; max-width: min(420px, calc(100vw - 32px)); max-height: min(420px, 46vh); overflow-y: auto; overscroll-behavior: contain; }
 #gfApp .cd-nl-envmenu > * { flex: none; }
 #gfApp .cd-nl-envmenu .cd-nl-search { position: sticky; top: 0; z-index: 2; }
-#gfApp .cd-nl-envmenu #cdNlNewEnv { position: sticky; bottom: -6px; background: #fff; }
-#gfApp .cd-nl-envmenu #cdNlNewEnv:hover { background: #f3f3f3; }
+#gfApp .cd-nl-envmenu #cdNlNewEnv { position: sticky; bottom: -7px; }
+#gfApp .cd-nl-envmenu #cdNlNewEnv:not(:hover, :focus-visible) { background: var(--mks-bx); }
 #gfApp .cd-nl-envrow .cd-nl-item { min-width: 0; }
 #gfApp .cd-nl-envrow .cd-nl-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-nl-search { margin: 2px 2px 6px; border: 1px solid #e3e3e3; border-radius: 8px; padding: 7px 10px; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; background: #fff; color: #151515; outline: 0; }
-#gfApp .cd-nl-group { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 3px; font: 600 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #676767; }
-#gfApp .cd-nl-item { display: flex; align-items: center; gap: 8px; border: 0; background: none; border-radius: 8px; padding: 8px 9px; cursor: pointer; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #151515; text-align: left; }
+#gfApp .cd-nl-search { margin: 0 0 4px; border: 1px solid #e3e3e3; border-radius: 14px; padding: 9px 12px; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; background: #fff; color: #151515; outline: 0; }
 #gfApp .cd-nl-item span { flex: 1; }
-#gfApp .cd-nl-item:hover:not(:disabled), #gfApp .cd-nl-item.is-on { background: #f3f3f3; }
-#gfApp .cd-nl-item:disabled { color: #ababab; cursor: not-allowed; }
-#gfApp .cd-nl-ck { color: #1d6b5f; font-weight: 600; }
-#gfApp .cd-nl-sep { height: 1px; background: #ececec; margin: 4px 4px; }
 @media (--gf-dark) {
-  #gfApp .cd-nl-menu, #gfApp .cd-nl-search { background: #262626; border-color: #323232; color: #efefef; }
+  #gfApp .cd-nl-search { background: #262626; border-color: #323232; color: #efefef; }
 
-  #gfApp .cd-nl-group, #gfApp .cd-nl-caret { color: #a4a4a4; }
-  #gfApp .cd-nl-form textarea, #gfApp .cd-nl-item { color: #efefef; }
+  #gfApp .cd-nl-caret { color: #a4a4a4; }
+  #gfApp .cd-nl-form textarea { color: #efefef; }
   #gfApp .cd-nl-chip { color: #d3d3d3; }
   #gfApp .cd-nl-chip:hover, #gfApp .cd-nl-chip.is-open { background: #2d2d2d; border-color: #3c3c3c; }
-  #gfApp .cd-nl-item:hover:not(:disabled), #gfApp .cd-nl-item.is-on { background: #2c2c2c; }
-  #gfApp .cd-nl-item:disabled { color: #686868; }
-  #gfApp .cd-nl-ck { color: #7cc4b5; }
   #gfApp .cd-nl-sep { background: #323232; }
 }
 
@@ -2300,7 +2256,7 @@ body:not(#gf0) .cd-tp.is-float, #gfApp .cd-bw.cd-bw-local.is-dock, #gfApp .cd-sp
 #gfApp .cd-pvrow-go { flex: none; padding: 8px 16px; border-radius: 19px; background: var(--ga-k); color: var(--ga-kx); font-weight: 550; line-height: 22px; }
 #gfApp .cd-desk-dot { width: 8px; height: 8px; border-radius: 50%; background: #c3c3c3; flex: none; }
 #gfApp .cd-desk-dot.on { background: #2f9e5b; }
-#gfApp .cd-desk-none { display: block; padding: 6px 8px; font-size: 12.5px; color: #656565; }
+#gfApp .cd-desk-none { display: block; padding: 8px 13px; font-size: 12.5px; color: #656565; }
 body:not(#gf0) .cd-tp { position: fixed; z-index: 40; display: flex; flex-direction: column; background: #fff; color: #1e1e1e; border-left: 1px solid #e8e8e8; }
 body:not(#gf0) .cd-tp[hidden] { display: none; }
 body:not(#gf0) .cd-tp-head { position: relative; display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-bottom: 1px solid #eeeeee; font: 15px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
@@ -2316,10 +2272,8 @@ body:not(#gf0) .cd-tp-tab.on button { color: #1e1e1e; }
 body:not(#gf0) .cd-tp-tab .cd-tp-tx { display: none; padding: 3px 6px; }
 body:not(#gf0) .cd-tp-tabs:has(.cd-tp-tab + .cd-tp-tab) .cd-tp-tx { display: inline; }
 body:not(#gf0) .cd-tp-sp { flex: 1; }
-body:not(#gf0) .cd-tp-menu { position: absolute; right: 12px; top: 46px; z-index: 2; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; }
+body:not(#gf0) .cd-tp-menu { position: absolute; right: 12px; top: 46px; z-index: 2; }
 body:not(#gf0) .cd-tp-menu[hidden] { display: none; }
-body:not(#gf0) .cd-tp-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; font-size: 13.5px; }
-body:not(#gf0) .cd-tp-menu button:hover { background: #f1f1f1; }
 body:not(#gf0) .cd-tp-body { position: relative; flex: 1; min-height: 0; }
 body:not(#gf0) .cd-tp-x { position: absolute; inset: 10px 8px 8px 16px; }
 body:not(#gf0) .cd-tp-popnote { padding: 16px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; }
@@ -2456,11 +2410,7 @@ body:not(#gf0) .cd-tp.is-min[data-corner="tr"] .cd-tp-grip { left: 0; bottom: 0;
 body:not(#gf0) .cd-tp.is-min[data-corner="tl"] .cd-tp-grip { right: 0; bottom: 0; cursor: nwse-resize; }
 
 /* Terminal actions: right-click menu and find bar (2026-12-03) */
-body:not(#gf0) .cd-tp-ctx { position: fixed; z-index: 60; min-width: 200px; background: #fff; border: 1px solid #e8e8e8; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; font: 13.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
-body:not(#gf0) .cd-tp-ctx button { display: flex; width: 100%; justify-content: space-between; gap: 18px; border: 0; background: transparent; color: #1e1e1e; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
-body:not(#gf0) .cd-tp-ctx button:hover:not(:disabled) { background: #f1f1f1; }
-body:not(#gf0) .cd-tp-ctx button:disabled { color: #b3b3b3; cursor: default; }
-body:not(#gf0) .cd-tp-ctx kbd { font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; }
+body:not(#gf0) .cd-tp-ctx { position: fixed; z-index: 60; min-width: 200px; }
 body:not(#gf0) .cd-tp-find { position: absolute; top: 6px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #e8e8e8; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.10); padding: 4px 6px; font: 12.5px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 body:not(#gf0) .cd-tp-find input { width: 160px; border: 1px solid #e8e8e8; border-radius: 6px; padding: 3px 7px; font: inherit; outline: none; }
 body:not(#gf0) .cd-tp-find input:focus { border-color: #b3b3b3; }
@@ -2488,8 +2438,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-rp-pane { display: flex; justify-content: space-between; align-items: center; border: 0; background: transparent; padding: 5px 6px; margin: 0 -6px; border-radius: 7px; font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #404040; cursor: pointer; text-align: left; }
 #gfApp .cd-rp-pane:hover { background: #f1f1f1; }
 #gfApp .cd-rp-pane i { font-style: normal; font-size: 12px; color: #6c6c6c; }
-#gfApp .cd-desk-menu kbd { margin-left: 18px; font: 12px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #6c6c6c; }
-#gfApp .cd-desk-menu button[aria-checked="true"] span::after { content: " ✓"; color: #6c6c6c; }
 /* The / list on the new-chat screen (2026-12-06): above the box, as wide as it. */
 #gfApp .cd-nl > .cd-slash { width: 100%; margin: 0 0 8px; }
 /* CTRL+X CTRL+K'S HINT (2026-12-07): a short line over the message box saying what the chord will stop, gone after 3 seconds. */
@@ -2559,11 +2507,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* a long status (Connected, tools didn’t load) wraps in the column; its button stays inside */
 #gfApp .cx-addwrap, #gfGloopyApp .cx-addwrap { position: relative; display: inline-flex; flex: none; }
 #gfApp .cx-addwrap .cx-addmenu { top: calc(100% + 6px); bottom: auto; right: 0; width: 320px; }
-#gfApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
-#gfApp .cx-addmenu .cd-mdd-row b { font-weight: 500; font-size: 13.5px; }
-#gfApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f2f2f2; }
-#gfApp .cx-addmenu .cd-mdd-row[disabled] { cursor: default; opacity: .55; }
-#gfApp .cx-addmenu .cd-mdd-row[disabled]:hover { background: transparent; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cd-sure-text { margin-bottom: 4px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg { display: inline-flex; margin-top: 14px; }
 :is(#gfApp, #gfGloopyApp) .cx-lmadd .cx-lmseg button { font-size: 13px; padding: 5px 12px; }
@@ -3010,7 +2953,6 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sp-repo { color: #3c3c3c; }
 #gfApp .cd-sp-base { background: none; border: 0; padding: 0; font: inherit; color: #6c6c6c; cursor: pointer; }
 #gfApp .cd-sp-menu { min-width: 200px; }
-#gfApp .cd-sp-mh { display: block; padding: 4px 10px; color: #6c6c6c; font-size: 11.5px; }
 #gfApp .cd-sp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 0 10px; }
 #gfApp .cd-sp-empty { margin: 10px 14px; color: #6c6c6c; }
 #gfApp .cd-chg-note { margin: 0; padding: 4px 14px 8px 26px; color: #6c6c6c; font-size: 12px; }
@@ -3075,15 +3017,12 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fe-warn { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 10px; border: 1px solid #f0d9a8; border-radius: 8px; background: #fdf6e7; font-size: 12.5px; color: #5c4a1f; }
 #gfApp .cd-fe-warn span { flex: 1; }
 /* A FILE'S RIGHT-CLICK MENU (2026-12-12). */
-#gfApp .cd-fctx { position: fixed; z-index: 80; min-width: 190px; padding: 4px; background: #ffffff; border: 1px solid #e7e7e7; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); font: 13px "DM Sans", "DM Sans wait", system-ui, sans-serif; color: #1e1e1e; }
-#gfApp .cd-fctx button { display: flex; align-items: center; width: 100%; background: none; border: 0; border-radius: 6px; padding: 6px 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-#gfApp .cd-fctx button:hover, #gfApp .cd-fctx button:focus-visible { background: #f2f2f2; outline: none; }
-#gfApp .cd-fctx hr { margin: 4px 6px; border: 0; border-top: 1px solid #efefef; }
+#gfApp .cd-fctx { position: fixed; z-index: 80; min-width: 190px; }
 #gfApp .cd-fctx-subw { position: relative; }
 #gfApp .cd-fctx-chev { margin-left: auto; color: #6c6c6c; }
-#gfApp .cd-fctx-sub { position: absolute; left: 100%; top: -4px; margin-left: 4px; }
+#gfApp .cd-fctx-sub { position: absolute; left: 100%; top: -7px; margin-left: 4px; }
 #gfApp .cd-fctx.is-left .cd-fctx-sub { left: auto; right: 100%; margin: 0 4px 0 0; }
-#gfApp .cd-fctx-none { display: block; padding: 6px 10px; color: #6c6c6c; }
+#gfApp .cd-fctx-none { display: block; padding: 8px 13px; color: #6c6c6c; }
 #gfApp .cd-fv-head .cd-fv-act, #gfApp .cd-fv-head .cd-sp-grey, #gfApp .cd-fv-head .cd-fe-st { white-space: nowrap; flex: none; }
 #gfApp .cd-fv-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fv-head svg { flex: none; }
@@ -3398,10 +3337,8 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* A NEW CLOUD CHAT (2026-12-24): its branch menu, and where the open chat runs. */
 #gfApp .cd-cl-menu { width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; }
 #gfApp .cd-cl-menu .cd-nl-item { flex: none; min-width: 0; width: 100%; box-sizing: border-box; text-decoration: none; }
-#gfApp .cd-cl-menu .cd-nl-item > svg { flex: none; width: 15px; height: 15px; }
-#gfApp .cd-cl-menu .cd-nl-item small { flex: none; font-size: 12px; color: #6c6c6c; }
-#gfApp .cd-cl-menu .cd-nl-item .cd-nl-ck { font-style: normal; }
-#gfApp .cd-cl-menu .cd-nl-note { margin: 6px 9px; font-size: 13px; line-height: 1.45; color: #6c6c6c; }
+#gfApp .cd-cl-menu .cd-nl-item small { flex: none; }
+#gfApp .cd-cl-menu .cd-nl-note { margin: 6px 13px; font-size: 13px; line-height: 1.45; color: #6c6c6c; }
 #gfApp .cd-nl.is-cloud .cd-nl-fchip { max-width: 240px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 /* (Beside an open pane, 2026-12-24: Local stood alone at the right above the folder's name; they share a line.) */
@@ -3423,7 +3360,6 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-chatrepos > .cd-ghline { margin-right: 0; max-width: 100%; min-height: 26px; box-sizing: border-box; }
 #gfApp .cd-composewrap .cd-picks > .cd-chatrepos.has-more { flex: 1 0 100%; order: -1; }
 #gfApp .cd-repo-add > span { display: none; }
-#gfApp .cd-chatmore .cd-title-menu button { font-family: "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 #gfApp .cd-composewrap .cd-picks > .cd-chatrepos + * { margin-left: auto; }
 #gfApp .cd-chatrepos .cd-nl-x { margin: 0; }
 #gfApp .cd-chatrepos .cd-nl-x:disabled, #gfApp .cd-repo-add:disabled { opacity: .4; cursor: default; }

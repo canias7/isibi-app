@@ -240,7 +240,7 @@
     let shutMenu = null;
     function options(g, at) {
       const again = shutMenu && shutMenu.id === g.id; if (shutMenu) shutMenu(); if (again) return;
-      const m = document.createElement('div'); m.className = 'gls-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', nameOf(g));
+      const m = document.createElement('div'); m.className = 'gls-menu gf-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', nameOf(g));
       m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + (g.id === MAIN ? 'Clear chat' : 'Delete') + '</button>';
       document.body.append(m); at.setAttribute('aria-expanded', 'true');
       const r = at.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
@@ -371,7 +371,7 @@
     function whereMenu(b) {
       const again = shutMenu && shutMenu.id === 'where'; if (shutMenu) shutMenu(); if (again || moving) return;
       const now = placeOf(cur()), no = { local: '', cloud: S.glCloud === false ? 'Not on yet' : '' }, note = { cloud: 'Keeps working with your computer off', local: 'Works on this computer and its files' };
-      const m = document.createElement('div'); m.className = 'gls-menu gls-places'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Runs on');
+      const m = document.createElement('div'); m.className = 'gls-menu gf-menu gls-places'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Runs on');
       m.innerHTML = ['cloud', 'local'].map((k) => '<button type="button" role="menuitemradio" data-to="' + k + '" aria-checked="' + (k === now) + '"' + (no[k] ? ' aria-disabled="true"' : '') + '>' + ic(k, 21) + '<span><b>' + PNAME[k] + '</b><small>' + (no[k] || note[k]) + '</small></span>' + (k === now ? svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 18, 2) : '') + '</button>').join('');
       document.body.append(m); b.setAttribute('aria-expanded', 'true');
       const r = b.getBoundingClientRect(), h = m.offsetHeight; m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left)) + 'px'; m.style.top = (r.bottom + 8 + h > innerHeight - 8 ? Math.max(8, r.top - h - 8) : r.bottom + 8) + 'px';

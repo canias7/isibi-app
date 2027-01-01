@@ -38,25 +38,15 @@ html:not(.ph) .gf-recents:has(> .gls-one, > .gls-bot) { margin: 0 8px; }
   .gls-one:is(:hover, :focus-within, :has([aria-expanded="true"])) > .gls-bot { padding-right: 46px; }
 }
 @media (hover: none) { .gls-one > .gls-more { width: 40px; height: 44px; margin-top: -22px; right: 4px; } .gls-one > .gls-bot { padding-right: 48px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
-.gls-menu { position: fixed; z-index: 190; min-width: 168px; padding: 6px; border-radius: 14px; background: var(--gl-bg); box-shadow: 0 0 0 1px var(--gl-ln), 0 12px 34px #00000026; }
-.gls-menu button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 8px 11px; border: 0; border-radius: 9px; background: none; color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: left; cursor: pointer; }
-.gls-menu button:is(:hover, :focus-visible) { background: var(--gl-on); outline: 0; }
-.gls-menu .is-bad { color: var(--gl-bad); }
+.gls-menu { position: fixed; z-index: 190; min-width: 168px; }
 /* (Where an empty Mate starts: Cloud or Local, under its box.) */
 .gls-pick { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 0; border-radius: 18px; background: var(--gl-it); color: var(--gl-tx); font: 500 14.5px/1 "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
 .gls-pick:is(:hover, [aria-expanded="true"]) { background: var(--gl-on); }
 .gls-pick:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; }
 .gls-pick[aria-busy] { opacity: .5; cursor: default; }
 .gls-pick i { font-style: normal; font-size: 10px; opacity: .6; }
-.gls-places { box-sizing: border-box; width: 370px; max-width: calc(100vw - 16px); padding: 7px; border-radius: 24px; background: var(--gl-bx); }
-.gls-places button { gap: 13px; padding: 10px 13px; border-radius: 18px; }
-.gls-places button > svg { flex: none; }
+.gls-places { box-sizing: border-box; width: 370px; max-width: calc(100vw - 16px); }
 .gls-places span { flex: 1; min-width: 0; }
-.gls-places b { display: block; font-weight: 600; font-size: 15.5px; }
-.gls-places small { display: block; margin-top: 1px; font-size: 13.5px; color: var(--gl-dm); }
-.gls-places [aria-checked="true"] { background: var(--gl-it); }
-.gls-places [aria-disabled] { cursor: default; } .gls-places [aria-disabled] > * { opacity: .5; }
-.gls-places [aria-disabled]:hover:not(:focus-visible) { background: none; }
 .gls-places button:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -2px; }
 .gls-none { margin: 4px 14px; font: 13.5px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--gl-dm); }
 .gf-recents > .gls-none { text-align: center; }

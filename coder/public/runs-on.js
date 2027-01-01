@@ -51,15 +51,15 @@
   function row(product, place, cur) {
     const h = has[product] || {}, on = place === cur;
     const off = h[place] !== true;
-    return '<button type="button" class="gf-ro-row' + (on ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + on + '" data-ro-pick="' + place + '" data-ro-for="' + product + '"' + (off ? ' disabled' : '') + '>' + IC[place](16) +
-      '<span class="gf-ro-t"><b>' + NAME[place] + '</b><small>' + (h[place] === false ? 'Not on yet' : place === 'local' ? 'On this computer' : 'Works with the app closed') + '</small></span><span class="gf-ro-ck" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
+    return '<button type="button" class="gf-ro-row' + (on ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + on + '" data-ro-pick="' + place + '" data-ro-for="' + product + '"' + (off ? ' disabled' : '') + '>' + IC[place](21) +
+      '<span class="gf-ro-t"><b>' + NAME[place] + '</b><small>' + (h[place] === false ? 'Not on yet' : place === 'local' ? 'Works on this computer and its files' : 'Keeps working with your computer off') + '</small></span><span class="gf-ro-ck" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
   }
   /** The button and, while it is open, its menu; where there is only the cloud, a label. */
   function html(product) {
     if (!choice(product)) return '<div class="gf-ro" data-ro="' + product + '"><span class="gf-ro-at">' + IC.cloud() + '<span>' + NAME.cloud + '</span></span></div>';
     const cur = now(product), isOpen = open === product;
     return '<div class="gf-ro" data-ro="' + product + '"><button type="button" class="gf-ro-btn' + (isOpen ? ' is-open' : '') + '" data-ro-btn="' + product + '" aria-haspopup="menu" aria-expanded="' + isOpen + '" aria-label="Runs on: ' + NAME[cur] + '" data-tip="Where this chat runs">' + IC[cur]() + '<span>' + NAME[cur] + '</span><i class="gf-ro-caret" aria-hidden="true">▾</i></button>' +
-      (isOpen ? '<div class="gf-ro-menu" role="menu" aria-label="Runs on"><div class="gf-ro-h" role="none">Runs on</div>' + row(product, 'local', cur) + row(product, 'cloud', cur) + '</div>' : '') + '</div>';
+      (isOpen ? '<div class="gf-ro-menu gf-menu" role="menu" aria-label="Runs on"><div class="gf-ro-h" role="none">Runs on</div>' + row(product, 'cloud', cur) + row(product, 'local', cur) + '</div>' : '') + '</div>';
   }
   function shut(focus) { if (!open) return; const p = open; open = ''; tell(p); if (focus) back(p); }
   const back = (p) => { const b = document.querySelector('[data-ro-btn="' + p + '"]'); if (b) b.focus(); };

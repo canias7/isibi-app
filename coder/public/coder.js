@@ -50,6 +50,8 @@
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
       if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
+      // (Its own menu is open, in it or under it: the label lay over the menu's first row. 2027-01-01.)
+      if (el.querySelector('[role="menu"]') || (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-expanded') === 'true')) return;
       const t = el.getAttribute('data-tip') || '';
       // (The words are already there, in full: no label.)
       if (!t || (t === words(el) && el.scrollWidth <= el.clientWidth + 1)) return;
@@ -2000,9 +2002,9 @@
       clearTimeout(findSay); if (st.textContent !== say) findSay = setTimeout(() => { st.textContent = say; }, 500);
     };
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
-      '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
+      '<div class="cd-pgc-menu gf-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
     const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
-      menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
+      menuHtml('s:' + p.url, '<a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     // (A row keeps its "Replies paused" mark when a version is restored.)
     const V = pageVersions({ post: (b) => call('/pages', { method: 'POST', body: JSON.stringify(b) }), paint: (err) => paint(err), title: (id) => (all.find((x) => x.id === id) || {}).title, restored: (d) => { const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id)); all = sortPages((d.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x))); } });
@@ -2012,7 +2014,7 @@
     let sortBy = pagesSortBy;
     const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
     /** The one open ⋯ menu shown, the others hidden. */
-    const showMenu = () => body.querySelectorAll('[data-pg-more]').forEach((b) => { const on = b.dataset.pgMore === menuOpen; b.setAttribute('aria-expanded', String(on)); const m = b.nextElementSibling; if (m) m.hidden = !on; });
+    const showMenu = () => body.querySelectorAll('[data-pg-more]').forEach((b) => { const on = b.dataset.pgMore === menuOpen; b.setAttribute('aria-expanded', String(on)); const m = b.nextElementSibling; if (!m) return; m.hidden = !on; m.classList.remove('is-up'); if (on && m.getBoundingClientRect().bottom > innerHeight - 8 && b.getBoundingClientRect().top > m.offsetHeight) m.classList.add('is-up'); });
     const paint = (err) => {
       if (!body.isConnected) return;
       if (read && !all.length && !shared.length) pagesFind = ''; // (no box to clear it with)
@@ -2027,7 +2029,7 @@
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid" data-grid="mine">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link, p.version) +
           '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
-          menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
+          menuHtml(p.id, (ok ? '<a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
@@ -3599,7 +3601,7 @@
       return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
     };
     const menu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>' + (isScratch(st.repo) ? 'No repository' : 'Repository') + '</span> <b>' + esc(st.repo ? nameOf(st.repo) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
-      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (st.repos.map(opt).join('') || none('No repositories yet.')) + scratchHTML() + '</div>' : '') + '</div>';
+      (st.menu ? '<div class="cd-mem-menu gf-menu" role="listbox">' + (st.repos.map(opt).join('') || none('No repositories yet.')) + scratchHTML() + '</div>' : '') + '</div>';
     const opt = (x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === st.repo ? ' aria-selected="true"' : '') + '><b>' + esc(nameOf(x)) + '</b><span>' + (x in st.counts ? esc(count(st.counts[x])) : '') + '</span></button>';
     // (Chats started from scratch that remember something, each by its name.)
     const scratchHTML = () => { const l = st.scratch.filter((x) => st.counts[x.id] || x.id === st.repo); return st.scratch.length ? '<div class="cd-mem-group"><span>No repository</span></div>' + (l.map((x) => opt(x.id)).join('') || none('No memories yet from chats without a repository.')) : ''; };
@@ -3754,7 +3756,7 @@
     };
     const memCount = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
     const folderMenu = () => !DESKTOP_LOCAL ? '' : '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' data-tip="' + esc(folder) + '"' : '') + '><span>Folder</span> <b>' + esc(folder ? folderName(folder) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
-      (st.menu ? '<div class="cd-mem-menu" role="listbox">' +
+      (st.menu ? '<div class="cd-mem-menu gf-menu" role="listbox">' +
         (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" data-tip="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('')
           : '<p class="cd-mem-none">No folders yet. Start a chat in a folder on this computer; your personal instructions and rules work without one.</p>') + '</div>' : '') + '</div>';
     // ── the right pane: title, one info line, the text as it is ──
@@ -8798,7 +8800,13 @@
   // THE SIDEBAR'S MORE MENU (owner, 2026-12-17): [key, name, icon, what it opens].
   const SIDE_MORE = [['permissions', 'Permissions', 'shield', () => showSetTools()]];
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-  function drawSide() { drawSideNow(); PAGE.mark(); }
+  function drawSide() { drawSideNow(); rowMenuAt(); PAGE.mark(); }
+  /** A chat's ⋯ menu opens under its button, over it when there is no room, and is never cut off by the list it is in: as a Mate's does (gloopys.js). */
+  function rowMenuAt() {
+    const m = S.rowMenu && document.querySelector('.gf-rowmenu:not(.gf-moremenu)'), b = m && m.parentNode.querySelector('[data-rowmenu]'); if (!b) return;
+    const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  }
   if (typeof window !== 'undefined') window.addEventListener('gf:page', () => { if (!PANE) drawSide(); });
   function drawSideNow() {
     const sd = S.side;
@@ -8884,8 +8892,8 @@
         // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
         // (A CLOUD CHAT HAS ARCHIVE, 2026-12-24, as the reference app's cloud sessions do; an archived one's ⋯ has Unarchive and Delete.)
-        (S.rowMenu === x.id && x.archived && isCloudChat(x) ? '<div class="gf-rowmenu" role="menu">' + archItemHTML(x) + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (!GLOOPY && window.gfCloudContinue && S.cloudOn ? window.gfCloudContinue.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && x.archived && isCloudChat(x) ? '<div class="gf-rowmenu gf-menu" role="menu">' + archItemHTML(x) + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">' + menuSign('bin') + 'Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu gf-menu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">' + menuSign('pen') + 'Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + menuSign('pin') + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (!GLOOPY && window.gfCloudContinue && S.cloudOn ? window.gfCloudContinue.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">' + menuSign('bin') + 'Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -9032,7 +9040,9 @@
   }
   /** A Coder chat that runs in the cloud: it can be archived from its menus (a chat on a computer can't: owner, 2026-12-11). */
   const isCloudChat = (x) => !GLOOPY && !!x && x.where !== 'local' && !isPrivateId(x.id);
-  const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
+  /** A row's small sign in a chat's ⋯ menu: the ones a phone's panel has for the same rows (phone-view.js). */
+  const menuSign = (n) => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.ic ? window.gfPhoneUI.ic(n, 16) : '');
+  const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + menuSign('box') + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
   /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
   const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));
   const cloudPaneBits = (p, what) => (S.cloudOn && isCloudChat(p) ? CLOUD_PANES().map((x) => x[what](p)).join('') : '');
@@ -9040,7 +9050,7 @@
   function chatMoreHTML(p) {
     if (!isCloudChat(p)) return '';
     return '<span class="cd-title-wrap cd-chatmore"><button type="button" class="cd-hbtn cd-more-btn" id="cdChatMore" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="' + !!S.titleMenu + '" data-tip="More">' + SIDE_ICON.more + '</button>' +
-      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
+      (S.titleMenu ? '<span class="cd-title-menu gf-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">' + menuSign('pen') + 'Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">' + menuSign('bin') + 'Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
   const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="gls-pill is-sm" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
@@ -11995,7 +12005,7 @@
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
     const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
     return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + TX_CARET + '</button>' +
-      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + localModeItems().filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
+      (open ? '<div class="cd-mdd gf-menu" role="menu" aria-label="Mode">' + localModeItems().filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
   // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 Low" opens upward a small menu, Model then Effort, each
@@ -12005,7 +12015,7 @@
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
     return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn cd-tx" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelNameOf(m.id)) + (eff ? ' <em>' + esc(EFFORT_NAME[eff] || eff) + '</em>' : '') + '</span>' + TX_CARET + '</button>' +
-      (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
+      (open ? '<div class="cd-mdd gf-menu cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
         m.efforts.filter((e) => e !== 'max').map((e) => row('data-me-effort="' + esc(e) + '"', e === eff, esc(EFFORT_NAME[e] || e) + (EFFORT_HINT[e] ? ' · ' + EFFORT_HINT[e] : ''))).join('') + '</div>' : '') +
@@ -12019,7 +12029,7 @@
     const cur = MODE_LIST.find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
     return '<div class="cd-mode-wrap">' +
       '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" data-tip="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
-      (S.modeMenu ? '<div class="cd-modes" role="menu" aria-label="Mode">' + modeList().map((x, k) =>
+      (S.modeMenu ? '<div class="cd-modes gf-menu" role="menu" aria-label="Mode">' + modeList().map((x, k) =>
         '<button type="button" role="menuitemradio" aria-checked="' + (x.id === cur.id) + '" class="cd-mode-row' + (x.id === cur.id ? ' is-on' : '') + '" data-mode="' + x.id + '">' +
           '<span class="cd-mode-ic">' + ICON[x.icon] + '</span><span class="cd-mode-t"><b>' + esc(x.name) + '</b><small>' + esc(x.info) + '</small></span>' +
           '<span class="cd-mode-ck">' + (x.id === cur.id ? '✓' : '') + '</span><kbd>' + (k + 1) + '</kbd></button>').join('') +
@@ -14168,14 +14178,14 @@
     const q = String(S.nlEnvQ || '').trim().toLowerCase();
     const fit = (n) => !q || String(n).toLowerCase().includes(q);
     const mine = savedEnvs().filter((x) => fit(x.name)), cur = nlEnvNow() ? nlEnvNow().id : '';
-    return '<div class="cd-nl-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
+    return '<div class="cd-nl-menu gf-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
       '<input type="search" class="cd-nl-search" id="cdNlEnvQ" placeholder="Search environments" aria-label="Search environments" autocomplete="off" value="' + esc(S.nlEnvQ || '') + '">' +
       ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
       // (Its description under the name, and first in its tooltip. 2026-12-14.)
       mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + (x.description ? ' has-desc' : '') + '" data-nl-env="' + esc(x.id) + '" data-tip="' + esc((x.description ? x.description + '\n' : '') + x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + (x.description ? '<div class="cd-nl-envtxt"><span>' + esc(x.name) + '</span><small class="cd-env-desc">' + esc(x.description) + '</small></div>' : '<span>' + esc(x.name) + '</span>') + '<small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" data-tip="Edit environment">' + GEAR_IC + '</button></div>').join('') +
-      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" data-tip="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
+      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" data-tip="A saved environment on this computer" id="cdNlNewEnv">' + PLUS_IC + '<span>New environment</span></button>' +
     '</div>';
   }
   // WHAT TO WORK ON (2026-12-10, the owner's design "option E"; for cloud chats since 2026-12-24, clPickHTML): in the middle of the
@@ -14382,7 +14392,7 @@
     const c = CL(); if (!c.repo) return '';
     const open = c.menu === 'branch';
     return '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip cd-nl-fchip' + (open ? ' is-open' : '') + '" id="cdClBranch" aria-haspopup="menu" aria-expanded="' + open + '" data-tip="The branch ' + (c.more.length ? esc(c.repo) : 'it') + ' starts from. Coder’s work goes on a branch of its own">' + ICON.branch + '<span class="cd-ell">' + esc(c.branch || 'default branch') + '</span>' + NL_CARET + '</button>' +
-      (!open ? '' : '<div class="cd-nl-menu cd-nl-envmenu cd-cl-menu" id="cdClBranchMenu" role="menu" aria-label="Branch">' + clBranchMenu(c) + '</div>') + '</div>';
+      (!open ? '' : '<div class="cd-nl-menu gf-menu cd-nl-envmenu cd-cl-menu" id="cdClBranchMenu" role="menu" aria-label="Branch">' + clBranchMenu(c) + '</div>') + '</div>';
   }
   /** Whose branch menu is open: one of the added repositories, else the first. */
   const clMenuOf = () => { const c = CL(), m = /^more(\d)$/.exec(c.menu); return (m && c.more[+m[1]]) || c; };
@@ -15738,7 +15748,7 @@
       : off ? '<p class="cd-nl-note">Connect GitHub on the Connectors page first.</p>'
       : '<input type="search" class="cd-nl-search" id="cdRepoQ" placeholder="Search, or owner/name" aria-label="Search your repositories" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(a.q) + '"><div class="cd-nl-group">Add repository</div>' +
         (S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>' : (S.reposErr ? '<p class="cd-nl-note" role="alert">' + esc(S.reposErr) + '</p>' : '') + xs.slice(0, 200).map(row).join('') + (other ? row(other) : '') + (!xs.length && !other && !S.reposErr ? '<p class="cd-nl-note">' + (q ? 'No repository matches.' : 'No other repositories.') + '</p>' : ''));
-    return '<div class="cd-nl-menu cd-nl-envmenu cd-cl-menu cd-repo-menu" id="cdRepoMenu" role="menu" aria-label="Add repository">' + inner + '</div>';
+    return '<div class="cd-nl-menu gf-menu cd-nl-envmenu cd-cl-menu cd-repo-menu" id="cdRepoMenu" role="menu" aria-label="Add repository">' + inner + '</div>';
   }
   function reposWire(on) {
     const a = S.repoAdd, focus = (sel) => { const x = S.root && S.root.querySelector(sel); if (x) x.focus(); };
@@ -15822,7 +15832,7 @@
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = filesRootName({ folder: f }) || f; // (An older repository chat's own copy: the repository's name, not the copy's.)
     return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" data-tip="' + esc(f) + '">' + FOLDER_IC + ellSpan(name, n ? ' +' + n : '') + '</button>' +
-      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
+      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu gf-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
         (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" data-tip="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
         '<button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
@@ -18735,7 +18745,7 @@
     const tip = { term: 'Terminal (Ctrl+`)', browser: 'Browser (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+B)' };
     const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '" data-tip="' + tip[a] + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
     return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" data-tip="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
-      (D.menu === 'rp' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
+      (D.menu === 'rp' ? '<span class="cd-title-menu gf-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
       row('term', 'Terminal', st(T, T && T.min)) + row('browser', 'Browser', st(B)) + '</div>';
   }
   // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; the reference app's desktop docs): "Open in" an app
@@ -18762,10 +18772,10 @@
       // "⋯", ONLY IN SPLIT VIEW WHEN THE BAR HAS NO ROOM (owner-approved 2026-12-15, headFit): the four icons above fold into
       // it; hidden otherwise, so a single chat's bar is as it was.
       '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-more-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" data-tip="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
-      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (S.headFold >= 2 && splitHere() ? '<button type="button" role="menuitem" data-desk="share"><span>Share</span></button>' : '') + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
+      (D.menu === 'more' ? '<span class="cd-title-menu gf-menu cd-desk-menu" role="menu">' + (S.headFold >= 2 && splitHere() ? '<button type="button" role="menuitem" data-desk="share"><span>Share</span></button>' : '') + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
-      (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
+      (D.menu === 'open' ? '<span class="cd-title-menu gf-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
   const deskPaneItems = () => { const D = S.desk || {}; return [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join(''); };
@@ -18885,7 +18895,7 @@
     let pane = document.getElementById('cdTerm');
     if (pane) return pane;
     pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-tp'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
-    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" data-tip="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" data-tip="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermMin" aria-label="Minimize" data-tip="Minimize">–</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" data-tip="Wider">⤢</button><button type="button" class="cd-tp-ib cd-tp-exp" id="cdTermExp" aria-label="Expand" data-tip="Expand">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" data-tip="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div><div class="cd-tp-edge" id="cdTermEdge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the terminal"></div><div class="cd-tp-grip" id="cdTermGrip" aria-label="Drag to resize"></div>';
+    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" data-tip="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" data-tip="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermMin" aria-label="Minimize" data-tip="Minimize">–</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" data-tip="Wider">⤢</button><button type="button" class="cd-tp-ib cd-tp-exp" id="cdTermExp" aria-label="Expand" data-tip="Expand">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" data-tip="Close">✕</button><div class="cd-tp-menu gf-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div><div class="cd-tp-edge" id="cdTermEdge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the terminal"></div><div class="cd-tp-grip" id="cdTermGrip" aria-label="Drag to resize"></div>';
     document.body.append(pane);
     pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
     pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
@@ -19003,7 +19013,7 @@
   }
   function deskTermMenu(x, cx, cy) {
     document.querySelectorAll('.cd-tp-ctx').forEach((m) => m.remove());
-    const m = document.createElement('div'); m.className = 'cd-tp-ctx'; m.setAttribute('role', 'menu');
+    const m = document.createElement('div'); m.className = 'cd-tp-ctx gf-menu'; m.setAttribute('role', 'menu');
     const key = (l) => MAC ? '⌘' + l : 'Ctrl+Shift+' + l, sel = x.xt && x.xt.hasSelection();
     m.innerHTML = [['copy', 'Copy', key('C'), !sel], ['paste', 'Paste', key('V')], ['all', 'Select all', key('A')], ['find', 'Find', key('F')], ['clear', 'Clear', key('K')]]
       .map(([a, l, k, off]) => '<button type="button" role="menuitem" data-tact="' + a + '"' + (off ? ' disabled' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('');
@@ -19400,7 +19410,7 @@
     const second = d && d.git
       ? '<div class="cd-sp-sub">' + (name ? ICON.gh + '<span class="cd-sp-repo">' + esc(name.split('/').pop()) + '</span>' : SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder).split(/[\\/]/).pop()) + '</span>') +
         '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '" data-tip="Compare against">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
-        (C.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><span class="cd-sp-mh">Compare against</span><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
+        (C.menu ? '<span class="cd-title-menu gf-menu cd-desk-menu cd-sp-menu" role="menu"><span class="cd-sp-mh">Compare against</span><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
       : '<div class="cd-sp-sub">' + SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder || '').split(/[\\/]/).pop()) + '</span><span class="cd-sp-grey">Changed in this chat</span></div>';
     const body = !d ? '<p class="cd-sp-empty">Loading changes…</p>' : !files.length ? '<p class="cd-sp-empty">' + (d.error ? esc(d.error) : 'No changes yet.') + '</p>'
       : files.map((f) => {
@@ -19545,12 +19555,12 @@
       const v = F.view, nm = F.file.split('/').pop(), ch = changed[F.file];
       const act = gh ? '<a class="cd-fv-act" href="https://github.com/' + esc(p.repo) + '/blob/' + esc(branch.split('/').map(encodeURIComponent).join('/')) + '/' + esc(F.file.split('/').map(encodeURIComponent).join('/')) + '" target="_blank" rel="noopener">View on GitHub ↗</a>'
         : '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act" data-dk="open-menu" aria-haspopup="menu" aria-expanded="' + !!F.menu + '">Open in ▾</button>' +
-          (F.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
+          (F.menu ? '<span class="cd-title-menu gf-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
       const X = v && !v.error && v.picture, pic = X && !F.asText; // (a picture; an SVG's text is one press away)
       const E = !pic && F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
       const edit = E ? '<span class="cd-fe-st" aria-live="polite">' + esc(E.st || '') + '</span>' + (!auto && E.dirty ? '<button type="button" class="cd-fv-act" data-dk="fe-cancel">Cancel</button><button type="button" class="cd-fv-act cd-fe-save" data-dk="fe-save">Save</button>' : '') +
           '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act cd-fe-more" data-dk="fe-menu" aria-haspopup="menu" aria-expanded="' + !!F.feMenu + '" aria-label="More">⋯</button>' +
-          (F.feMenu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
+          (F.feMenu ? '<span class="cd-title-menu gf-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
         : v && !v.error && !v.binary && !pic && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
       const warn = E && E.conflict ? '<div class="cd-fe-warn" role="alert"><span>This file changed on disk.</span><button type="button" class="cd-fv-act" data-dk="fe-over">Save over it</button><button type="button" class="cd-fv-act" data-dk="fe-discard">Discard my edits</button></div>' : '';
       const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : pic ? (X.why || !F.pic || F.pic.bad ? '<p class="cd-sp-empty">' + esc(X.why || 'This picture is damaged, so it can’t be shown.') + '</p>' : '<div class="cd-fv-picbox"></div>') : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
@@ -19711,7 +19721,7 @@
   function fctxFull(rel) { const root = String(S.project.folder || ''), win = root.includes('\\'); return root.replace(/[\\/]+$/, '') + (win ? '\\' + rel.replace(/\//g, '\\') : '/' + rel); }
   function fctxShow(rel, x, y) {
     fctxClose();
-    const m = document.createElement('div'); m.id = 'cdFileCtx'; m.className = 'cd-fctx'; m.setAttribute('role', 'menu'); m.dataset.rel = rel;
+    const m = document.createElement('div'); m.id = 'cdFileCtx'; m.className = 'cd-fctx gf-menu'; m.setAttribute('role', 'menu'); m.dataset.rel = rel;
     m.innerHTML = '<button type="button" role="menuitem" data-fx="attach">Attach as context</button>' +
       '<div class="cd-fctx-subw"><button type="button" role="menuitem" data-fx="open" aria-haspopup="menu">Open in<span class="cd-fctx-chev">›</span></button></div>' +
       '<button type="button" role="menuitem" data-fx="reveal">' + REVEAL_WORDS + '</button><hr>' +
@@ -19724,7 +19734,7 @@
   }
   async function fctxSub(m) {
     let sub = m.querySelector('.cd-fctx-sub'); if (sub) return;
-    sub = document.createElement('div'); sub.className = 'cd-fctx cd-fctx-sub'; sub.setAttribute('role', 'menu'); sub.innerHTML = '<span class="cd-fctx-none">Looking…</span>';
+    sub = document.createElement('div'); sub.className = 'cd-fctx gf-menu cd-fctx-sub'; sub.setAttribute('role', 'menu'); sub.innerHTML = '<span class="cd-fctx-none">Looking…</span>';
     m.querySelector('.cd-fctx-subw').append(sub);
     if (!S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } }
     const apps = (S.desk.apps || []).filter((a) => a.id !== 'terminal' && a.id !== 'files');
@@ -21599,9 +21609,9 @@
   function chatCtxShow(id, x, y) {
     chatCtxClose();
     const m = document.createElement('div');
-    m.className = 'gf-chatctx'; m.id = 'gfChatCtx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Chat');
+    m.className = 'gf-chatctx gf-menu'; m.id = 'gfChatCtx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Chat');
     m.innerHTML = '<button type="button" role="menuitem" class="gf-chatctx-item" data-ctx-openin aria-haspopup="menu" aria-expanded="false">Open in<span class="gf-chatctx-arrow" aria-hidden="true">›</span></button>' +
-      '<div class="gf-chatctx gf-chatctx-sub" role="menu" aria-label="Open in" hidden><button type="button" role="menuitem" class="gf-chatctx-item" data-ctx-split>Split view</button></div>';
+      '<div class="gf-chatctx gf-menu gf-chatctx-sub" role="menu" aria-label="Open in" hidden><button type="button" role="menuitem" class="gf-chatctx-item" data-ctx-split>Split view</button></div>';
     document.body.append(m);
     const r = m.getBoundingClientRect();
     m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';

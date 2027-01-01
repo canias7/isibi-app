@@ -164,7 +164,8 @@
   // ── THE ARROW KEYS, in a menu or a row of tabs that has none of its own ──
   D.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.target.closest) return;
-    const m = e.target.closest(MENU), t = !m && e.target.closest('[role="tab"]') && e.target.closest('[role="tablist"]');
+    // (A menu opened with the mouse: the first arrow goes into it, as in the Mates' own.)
+    const o = top(), m = e.target.closest(MENU) || (o && isMenu(o) && seen(o) && !typing(e.target) ? o : null), t = !m && e.target.closest('[role="tab"]') && e.target.closest('[role="tablist"]');
     const next = m ? 'ArrowDown' : 'ArrowRight', prev = m ? 'ArrowUp' : 'ArrowLeft';
     if ((!m && !t) || ![next, prev, 'Home', 'End'].includes(e.key)) return;
     if (typing(e.target) && (e.key === 'Home' || e.key === 'End')) return;

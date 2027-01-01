@@ -12,6 +12,7 @@ import path from "node:path";
 
 const PUB = new URL("../public/", import.meta.url).pathname;
 const CSS = readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
+const MENUS = readFileSync(new URL("../public/mate-skills.css", import.meta.url), "utf8"); // (every small menu's look)
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -21,7 +22,7 @@ const SHOTS = process.env.ROWMENU_SHOTS || "";
 test("RM0 the source: no × remove button, no Archive item written in for every chat, red Delete, 276px sidebar", () => {
   assert.doesNotMatch(PAGE, /class="gf-x"/);
   assert.doesNotMatch(PAGE, /data-archive="/);
-  assert.match(CSS, /\.gf-rowmenu \.gf-rowmenu-del \{ color: #cf222e; \}/);
+  assert.match(MENUS, /\.gf-menu :is\([^)]*\.gf-rowmenu-del[^)]*\) \{ color: var\(--mks-red\); \}/);
   assert.match(CSS, /^\.gf-sidewrap \{[^}]*flex-direction: column;[^}]*width: 276px;/m);
   assert.match(PAGE, /maxlength="80" aria-label="Chat name"/);
   assert.match(PAGE, /localStorage\.getItem\('gf_pinned'/);
@@ -73,7 +74,7 @@ test("RM1-RM4 the row menu in the browser", { skip }, async () => {
     const items = await page.$$eval(".gf-rowmenu > *", (n) => n.map((x) => (x.getAttribute("role") === "separator" ? "---" : x.textContent)));
     // (The website's chats run in the cloud, and those can be archived since 2026-12-24.)
     assert.deepEqual(items, ["Rename", "Pin", "Archive", "---", "Delete"]);
-    assert.equal(await page.$eval(".gf-rowmenu-del", (b) => getComputedStyle(b).color), "rgb(207, 34, 46)");
+    assert.equal(await page.$eval(".gf-rowmenu-del", (b) => getComputedStyle(b).color), "rgb(200, 48, 44)");
     if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "rowmenu-built-1.png") }); }
     // RM3 Pin
     await page.click(".gf-rowmenu [data-pin]");
