@@ -359,7 +359,7 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing from the plan."), null, { timeout: 20000 });
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
       await t.p.waitForFunction(() => !document.querySelector(".gf-askc.is-plan"), null, { timeout: 10000 });
-      assert.match(await t.p.textContent("body"), /Started a new conversation with empty context/);
+      assert.match(await t.p.textContent("body"), /New start\. Your files/);
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });

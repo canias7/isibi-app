@@ -201,7 +201,7 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-chip { background: #262626; border: 1px solid #404040; color: #c9c9c9 }
 .cd-chip button { color: #9d9d9d }
 .cd-localnote { color: #9d9d9d }
-.cd-localnote.cd-note-warn { color: #e3af8f }
+.cd-localnote.cd-note-warn > b { color: #ededed }
 .cd-monev { color: #b5b5b5 }
 .cd-monev-head b { color: #ebebeb }
 .cd-monev-caught { color: #ebebeb }
@@ -674,7 +674,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-head #cdMakePr { background: #e4e4e4; color: #212121 }
 #gfApp .cd-head #cdMakePr:hover { background: #d5d5d5 }
 #gfApp .cd-head .cd-branch { color: #9d9d9d }
-#gfApp :not(.cd-monev-head) > .cd-sic { color: #9d9d9d }
+#gfApp :not(.cd-monev-head) > .cd-sic, #gfGloopyApp :not(.cd-monev-head) > .cd-sic { color: #9d9d9d }
 #gfApp .cd-pick select { color: #979797 }
 #gfApp .cd-mode-btn { color: #979797 !important }
 #gfApp .cd-pick select:hover, #gfApp .cd-mode-btn:hover { color: #ededed !important }
@@ -1384,7 +1384,7 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .gf-where { color: #9d9d9d }
 #gfApp .cd-idiff-card .cd-idiff-all { border-top: 1px solid #3a3a3a; color: #9f9f9f }
 #gfApp .cd-idiff-card .cd-idiff-all:hover { color: #ebebeb }
-#gfApp .cd-jump { border: 1px solid #3d3d3d; background: #262626; color: #cccccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) }
+#gfApp .cd-jump, #gfGloopyApp .cd-jump { border: 1px solid #3d3d3d; background: #262626; color: #cccccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) }
 #gfApp .cd-nl-x { color: #9d9d9d }
 #gfApp .cd-nl-x:hover { color: #cfcfcf; background: #333333 }
 #gfApp .cd-nl-x:focus-visible { outline: 2px solid #7f7f7f; color: #cfcfcf }

@@ -136,7 +136,7 @@ test("CQ8 /clear typed while Coder works clears the chat after the turn, and wha
   await withChat(held(g), async ({ p, D }) => {
     await start(p, "The old secret word is plum"); await inModel(D);
     await send(p, "/clear"); await waitFor(async () => (await waiting(p)).length === 1);
-    g.open(); await seesText(p, "Started a new conversation with empty context");
+    g.open(); await seesText(p, "New start. Your files");
     await idle(p); await send(p, "fresh start"); await answers(p, 2);
     assert.ok(!JSON.stringify(D.seen.filter((x) => JSON.stringify(x.req.messages).includes("fresh start"))[0].req.messages).includes("plum"));
   });
@@ -214,7 +214,7 @@ test("CQ14 /compact shows once in the chat, and its words are not part of what i
   await withChat(async () => say("<summary>The cart was fixed.</summary>"), async ({ p, D, chats, SHOP }) => {
     chats.get(SHOP).messages = [1, 2, 3].flatMap((i) => [{ role: "user", content: "Question " + i }, { role: "assistant", content: "Reply " + i }]);
     await openChat(p, "shop", "Fixed the cart total.");
-    await send(p, "/compact keep the names"); await seesText(p, "Conversation compacted"); await idle(p);
+    await send(p, "/compact keep the names"); await seesText(p, "This chat was made shorter"); await idle(p);
     assert.equal((await mine(p)).filter((x) => x.startsWith("/compact")).length, 1);
     const asked = D.seen[0].req.messages.filter((m) => m.role === "user").map((m) => JSON.stringify(m.content));
     assert.ok(!asked.some((t) => t.startsWith('"/compact')), "not a message of the conversation");

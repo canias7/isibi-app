@@ -255,7 +255,7 @@ html.ph .cd-changes { margin-bottom: 12px; } /* (the first message doesn’t tou
 .cd-composewrap { position: relative; }
 .cd-localnote { color: #6c6c6c; font-size: 13px; line-height: 1.5; background: transparent; border-radius: 0; padding: 2px 0; margin: 2px 0 6px; white-space: pre-wrap; } /* (a muted step-style line, not a bar: owner 2026-12-12) */
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
-.cd-localnote.cd-note-warn { color: #92400e; background: transparent; }
+.cd-localnote.cd-note-warn > b { color: #151515; font-weight: 600; } /* (a warning is a gray line as the others, what was stopped in black: 2027-01-01) */
 /* /context and /usage (batch 7, MISS-62): a gray card (ask-card.css), with the words, rows and grays of the context window card, .cd-ctxc (2026-12-31). */
 .cd-ctx { box-sizing: border-box; width: 100%; max-width: 430px; padding: 14px; border-radius: 22px; background: var(--ga-bg); color: var(--ga-tx); font: 15px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }
 html.ph .cd-ctx { width: calc(100% - 8px); }
@@ -1200,8 +1200,8 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-group-box .cd-cmd-row { padding: 3px 0; }
 #gfApp .cd-group-box .cd-cmd-row svg { opacity: .7; }
 #gfApp .cd-group-head { font-size: 13.5px; }
-#gfApp .cd-cmd-row { font-size: 13.5px; }
-#gfApp .cd-cmd-text { font-size: 13.5px; }
+#gfApp .cd-cmd-row, #gfGloopyApp .cd-cmd-row { font-size: 13.5px; }
+#gfApp .cd-cmd-text, #gfGloopyApp .cd-cmd-text { font-size: 13.5px; }
 #gfApp .cd-head { gap: 8px; }
 #gfApp .cd-head .cd-hbtn { border-color: transparent; background: transparent; color: #545454; font-weight: 500; }
 #gfApp .cd-head .cd-hbtn { white-space: nowrap; } /* (2026-12-18: "Open in ▾" stays on one line on a narrow window.) */
@@ -1216,7 +1216,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-head #cdMakePr:hover { background: #353535; }
 #gfApp .cd-head .cd-branch { color: #6c6c6c; }
 #gfApp .cd-pick select { field-sizing: content; }
-#gfApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
+#gfApp :not(.cd-monev-head) > .cd-sic, #gfGloopyApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
 
 /* UNDER THE MESSAGE BOX, LIKE THE REFERENCE APP (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
    words, model, effort, mode, connectors; no arrows, no icons, no colours. Coder only. */
@@ -3107,8 +3107,8 @@ body:not(#gf0) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 @keyframes cd-caret { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
 #gfApp .cd-draft.is-writing > :last-child::after, #gfApp .cd-draft.is-writing:empty::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: currentColor; opacity: .35; animation: cd-caret 1.1s ease-in-out infinite; }
 #gfApp .cd-log { overflow-anchor: none; }
-#gfApp .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid #e7e7e7; background: #fff; color: #3d3d3d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); cursor: pointer; }
-#gfApp .cd-jump[hidden] { display: none; }
+#gfApp .cd-jump, #gfGloopyApp .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid #e7e7e7; background: #fff; color: #3d3d3d; font: inherit; font-size: 13px; line-height: 1.55; padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); cursor: pointer; }
+#gfApp .cd-jump[hidden], #gfGloopyApp .cd-jump[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-user.cd-user-in, #gfApp .cd-draft.is-writing > :last-child::after { animation: none; } }
 /* LIVE FIXES, 2026-12-12 (the desktop app's live test against the approved flow). */
 /* The live steps line stays on one line; a long step ends in an ellipsis. */

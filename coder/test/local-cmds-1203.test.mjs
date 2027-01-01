@@ -228,7 +228,7 @@ test("LD5 in the browser: a message typed while Coder works is queued to the tur
     await p.fill("#cdIn", "draft"); await p.focus("#cdIn"); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
     assert.equal(await p.inputValue("#cdIn"), "");
     await send(p, "/clear");
-    await p.waitForFunction(() => document.body.textContent.includes("Started a new conversation"));
+    await p.waitForFunction(() => document.body.textContent.includes("New start."));
     await p.evaluate(() => { window.__cps = []; });
     await send(p, "/rewind");
     await p.waitForSelector(".cd-pick-col button");
