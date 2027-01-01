@@ -152,10 +152,10 @@ test("MEP3 browser: personal and project instructions are created and edited; + 
     assert.equal(await p.$eval("#cdMemEdit", (x) => x.value), "Answer in plain words.\nKeep it short.\n");
     await type(p, "#cdMemEdit", "Changed my mind.");
     await p.click("#cdMemCancel");
-    assert.match(await sure(p, false), /Discard your changes\?/);
+    assert.match(await sure(p, false), /Leave without saving\?Your changes will be lost\.Keep editing/);
     assert.equal(await p.$eval("#cdMemEdit", (x) => x.value), "Changed my mind.", "kept");
     await p.click("[data-mem='proj:CODER.md']");
-    assert.match(await sure(p, true), /Discard your changes\?/);
+    assert.match(await sure(p, true), /Leave without saving\?Your changes will be lost\.Keep editing/);
     assert.equal(read(personal), "Answer in plain words.\nKeep it short.\n");
     // The folder's CODER.md: created in the folder.
     assert.match(await pane(p), /Project instructions[\s\S]*Saved in CODER\.md in this folder[\s\S]*Not written yet\./);

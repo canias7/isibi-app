@@ -33,7 +33,9 @@ test("SP1 a chat's ⋯ and a Mate's ⋯ are one menu: box, rows, signs and red D
     // (The row's own label, the chat's whole name, stays away while its menu is open: it lay over the first rows.)
     await p.hover(".gf-rowmenu [data-pin]"); await p.waitForTimeout(900); assert.equal(await p.locator(".cd-tipbox.show").count(), 0);
     await p.mouse.click(900, 700); await p.waitForSelector(".gf-rowmenu", { state: "detached", timeout: 3000 });
-    await p.click(".cd-pgc-more"); const g = await look(p, ".cd-pgc-menu"); assert.deepEqual(g.rows.slice(0, 3), ["Open in new tab", "Share", "Copy link"]); await p.keyboard.press("Escape");
+    await p.click(".cd-pgc-more"); const g = await look(p, ".cd-pgc-menu"); assert.deepEqual(g.rows.slice(0, 3), ["Open in new tab", "Share", "Copy link"]);
+    // (Deleting a page is said as the Mates' Storage says it.)
+    await p.click(".cd-pgc-menu [data-pg-del]"); assert.equal(await p.innerText(".cd-sure-ask .cd-sure-text"), "The page and its link go away for good."); await p.click(".cd-sure-ask .cd-sure-no"); await p.keyboard.press("Escape");
     await p.click('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]'); await p.waitForSelector(".gls-more", { state: "attached" }); await p.hover('.gls-bot[data-gl="gloopy-rosa"]'); await p.click('.gls-more[data-more="gloopy-rosa"]'); const m = await look(p, ".gls-menu");
     for (const k of ["box", "row", "del"]) { assert.equal(c[k], m[k], k + ": a chat's and a Mate's"); assert.equal(g[k], m[k], k + ": a page's and a Mate's"); } assert.deepEqual(m.signs, [true, true]); assert.ok(/^22px \| 7px \| 0px/.test(m.box), m.box);
     await end();

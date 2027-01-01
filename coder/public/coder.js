@@ -2083,7 +2083,7 @@
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
         const p = all.find((x) => x.id === b.dataset.pgDel);
-        if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
+        if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page and its link go away for good.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
         if (V.id === p.id) V.id = '';
@@ -2885,7 +2885,8 @@
   const SURE_OPEN = new Set();
   function sureCloseAll() { for (const end of [...SURE_OPEN]) end(false); }
   // (`safe`: nothing is deleted or gone for good by a yes, so it is black. Red is for what can't be got back. 2026-12-31.)
-  function askSure(title, text, yes, safe) {
+  // (`stay`: the other button's word, when it isn't Cancel.)
+  function askSure(title, text, yes, safe, stay) {
     sureCloseAll();
     return new Promise((done) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
@@ -2893,7 +2894,7 @@
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
       const row = document.createElement('div'); row.className = 'cd-sure-row';
-      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
+      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = stay || 'Cancel';
       const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes' + (safe ? ' is-main' : ''); ok.textContent = yes;
       row.append(no, ok); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
       const end = (v) => { if (!SURE_OPEN.has(end)) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); done(v); };
@@ -3542,7 +3543,7 @@
     const draft = cloudMemDraft; cloudMemDraft = null; if (draft) { st.repo = draft.repo; st.tab = draft.tab; st.edit = draft.edit; st.open = draft.edit.id; }
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close()); document.addEventListener('keydown', key);
     const $ = (id) => box.querySelector('#' + id);
-    const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
+    const leave = async () => { if (!edited() || await askSure('Leave without saving?', 'Your changes will be lost.', 'Leave', false, 'Keep editing')) { st.edit = null; return true; } return false; };
     const isScratch = (r) => /^scratch-/.test(r);
     const nameOf = (r) => (isScratch(r) ? (st.scratch.find((x) => x.id === r) || {}).title || 'Untitled chat' : r);
     // (A repository's own files are read from its newest cloud chat's copy.)
@@ -3808,7 +3809,7 @@
     const ruleName = (t) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return n.split('/').length <= 11 && n.split('/').every((x) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.-]{0,99}$/u.test(x)) ? n : ''; }; // (Any language's letters, as the chats read them.)
     const edited = () => !!st.edit && (st.edit.text !== (st.edit.base || '') || !!st.edit.name);
     // (Leaving an item with unsaved changes asks first.)
-    const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
+    const leave = async () => { if (!edited() || await askSure('Leave without saving?', 'Your changes will be lost.', 'Leave', false, 'Keep editing')) { st.edit = null; return true; } return false; };
     const reload = async () => {
       const [x, y] = await Promise.all([folder ? readFolder(folder) : Promise.resolve({ files: {} }), readIns(folder)]);
       files = x.files; skipMem = x.skips || {}; ins = y; skipIns = y.skips || {}; if (folder) { folderWhy = x.why || ''; counts['\n' + folder] = Object.keys(files).length; }
