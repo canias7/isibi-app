@@ -476,14 +476,7 @@ html.ph .cd-ctx { width: calc(100% - 8px); }
 .cd-file-chip button { border: 0; background: none; font-size: 16px; line-height: 1; padding: 0 0 0 2px; color: #727272; cursor: pointer; }
 .cd-sign-save input { margin-top: 2px; }
 /* GLOOPY'S PAGES (2026-11-09): the card in the chat, and the page opened over the chat. */
-.cd-pagecard { display: flex; align-items: center; gap: 12px; padding: 4px 0; margin: 10px 0; }
-.cd-pagecard-ic { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: #f4f4f4; color: #1e1e1e; flex: none; }
 .cd-pagecard-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.cd-pagecard-txt b { font-size: 15px; color: #1e1e1e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-pagecard-txt span { font-size: 13px; color: #727272; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-pagecard-open { border-radius: 8px; padding: 8px 18px; font: 600 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; cursor: pointer; }
-/* (On a phone the card's buttons go under its words: beside them neither fits.) */
-@media (max-width: 600px) { .cd-pagecard { flex-wrap: wrap; } .cd-pagecard-txt { flex-basis: calc(100% - 90px); } .cd-pagecard-open { flex: 1 1 auto; text-align: center; white-space: nowrap; } }
 .cd-pageview { position: fixed; inset: 0; z-index: 60; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); display: flex; flex-direction: column; background: #fff; }
 .cd-pageview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #ececec; background: #fbfbfb; font: 14px "DM Sans", "DM Sans wait", system-ui, sans-serif; }
 .cd-pageview-ic { display: inline-flex; color: #1e1e1e; }
@@ -1887,7 +1880,6 @@ label.cd-gset-row{cursor:pointer}
 :is(#gfApp, .mm-vers) .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6a6a6a; }
 #gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }
 @media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }
-:is(#gfApp, #gfGloopyApp) a.cd-pagecard-open { text-decoration: none; }
 /* CODER'S BROWSER, A FLOATING WINDOW IN THE CHAT (owner, 2026-11-30): Gloopy's live view (.cd-web) in a window. */
 #gfApp .cd-bw, #gfGloopyApp .cd-bw { position: absolute; z-index: 40; width: 440px; height: 330px; display: flex; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); }
 #gfApp .cd-bw.is-big, #gfGloopyApp .cd-bw.is-big { inset: 8px; width: auto; height: auto; }
@@ -1943,12 +1935,10 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-wt-line code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; color: #6b6b6b; }
 /* PAGES ROUND 2 (2026-11-30): the page card's preview, facts and Open beside; the notice and quickstart cards; the
    capability lines on a publish card; the Versions list's View, Compare and diff; comments on a /pages row. */
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { position: relative; width: 64px; height: 44px; flex: none; border: 1px solid #e8e8e8; border-radius: 8px; overflow: hidden; background: #fff; }
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { background: #f4f4f4; }
+:is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { position: relative; width: 64px; height: 44px; margin-right: 3px; flex: none; border-radius: 8px; overflow: hidden; background: var(--ga-in); }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #6c6c6c; }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb iframe { position: absolute; left: 0; top: 0; width: 640px; height: 440px; border: 0; transform: scale(0.1); transform-origin: 0 0; pointer-events: none; opacity: 0; background: #fff; transition: opacity .15s; }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb iframe.is-shown { opacity: 1; }
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-facts { font-size: 12px; color: #6c6c6c; }
 :is(#gfApp, #gfGloopyApp) .cd-qscard { display: flex; align-items: center; gap: 10px; padding: 4px 0; margin: 8px 0; }
 :is(#gfApp, #gfGloopyApp) .cd-qscard-ic { display: inline-flex; color: #727272; flex: none; }
 :is(#gfApp, #gfGloopyApp) .cd-qscard .cd-pagecard-txt b { font-size: 13.5px; }
@@ -3522,26 +3512,15 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
    rounded corners, a small grey line under it; other files a line each (type badge, name, size, Open and Show in Finder),
    divided by a thin line; a tapped picture full size over the page. */
 #gfApp .cd-sentf { display: flex; flex-direction: column; margin: 2px 0 8px; }
-#gfApp .cd-sentf-cap { margin: 0 0 8px; color: inherit; }
+#gfApp .cd-sentf-cap { margin: 0 0 8px; padding-left: 14px; color: inherit; } #gfApp .cd-sentf-cap:last-child { margin: 0; }
 #gfApp .cd-sentf-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 10px; }
 #gfApp .cd-sentf-img { display: block; padding: 0; margin: 0; border: 1px solid #e8e8e8; border-radius: 10px; background: transparent; overflow: hidden; cursor: zoom-in; }
 #gfApp .cd-sentf-img img { display: block; width: 240px; max-width: 100%; height: auto; }
-#gfApp .cd-sentf-pic small, #gfApp .cd-sentf-t small, #gfApp .cd-sentf-away { color: #6c6c6c; font-size: 12.5px; }
+#gfApp .cd-sentf-pic small { padding-left: 14px; color: #6c6c6c; font-size: 13.5px; }
 #gfApp .cd-sentf-ph { display: block; width: 240px; max-width: 100%; height: 150px; border: 1px solid #e8e8e8; border-radius: 10px; }
-#gfApp .cd-sentf-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
-#gfApp .cd-sentf-row + .cd-sentf-row { border-top: 1px solid #ececec; }
-#gfApp .cd-sentf-badge { flex: none; min-width: 34px; text-align: center; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; color: #727272; background: #f0f0f0; border-radius: 5px; padding: 3px 5px; }
-#gfApp .cd-sentf-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#gfApp .cd-sentf-t b { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-sentf-btns { flex: none; display: flex; gap: 6px; }
-#gfApp .cd-sentf-btn { font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 7px; border: 1px solid #d4d4d4; background: transparent; color: inherit; cursor: pointer; }
-#gfApp .cd-sentf-btn:hover { border-color: #888888; }
-#gfApp .cd-sentf-btn:disabled { opacity: .5; cursor: default; }
-#gfApp .cd-sentf-away { margin: 2px 0 0; }
 #gfApp .cd-sent-lb { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 32px; background: rgba(13, 13, 13, .78); cursor: zoom-out; }
 #gfApp .cd-sent-lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; cursor: default; }
 #gfApp .cd-sent-lb-x { position: absolute; top: 14px; right: 18px; width: 34px; height: 34px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
-@media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
 /* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
    message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while
    it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen

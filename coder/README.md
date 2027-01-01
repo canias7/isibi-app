@@ -3790,6 +3790,8 @@ both, beside the ask card, on a computer, a phone, a 320px phone and in the dark
 - Something to add or save: connectors (`suggestHTML`), plugins, skills and a skill it wrote (`cardHTML` in `coder-plugins.js`). The title is what the card asks, with the
   thing's name in everyday letters (`ToolWords.plainName`); its code name is the small line under it. One thing has its button beside Not now; several are rows in the
   darker box (`.gf-askc-in.is-list`, a row `.gf-askc-it`, its small round button `.gf-askc-s`), and Not now stands under them.
+- A page (`.cd-pagecard`) and a file on the computer (`sentFilesHTML`, one card for each file): a file's gray card, as in a Mate's chat. Pictures and films stay as they are,
+  with no box.
 
 A workflow (`workflow`, 2026-12-31) is asked in words: what it is for and its steps, read from its script's `meta` as text (`metaOf`; nothing of it is run), else
 from its `phase` calls or its helpers' names; the script is under Details, on the card (`more`). A web address to watch stands once, in the box. Three buttons are side by

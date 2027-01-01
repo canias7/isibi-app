@@ -7263,8 +7263,8 @@
         out.push('<div class="gf-askc cd-filecard"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.doc + '</span><b class="gf-askc-q">' + esc(e.name || 'File') + '</b></div><p class="gf-askc-l">' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</p><div class="gf-askc-b">' + (preview ? '<button type="button" class="gf-askc-no" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="gf-askc-yes" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div></div>' + fileInline(e, preview, ext));
       }
       else if (e.type === 'sent_files') {
-        // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
-        out.push(sentFilesHTML(e));
+        // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line; a picture floats, another file has a file's gray card.
+        out.push(...sentFilesHTML(e));
       }
       else if (e.type === 'hook') {
         // A WEBHOOK GLOOPY SET UP (2026-11-09: "2"; Grok Bot's routine webhook fields): its address, and its key when the
@@ -7330,10 +7330,10 @@
         // (Each page's own link, 2026-11-30: a Coder page opens in a new tab, full screen, and Copy link copies its link. A card
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
-        const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
+        const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="gf-askc-no" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
         // (Gloopy's pages too, 2026-11-30: the same Copy link and Open in chat; the link is asked for the first time.)
-        const btns = own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
-          : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
+        const btns = own ? '<button type="button" class="gf-askc-no" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="gf-askc-yes" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
+          : '<button type="button" class="gf-askc-no" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="gf-askc-yes" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
         // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open in
         // chat, which shows the page in a small window over the chat.)
         const facts = e.artifact ? [Number(e.version) > 0 ? 'Version ' + Number(e.version) : '', Number(e.comments) > 0 ? Number(e.comments) + ' comment' + (Number(e.comments) === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') : '';
@@ -7343,7 +7343,9 @@
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
         const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb' + (window.gfThumbs && window.gfThumbs.has(own) ? ' class="is-shown"' : '') + ' tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
-        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
+        // (A file's gray card, with the page's picture at its left while it has one. 2026-12-31.)
+        const says = '<b class="gf-askc-q">' + esc(e.title || kind) + '</b>', under = '<p class="gf-askc-l">' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</p>' + (facts ? '<p class="gf-askc-l cd-pagecard-facts">' + esc(facts) + '</p>' : '');
+        out.push('<div class="gf-askc cd-pagecard"><div class="gf-askc-h">' + (thumb ? thumb + '<div class="cd-pagecard-txt">' + says + under + '</div></div>' : '<span class="gf-askc-ic" aria-hidden="true">' + ICON.page + '</span>' + says + '</div>' + under) + (gone ? '' : '<div class="gf-askc-b">' + pubLink + btns + '</div>') + '</div>');
       }
       else if (e.type === 'quickstart') {
         // (Page quickstart, pages round 2: what kind of page Coder is making and the type it starts from. Informational.)
@@ -7948,28 +7950,32 @@
       if (S.project && S.project.id === chat) draw();
     });
   }
+  /** → its blocks, one after the other: pictures and films with what was said about them, and a gray card (as a `file` has) for every other file. */
   function sentFilesHTML(e) {
     const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && f.path).slice(0, 20).map((f) => ({ ...f, display: e.display }));
-    if (!files.length) return '';
-    const chat = (S.project && S.project.id) || '', here = sentHere();
+    if (!files.length) return [];
+    const chat = (S.project && S.project.id) || '', here = sentHere(), cap = String(e.caption || '').slice(0, 1000);
     if (here) sentLook(chat, files);
     const st = S.sentState || {};
     const nameOf = (f) => String(f.name || String(f.path).split(/[\\/]/).pop() || 'file');
-    const badge = (n) => { const x = (/\.([A-Za-z0-9]{1,5})$/.exec(n) || [])[1] || ''; return '<span class="cd-sentf-badge">' + esc(x ? x.toUpperCase() : 'FILE') + '</span>'; };
-    const row = (n, sub, btns) => '<div class="cd-sentf-row">' + badge(n) + '<span class="cd-sentf-t"><b>' + esc(n) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (btns ? '<span class="cd-sentf-btns">' + btns + '</span>' : '') + '</div>';
+    const line = (t) => (t ? '<p class="gf-askc-l">' + esc(t) + '</p>' : '');
+    const card = (n, sub, btns) => ({ card: '<div class="gf-askc cd-filecard cd-sentf-row"><div class="gf-askc-h"><span class="gf-askc-ic" aria-hidden="true">' + ICON.doc + '</span><b class="gf-askc-q">' + esc(n) + '</b></div>' + line([sub, files.length === 1 ? cap : ''].filter(Boolean).join(' · ')) + (here ? '' : line('Open it on your computer')) + (btns ? '<div class="gf-askc-b">' + btns + '</div>' : '') + '</div>' });
     const one = (f) => {
       const n = nameOf(f);
-      if (!here) return row(n, '', '');
+      if (!here) return card(n, '', '');
       const s = st[sentKey(chat, f.path)] || { wait: true };
-      if (s.gone) return row(n, 'File no longer there', '');
-      if (s.unknown) return row(n, '', '');
+      if (s.gone) return card(n, 'File no longer there', '');
+      if (s.unknown) return card(n, '', '');
       if (s.url && s.url.startsWith('data:video/')) return '<div class="cd-made"><video class="cd-made-v" controls playsinline src="' + esc(s.url) + '" aria-label="' + esc(n) + '"></video><div class="cd-made-l"><span>' + esc(n) + '</span><button type="button" class="cd-made-b" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button></div></div>';
       if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" data-tip="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
       if (s.wait && SENT_PIC.test(f.path) && f.display !== 'attach') return '<div class="cd-sentf-pic is-wait"><span class="cd-sentf-ph" aria-hidden="true"></span><small>' + esc(n) + '</small></div>';
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
-      return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
+      return card(n, size, '<button type="button" class="gf-askc-no" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button><button type="button" class="gf-askc-yes" data-sent-open="' + esc(f.path) + '">Open</button>');
     };
-    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+    const all = files.map(one), res = []; let b = cap && !(all.length === 1 && all[0].card) ? '<p class="cd-sentf-cap">' + esc(cap) + '</p>' : '';
+    const put = () => { if (b) res.push('<div class="cd-sentf">' + b + '</div>'); b = ''; };
+    for (const x of all) { if (x.card) { put(); res.push(x.card); } else b += x; }
+    put(); return res;
   }
   function sentLightboxHTML() {
     const v = S.sentView;

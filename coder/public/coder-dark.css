@@ -298,9 +298,6 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .cd-file-chip { border: 1px solid #3d3d3d; background: #262626; color: #ebebeb }
 .cd-file-chip small { color: #979797 }
 .cd-file-chip button { color: #979797 }
-.cd-pagecard-ic { background: #202020; color: #ebebeb }
-.cd-pagecard-txt b { color: #ebebeb }
-.cd-pagecard-txt span { color: #979797 }
 .cd-pageview { background: #262626 }
 .cd-pageview-bar { border-bottom: 1px solid #3a3a3a; background: #1b1b1b }
 .cd-pageview-ic { color: #ebebeb }
@@ -955,11 +952,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-wt-tag { background: #333333; color: #9e9e9e }
 #gfApp .cd-wt-line { color: #9d9d9d }
 #gfApp .cd-wt-line code { color: #9e9e9e }
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { border: 1px solid #3d3d3d; background: #262626 }
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb { background: #202020 }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-ph { color: #9d9d9d }
 :is(#gfApp, #gfGloopyApp) .cd-pagecard-thumb iframe { background: #262626 }
-:is(#gfApp, #gfGloopyApp) .cd-pagecard-facts { color: #9d9d9d }
 :is(#gfApp, #gfGloopyApp) .cd-qscard-ic { color: #979797 }
 #gfApp .cd-noticecard { border: 1px solid #393939; background: #1b1b1b }
 #gfApp .cd-noticecard-row { color: #c2c2c2 }
@@ -1594,12 +1588,8 @@ body:not(#gf0) .cd-tp[data-side="bottom"] { border-top: 1px solid #3d3d3d }
 #gfApp .cd-pl-smode-b:hover:not(:disabled), #gfApp .cd-pl-smode-b:focus-visible { background: #323232 }
 #gfApp .cd-pl-smode-b.is-on { background: #e0e0e0; border-color: #e1e1e1; color: #212121 }
 #gfApp .cd-sentf-img { border: 1px solid #3d3d3d }
-#gfApp .cd-sentf-pic small, #gfApp .cd-sentf-t small, #gfApp .cd-sentf-away { color: #9d9d9d }
+#gfApp .cd-sentf-pic small { color: #9d9d9d }
 #gfApp .cd-sentf-ph { border: 1px solid #3d3d3d }
-#gfApp .cd-sentf-row + .cd-sentf-row { border-top: 1px solid #3a3a3a }
-#gfApp .cd-sentf-badge { color: #979797; background: #323232 }
-#gfApp .cd-sentf-btn { border: 1px solid #4c4c4c }
-#gfApp .cd-sentf-btn:hover { border-color: #858585 }
 #gfApp .cd-sent-lb { background: rgba(231, 231, 231, 0.78) }
 #gfApp .cd-sent-lb-x { background: rgba(38, 38, 38, 0.14); color: #212121 }
 @media (max-height: 330px) {
