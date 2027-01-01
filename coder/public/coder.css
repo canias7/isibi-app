@@ -1200,8 +1200,8 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-group-box .cd-cmd-row { padding: 3px 0; }
 #gfApp .cd-group-box .cd-cmd-row svg { opacity: .7; }
 #gfApp .cd-group-head { font-size: 13.5px; }
-#gfApp .cd-cmd-row { font-size: 13.5px; }
-#gfApp .cd-cmd-text { font-size: 13.5px; }
+#gfApp .cd-cmd-row, #gfGloopyApp .cd-cmd-row { font-size: 13.5px; }
+#gfApp .cd-cmd-text, #gfGloopyApp .cd-cmd-text { font-size: 13.5px; }
 #gfApp .cd-head { gap: 8px; }
 #gfApp .cd-head .cd-hbtn { border-color: transparent; background: transparent; color: #545454; font-weight: 500; }
 #gfApp .cd-head .cd-hbtn { white-space: nowrap; } /* (2026-12-18: "Open in ▾" stays on one line on a narrow window.) */
@@ -1216,7 +1216,7 @@ label.cd-gset-row{cursor:pointer}
 #gfApp .cd-head #cdMakePr:hover { background: #353535; }
 #gfApp .cd-head .cd-branch { color: #6c6c6c; }
 #gfApp .cd-pick select { field-sizing: content; }
-#gfApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
+#gfApp :not(.cd-monev-head) > .cd-sic, #gfGloopyApp :not(.cd-monev-head) > .cd-sic { background: transparent; border: 0; width: 18px; color: #6c6c6c; }
 
 /* UNDER THE MESSAGE BOX, LIKE THE REFERENCE APP (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
    words, model, effort, mode, connectors; no arrows, no icons, no colours. Coder only. */

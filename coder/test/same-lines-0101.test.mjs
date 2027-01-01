@@ -48,3 +48,12 @@ for (const mate of [false, true]) test("SL4 on a phone what the microphone says 
     const at = await x.p.evaluate((A) => { const r = document.querySelector(".gf-rail").getBoundingClientRect().top, g = parseFloat(getComputedStyle(document.querySelector(".gf-rail"), "::before").top); return { line: document.querySelector(A + ".cd-voiceline").getBoundingClientRect().bottom, fade: r + g }; }, x.A); assert.ok(at.line <= at.fade + 0.5, JSON.stringify(at));
   }
 });
+test("SL5 a step that never ran, and what a person's own command says while it runs: the same in Coder and with a Mate, where the words of a bubble start", skip, async (t) => {
+  for (const wide of [true, false]) {
+    const got = []; for (const mate of [false, true]) {
+      const x = await chat(b, { mate, ...(wide ? { width: 1280, height: 800 } : {}), events: [{ type: "text", text: "I will look." }, ...step("a1", "", "", "rm -r x", "not run", {}, { code: 1, denied: true, notRun: true, ran: false }), note("Checking the style", { hook: "PreToolUse", hookStatus: true }), { type: "text", text: "Done." }] }); t.after(() => x.end());
+      got.push(await x.p.evaluate((A) => { const q = (s) => document.querySelector(A + s), r = (e) => e.getBoundingClientRect(), say = r(q(".cd-ai")).left, ic = q(".cd-cmd .cd-sic"), c = getComputedStyle(ic); return { ic: [Math.round(r(ic).left - say), r(ic).width, c.backgroundColor].join(" "), row: getComputedStyle(q(".cd-cmd-row")).fontSize, text: getComputedStyle(q(".cd-cmd-text")).fontSize, hook: Math.round(r(q(".cd-note-status")).left + parseFloat(getComputedStyle(q(".cd-note-status")).paddingLeft) - say) }; }, x.A));
+    }
+    assert.deepEqual(got[1], got[0], wide ? "computer" : "phone"); assert.match(got[0].ic, /^14 18 rgba\(0, 0, 0, 0\)$/);
+  }
+});

@@ -674,7 +674,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #b5b5b5 }
 #gfApp .cd-head #cdMakePr { background: #e4e4e4; color: #212121 }
 #gfApp .cd-head #cdMakePr:hover { background: #d5d5d5 }
 #gfApp .cd-head .cd-branch { color: #9d9d9d }
-#gfApp :not(.cd-monev-head) > .cd-sic { color: #9d9d9d }
+#gfApp :not(.cd-monev-head) > .cd-sic, #gfGloopyApp :not(.cd-monev-head) > .cd-sic { color: #9d9d9d }
 #gfApp .cd-pick select { color: #979797 }
 #gfApp .cd-mode-btn { color: #979797 !important }
 #gfApp .cd-pick select:hover, #gfApp .cd-mode-btn:hover { color: #ededed !important }
