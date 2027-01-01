@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-01: connectors while they are used, checked again (you asked)
+
+A helper used made-up apps the way Coder and the Mates do: every kind of card, odd answers, slow answers, groups, helpers, tasks. Eight faults were found and fixed:
+
+- **A slow app's answer isn't lost any more.** When an app took over two minutes and the Mate then asked you something, the answer was dropped, and the Mate could do the same thing twice. It now waits for it first, two minutes at most.
+- **The card's heading** is the thing's own name. An event could be headed with the first guest's name.
+- **A date** is shown exactly as it is sent. April 31 was shown as May 1.
+- **A list from an app** is given to the AI once. Many apps gave it twice, which cost double.
+- **"Found 47 contacts"** was said when there were 100. It now says "47 contacts and more".
+- **Half an emoji** from an app could have made a whole chat stop answering. It is now made harmless, in old chats too.
+- In a voice talk, deleting and paying through an app need the button, whatever the app calls its tool. And an app's words are treated the same way however they arrive.
+- Tried without the real AI and without a real account. Not live yet.
+
 ## 2027-01-01: the cards that are in both and didn't match (you asked)
 
 Every card that both Coder and the Mates have was drawn side by side, on a computer and a phone, and measured. Seven things didn't match:
