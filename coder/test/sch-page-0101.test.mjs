@@ -19,3 +19,10 @@ test("SP1 each effort the form offers is the one that is kept and shown, for a c
   const kept = (l) => Object.fromEntries(l.map((t) => [t.name, t.effort])), want = Object.fromEntries(all.map((e) => ["With " + e, e])); assert.deepEqual(kept((await r.sched()).triggers), want); assert.deepEqual(kept(await r.alerts()), want);
   await p.click('li[data-id] [data-open]:has-text("With xhigh")'); assert.match(await p.innerText(".mts-open"), /Extra high effort/); await p.click("[data-edit]"); await p.waitForSelector("#cdsEffort"); assert.equal(await p.inputValue("#cdsEffort"), "xhigh");
 }));
+
+test("SP2 a new cloud task without a name, with too many words or with times that can't be is refused in plain words, and the box is the one to put right", () => real(async (r, p) => {
+  const go = async (f) => { await p.click("#mtsNew"); await p.fill("#cdsName", "Morning"); await p.fill("#cdsWords", "Look."); await f(); await create(p); const t = await said(p), at = await p.evaluate(() => document.activeElement.id); await p.click(".mts-form .gls-x"); return [t, at]; }, cron = (c) => async () => { await p.selectOption("#cdsOften", "custom"); await p.fill("#cdsCron", c); };
+  assert.deepEqual(await go(() => p.fill("#cdsName", "  ")), ["Give the task a name.", "cdsName"]); assert.deepEqual(await go(() => p.fill("#cdsWords", "x".repeat(4001))), ["That is too long: it can be 4,000 characters, and it has 4,001.", "cdsWords"]);
+  assert.equal((await go(cron("0 25 * * *")))[0], "Hour must be 0-23"); assert.match((await go(cron("0 9 * *")))[0], /^Give 5 fields /); assert.match((await go(cron("*/5 * * * *")))[0], /^A cloud scheduled task runs at most once every hour/); assert.equal((await go(() => p.fill("#cdsName", "\u200b")))[0], "Give the task a short name");
+  assert.equal((await r.sched()).triggers.length, 0);
+}));
