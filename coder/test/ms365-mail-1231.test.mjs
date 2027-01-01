@@ -2,23 +2,30 @@
 // (src/ms365-graph.mjs, src/own-servers.mjs). A made-up Microsoft (fixtures/graph-rig.mjs): no network, no real account.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { microsoft, account, addr, toolsOf, idIn, put, no } from "./fixtures/graph-rig.mjs";
+import { microsoft, account, addr, toolsOf, idIn, no } from "./fixtures/graph-rig.mjs";
 import { graph, each } from "../src/ms365-graph.mjs";
 import { Say, SignedOut } from "../src/own-words.mjs";
 import { wrongIn } from "../src/own-servers.mjs";
-import { microsoft365 } from "../src/ms365.mjs";
+import { MICROSOFT } from "../src/ms365.mjs";
 
 const mail = (id, subject, o = {}) => ({ id, folder: "inbox", subject, from: addr("bo@shop.test", "Bo Lee"), toRecipients: [addr("ana@contoso.test", "Ana")], ccRecipients: [], bccRecipients: [], receivedDateTime: "2026-12-28T10:05:00Z", isRead: true, isDraft: false, attachments: [], body: { contentType: "HTML", content: "<p>Hi Ana</p>" }, ...o });
 const rig = (...mails) => { const me = account("ana@contoso.test", { name: "Ana", mails }), w = microsoft(me); return { me, w, call: toolsOf(w) }; };
 const ok = async (p) => { const r = await p; assert.equal(r.error, false, r.text || JSON.stringify(r)); return r.text; }, bad = async (p, re) => { const r = await p; assert.equal(r.error, true, r.text); assert.match(r.text, re); return r.text; };
 
-test("MM1 every tool: a plain name and description, reading ones say so, the ones that delete too, and none takes what it doesn't know", async () => {
-  const { call } = rig(), { tools } = await call.ask("tools/list", {}), by = (n) => tools.find((t) => t.name === n); assert.equal(new Set(tools.map((t) => t.name)).size, tools.length); assert.equal(tools.length, microsoft365.tools.length);
+test("MM1 every tool of each of the six: a plain name and description, reading ones say so, the ones that delete too, none takes what it doesn't know, and no name is there twice", async () => {
+  const { call } = rig(), all = {}; for (const x of call.made) all[x.k.name] = (await call.asks(x)("tools/list", {})).tools; const tools = Object.values(all).flat(), by = (n) => tools.find((t) => t.name === n); assert.equal(new Set(tools.map((t) => t.name)).size, tools.length); assert.equal(tools.length, Object.values(MICROSOFT).reduce((n, s) => n + s.tools.length, 0));
   for (const t of tools) { assert.match(t.name, /^[a-z0-9_]{3,40}$/); assert.ok(t.title.length > 3 && t.title.length < 60, t.title); assert.ok(t.description.length > 20 && t.description.length < 700, t.name); assert.equal(t.inputSchema.type, "object"); assert.equal(t.inputSchema.additionalProperties, false); for (const [k, p] of Object.entries(t.inputSchema.properties)) assert.ok(p.description, t.name + "." + k); for (const k of t.inputSchema.required || []) assert.ok(t.inputSchema.properties[k], t.name + " " + k); assert.doesNotMatch(JSON.stringify(t), /Graph|KQL|OData/); }
-  const reads = tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name), deletes = tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
-  assert.deepEqual(reads, ["search_mail", "list_mail_folders", "read_mail", "get_mail_attachment", "list_events", "read_event", "find_free_time", "search_contacts", "search_files", "list_files", "read_file", "excel_sheets", "excel_read", "list_notebooks", "list_pages", "read_page", "list_tasks"]); assert.deepEqual(deletes, ["delete_mail", "cancel_event", "delete_file"]);
+  const is = (k) => Object.fromEntries(Object.entries(all).map(([n, l]) => [n, l.filter((t) => t.annotations[k]).map((t) => t.name).join(" ")]));
+  assert.deepEqual(is("readOnlyHint"), { Outlook: "search_mail list_mail_folders read_mail get_mail_attachment get_out_of_office list_mail_rules list_categories search_contacts", "Outlook Calendar": "list_calendars list_events read_event find_free_time", Excel: "excel_sheets excel_read find_workbooks excel_details excel_find", OneDrive: "search_files find_shared_files list_files read_file", OneNote: "list_notebooks list_pages read_page", "Microsoft To Do": "list_tasks" });
+  assert.deepEqual(is("destructiveHint"), { Outlook: "delete_mail delete_mail_rule delete_mail_folder delete_contact", "Outlook Calendar": "cancel_event", Excel: "excel_clear excel_delete_sheet excel_delete_rows excel_delete_chart excel_delete_rules excel_delete_note", OneDrive: "delete_file", OneNote: "", "Microsoft To Do": "delete_task" });
   assert.equal(by("send_mail").annotations.destructiveHint, false); await bad(call("send_mail", { to: ["a@b.test"], subject: "x", body: "y", Bcc: ["c@d.test"] }), /there is no "Bcc" here/); await bad(call("send_mail", { to: "a@b.test", subject: "x", body: "y" }), /"to" has to be a list/); await bad(call("read_mail", {}), /"id" is missing/); await bad(call("search_mail", { count: 1000 }), /from 1 to 100/); await bad(call("move_mail", { mails: [{ id: "x" }], folder: "Archive" }), /"mails\[0\]\.subject" is missing/);
   assert.equal(wrongIn({ properties: { a: { type: ["string", "null"] } } }, { a: null }), ""); assert.equal((await call.ask("tools/call", { name: "nothing" })) === undefined, true);
+  // One of the six takes no other's tool, whatever the sign-in would let it.
+  for (const x of call.made) for (const t of tools.filter((y) => !all[x.k.name].includes(y))) assert.equal(await call.asks(x)("tools/call", { name: t.name, arguments: {} }), undefined, x.k.name + " " + t.name);
+});
+
+test("MM1b words never send the AI to another connector's tool, which may not be connected", () => {
+  for (const [k, s] of Object.entries(MICROSOFT)) { const other = Object.entries(MICROSOFT).filter(([n]) => n !== k).flatMap(([, o]) => o.tools.map((t) => t.name)), said = s.instructions + JSON.stringify(s.tools.map((t) => [t.title, t.description, t.input])); for (const n of other) assert.doesNotMatch(said, new RegExp("\\b" + n + "\\b"), k + " names " + n); }
 });
 
 test("MM2 looked for: the Inbox newest first, by folder, days, unread, words; no mail twice, and how to go on", async () => {
@@ -51,10 +58,12 @@ test("MM5 sent: to exactly who was given, as plain text; with a small and a big 
   const { call, me, w } = rig(); assert.match(await ok(call("send_mail", { to: ["Bo <bo@shop.test>"], cc: ["cy@shop.test"], bcc: ["di@shop.test"], subject: "Hi", body: "Line 1\n<b>Line 2</b>" })), /^Sent to Bo <bo@shop\.test>, cy@shop\.test, di@shop\.test: “Hi”/);
   const m = me.sent[0]; assert.deepEqual(m.toRecipients, [{ emailAddress: { address: "bo@shop.test", name: "Bo" } }]); assert.deepEqual(m.body, { contentType: "Text", content: "Line 1\n<b>Line 2</b>" }); assert.equal(m.bccRecipients[0].emailAddress.address, "di@shop.test");
   for (const to of [["Bo"], ["bo@shop.test, x@y.test"], ["bo@shop"], [""]]) await bad(call("send_mail", { to, subject: "x", body: "y" }), /isn’t one email address/); await bad(call("send_mail", { to: [], subject: "x", body: "y" }), /whom it goes to/); assert.equal(me.sent.length, 1);
-  put(me, "/Docs/small.txt", "small"); put(me, "/Docs/big.bin", new Uint8Array(4_000_000).fill(7)); await ok(call("send_mail", { to: ["bo@shop.test"], subject: "Files", body: "Here", attachments: ["/Docs/small.txt", "/Docs/big.bin"] })); assert.deepEqual(me.sent[1].attachments.map((a) => [a.name, a.bytes.length]), [["small.txt", 5], ["big.bin", 4_000_000]]); assert.equal(me.mails.length, 1);
-  await bad(call("send_mail", { to: ["bo@shop.test"], subject: "x", body: "y", attachments: ["/Docs/none.txt"] }), /There is no “\/Docs\/none\.txt”/); await bad(call("send_mail", { to: ["bo@shop.test"], subject: "x", body: "y", attachments: ["/Docs"] }), /is a folder/); put(me, "/huge.bin", new Uint8Array(26_000_000)); await bad(call("send_mail", { to: ["bo@shop.test"], subject: "x", body: "y", attachments: ["/huge.bin"] }), /share_file/); assert.equal(me.sent.length, 2); assert.equal(me.mails.length, 1, "no half a mail is left");
+  // With it: a text written here, and a file of another mail, small or big. (A file of OneDrive goes as a link: Outlook's own sign-in gives no files.)
+  me.mails.push(mail("f1", "Files", { attachments: [{ id: "a1", name: "small.pdf", bytes: new Uint8Array(5) }, { id: "a2", name: "big.bin", bytes: new Uint8Array(4_000_000).fill(7) }, { id: "a3", name: "huge.bin", bytes: new Uint8Array(26_000_000) }, { id: "a4", name: "A mail", kind: "item", item: { subject: "A mail", from: addr("x@y.test"), body: { content: "old" } } }] })); const files = (...attachments) => call("send_mail", { to: ["bo@shop.test"], subject: "Files", body: "Here", attachments }), of = (attachment) => ({ mail_id: "f1", attachment });
+  await ok(files({ name: "list.csv", text: "a,b\n1,é" }, of("small.pdf"), of("a2"))); assert.deepEqual(me.sent[1].attachments.map((a) => [a.name, a.bytes.length]), [["list.csv", 8], ["small.pdf", 5], ["big.bin", 4_000_000]]); assert.equal(me.mails.length, 2);
+  await bad(files(of("none.pdf")), /no attachment “none\.pdf”/); await bad(files(of("A mail")), /forward_mail/); await bad(files(of("huge.bin")), /too big/); for (const x of [{ name: "a.docx", text: "x" }, { name: "../a.txt", text: "x" }]) await bad(files(x), /can’t be written as text/); for (const x of [{ name: "a.txt" }, { mail_id: "f1" }, { name: "a.txt", text: "x", ...of("a1") }]) await bad(files(x), /either "name" and "text", or/); assert.equal(me.sent.length, 2); assert.equal(me.mails.length, 2, "no half a mail is left");
   // A file that fails in the middle: nothing is sent, and the half draft is put away.
-  w.hook = (u) => (u.hostname === "up.contoso-files.test" ? new Response("{}", { status: 400 }) : null); await bad(call("send_mail", { to: ["bo@shop.test"], subject: "Files", body: "x", attachments: ["/Docs/big.bin"] }), /./); w.hook = null; assert.equal(me.sent.length, 2); assert.deepEqual(me.mails.filter((x) => x.isDraft).map((x) => x.folder), ["deleteditems"]);
+  w.hook = (u) => (u.hostname === "up.contoso-files.test" ? new Response("{}", { status: 400 }) : null); await bad(files(of("big.bin")), /./); w.hook = null; assert.equal(me.sent.length, 2); assert.deepEqual(me.mails.filter((x) => x.isDraft).map((x) => x.folder), ["deleteditems"]);
 });
 
 test("MM6 answered and passed on: the mail it is about stays below, it goes to exactly who was given, and nobody Outlook added by itself", async () => {

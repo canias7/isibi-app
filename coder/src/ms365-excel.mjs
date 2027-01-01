@@ -1,4 +1,4 @@
-// EXCEL (2026-12-31): a workbook of OneDrive read and written cell by cell. Needs Files.ReadWrite.
+// EXCEL (2026-12-31): a workbook of OneDrive read and written cell by cell. Needs Files.ReadWrite (and Files.ReadWrite.All for one somebody else shared).
 //
 // WORK AND SCHOOL ACCOUNTS have Excel's own functions at Microsoft, which change the workbook as Excel does. PERSONAL ACCOUNTS have none: the file is opened
 // here, only the cells asked for are written (ms365-xlsx.mjs), and it is saved in its place, if nobody changed it meanwhile. What can't be done that way
@@ -12,8 +12,8 @@ import { writeCells, CELL_TEXT_MAX } from "./ms365-xlsx.mjs";
 export const BOOK_MAX = 15_000_000; const CELLS = 10_000, WRITE = 20_000;
 /** The workbook at a path: { f, api } (`api`: asked through Excel at Microsoft). */
 export async function bookAt(g, path) {
-  const f = await fileAt(g, path); if (f.folder) throw new Say("“" + f.path + "” is a folder."); if (!/\.(?:xlsx|xlsm|xltx)$/i.test(f.name)) throw new Say("“" + f.path + "” is no Excel workbook that can be read here (.xlsx)." + (/\.csv$/i.test(f.name) ? " Read it with read_file." : ""));
-  return { f, api: /\.xlsx$/i.test(f.name) && (await isWork(g)) ? "/me/drive/items/" + part(f.id) + "/workbook" : "" };
+  const f = await fileAt(g, path); if (f.folder) throw new Say("“" + f.path + "” is a folder."); if (!/\.(?:xlsx|xlsm|xltx)$/i.test(f.name)) throw new Say("“" + f.path + "” is no Excel workbook that can be read here (.xlsx)." + (/\.csv$/i.test(f.name) ? " It is a text file." : ""));
+  return { f, api: /\.xlsx$/i.test(f.name) && (await isWork(g, f)) ? f.at + "/workbook" : "" };
 }
 export const at = (api, sheet) => api + "/worksheets/" + part(sheet);
 export const sheetsOf = async (g, api) => (await g.list(api + "/worksheets", { $select: "id,name,visibility" }, 300)).items.map((s) => ({ name: s.name, hidden: s.visibility !== "Visible" }));
@@ -50,7 +50,7 @@ export const KEPT = " The one from before is in OneDrive’s version history.", 
 export async function changed(g, f, how, o) {
   const r = await how(await fileBytes(g, f, BOOK_MAX), o);
   // (Excel at Microsoft holds a work account's workbook for some minutes after somebody, or a tool here, changed it there.)
-  await saveBytes(g, null, { id: f.id, eTag: f.eTag }, r.bytes).catch((e) => { if (e.status === 423) throw new Say("Not done: that workbook is open at Microsoft, because somebody is in it or it was changed here a moment ago. Try again in a few minutes."); throw e; }); return r;
+  await saveBytes(g, null, f, r.bytes).catch((e) => { if (e.status === 423) throw new Say("Not done: that workbook is open at Microsoft, because somebody is in it or it was changed here a moment ago. Try again in a few minutes."); throw e; }); return r;
 }
 const patched = (g, f, how) => changed(g, f, writeCells, how);
 async function write(g, a) {
@@ -72,7 +72,7 @@ async function add(g, a) {
 }
 
 // ── THE TOOLS ──
-export const str = (description, more = {}) => ({ type: "string", description, ...more }), PATH = str("The workbook, like /Invoices/2026.xlsx."), SHEET = str("The sheet's name. Left out: the first."), ROWS = { type: "array", minItems: 1, maxItems: 10_000, items: { type: "array", items: { type: ["string", "number", "boolean", "null"] } }, description: "Rows of cells. A cell is text, a number, true or false; a day like 2026-12-28; a formula like \"=SUM(B2:B9)\"; null leaves it as it is, \"\" empties it." };
+export const str = (description, more = {}) => ({ type: "string", description, ...more }), PATH = str("The workbook, like /Invoices/2026.xlsx. For somebody else's, the link it was shared with."), SHEET = str("The sheet's name. Left out: the first."), ROWS = { type: "array", minItems: 1, maxItems: 10_000, items: { type: "array", items: { type: ["string", "number", "boolean", "null"] } }, description: "Rows of cells. A cell is text, a number, true or false; a day like 2026-12-28; a formula like \"=SUM(B2:B9)\"; null leaves it as it is, \"\" empties it." };
 export const EXCEL = [
   { name: "excel_sheets", title: "List the sheets of a workbook", read: true, run: sheets, description: "The sheets of an Excel workbook in OneDrive, and how much of each is used.", input: { properties: { path: PATH }, required: ["path"] } },
   { name: "excel_read", title: "Read cells of a workbook", read: true, run: read, description: "Cells of an Excel workbook in OneDrive, with their formulas.", input: { properties: { path: PATH, sheet: SHEET, range: str("Like A1:D20. Left out: everything that is used.") }, required: ["path"] } },

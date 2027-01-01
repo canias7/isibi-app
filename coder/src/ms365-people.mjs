@@ -1,4 +1,5 @@
-// OUTLOOK'S CONTACTS AND MICROSOFT TO DO (2026-12-31). Need Contacts.ReadWrite and Tasks.ReadWrite. Nothing is deleted here. What is changed is given by its id and by
+// OUTLOOK'S CONTACTS AND MICROSOFT TO DO (2026-12-31). Need Contacts.ReadWrite and Tasks.ReadWrite. Microsoft doesn't say that a deleted contact
+// or task can be taken back, so it counts as gone, and the answer gives what was in it (2027-01-01). What is changed is given by its id and by
 // its name, which is checked, so the card says what it is about.
 import { Say } from "./own-words.mjs";
 import { part, each } from "./ms365-graph.mjs";
@@ -38,6 +39,11 @@ async function change(g, a) {
   const r = await g.patch("/me/contacts/" + part(a.id), c, KEEP); return "Changed:\n" + contactSaid({ ...old, ...c, ...r });
 }
 
+async function remove(g, a) {
+  const c = await g.get("/me/contacts/" + part(a.id), { $select: FIELDS }, KEEP); if (!sameTitle(a.name, nameOf(c), "(no name)")) throw new Say("Not done: the contact with that id is “" + nameOf(c) + "”, not “" + String(a.name).slice(0, 100) + "”.");
+  await g.del("/me/contacts/" + part(a.id)); return "Deleted from the contacts. It can’t be taken back from here; it may still be in Outlook’s Deleted Items. This is what was in it:\n" + contactSaid(c).replace(/\n {3}id: .*$/, "");
+}
+
 // ── TO DO ──
 const lists = async (g) => (await g.list("/me/todo/lists", { $top: 100 }, 300)).items;
 async function listOf(g, name) {
@@ -72,6 +78,13 @@ async function finish(g, a) {
   const r = await each(a.tasks, async (x) => { const { at } = await taskAt(g, x); await g.patch(at, { status: "completed" }); }, 2), bad = r.map((x, i) => [x, a.tasks[i]]).filter(([x]) => x.no), n = a.tasks.length - bad.length, text = (n ? n + (n === 1 ? " task is" : " tasks are") + " finished." : "Nothing was changed.") + (bad.length ? "\nNot these:\n" + bad.map(([x, t]) => "- “" + t.title + "”: " + x.no).join("\n") : "");
   if (!n) throw new Say(text); return text;
 }
+async function removeTask(g, a) {
+  const { at, t, l } = await taskAt(g, a); await g.del(at); return "Deleted from “" + l.displayName + "”. It can’t be taken back. This is what was in it: " + taskSaid(t, zoneOf(a.time_zone, "UTC"), 5000).replace(/\n {3}id: .*$/m, "") + ((t.checklistItems || []).length ? "\n   Steps: " + t.checklistItems.map((x) => x.displayName).join(", ") : "");
+}
+async function newList(g, a) {
+  const name = String(a.name).trim(); if (!name) throw new Say("Not done: say the list’s name."); if ((await lists(g)).some((l) => String(l.displayName).toLowerCase() === name.toLowerCase())) throw new Say("Not done: there is already a list called “" + name + "”.");
+  const r = await g.post("/me/todo/lists", { displayName: name }); return "Made the list “" + ((r && r.displayName) || name) + "” in To Do.";
+}
 
 // ── THE TOOLS ──
 const str = (description, more = {}) => ({ type: "string", description, ...more }), TZ = str("The person's time zone, like Europe/Lisbon."), LIST = str("The list's name. Left out: the main one (Tasks)."), flag = (description) => ({ type: "boolean", description });
@@ -81,10 +94,13 @@ export const PEOPLE = [
   { name: "search_contacts", title: "Search contacts", read: true, run: search, description: "Looks in the Outlook contacts by name, company, address, number or notes. With no words it lists them.", input: { properties: { query: str("What to look for."), count: { type: "integer", minimum: 1, maximum: 200, description: "How many at most (25 when left out)." } } } },
   { name: "create_contact", title: "Add a contact", run: add, description: "Adds somebody to the Outlook contacts.", input: { properties: CARD } },
   { name: "change_contact", title: "Change a contact", run: change, description: "Changes a contact. Left out things stay as they are; an empty text takes that away.", input: { properties: { id: str("The contact's id, from search_contacts."), name: str("Their name, as it was given. It is checked."), ...CARD }, required: ["id", "name"] } },
+  { name: "delete_contact", title: "Delete a contact", del: true, run: remove, description: "Deletes somebody from the Outlook contacts, for good.", input: { properties: { id: str("The contact's id, from search_contacts."), name: str("Their name, as it was given. It is checked.") }, required: ["id", "name"] } },
 ];
 export const TASKS = [
   { name: "list_tasks", title: "List To Do tasks", read: true, run: tasks, description: "The lists of Microsoft To Do and the tasks in them that are still open.", input: { properties: { list: str("Only this list. Left out: all of them."), query: str("Only tasks with these words."), due_by: str("Only tasks due by this day, like 2026-12-28.", { maxLength: 10 }), finished: flag("true: finished ones too."), time_zone: TZ } } },
   { name: "create_task", title: "Add a To Do task", run: newTask, description: "Adds a task to Microsoft To Do.", input: { properties: { title: str("What is to be done.", { maxLength: 255 }), list: LIST, ...TASK }, required: ["title"] } },
   { name: "change_task", title: "Change a To Do task", run: changeTask, description: "Changes a task of Microsoft To Do. Left out things stay as they are; an empty \"due\" or \"reminder\" takes that away.", input: { properties: { ...ONE, new_title: str("Its new title.", { maxLength: 255 }), ...TASK, open_again: flag("true: a finished task is open again.") }, required: ["list", "id", "title"] } },
   { name: "finish_task", title: "Finish To Do tasks", run: finish, description: "Marks tasks of Microsoft To Do as finished.", input: { properties: { tasks: { type: "array", minItems: 1, maxItems: 50, items: { type: "object", properties: ONE, required: ["list", "id", "title"] }, description: "The tasks." } }, required: ["tasks"] } },
+  { name: "delete_task", title: "Delete a To Do task", del: true, run: removeTask, description: "Deletes a task for good. One that is done: finish_task.", input: { properties: { ...ONE, time_zone: TZ }, required: ["list", "id", "title"] } },
+  { name: "create_task_list", title: "Make a To Do list", run: newList, description: "Makes a new list in Microsoft To Do.", input: { properties: { name: str("Its name.", { maxLength: 200 }) }, required: ["name"] } },
 ];

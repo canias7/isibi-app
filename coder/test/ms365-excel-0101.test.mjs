@@ -21,8 +21,8 @@ const cell = (xml, ref) => (new RegExp("<c r=\"" + ref + "\"[^>]*?(?:/>|>([\\s\\
 const grid = (rows) => Object.fromEntries(rows.flatMap((r, i) => r.flatMap((v, k) => (v === null ? [] : [[String.fromCharCode(65 + k) + (i + 1), typeof v === "string" && v[0] === "=" ? { f: v, v: 0 } : v]]))));
 
 test("XL1 the tools: their names and words are short, reading ones and deleting ones say so, and none of the others", () => {
-  assert.equal(EXCEL_MORE.length, 27); assert.deepEqual(EXCEL_MORE.filter((t) => t.read).map((t) => t.name), ["excel_details", "excel_find"]); assert.deepEqual(EXCEL_MORE.filter((t) => t.del).map((t) => t.name), ["excel_clear", "excel_delete_sheet", "excel_delete_rows", "excel_delete_chart", "excel_delete_rules", "excel_delete_note"]);
-  for (const t of EXCEL_MORE) { assert.ok(t.description.length <= 180, t.name); assert.ok(t.title.length <= 36, t.name); for (const r of t.input.required) assert.ok(t.input.properties[r], t.name + "." + r); }
+  assert.equal(EXCEL_MORE.length, 28); assert.deepEqual(EXCEL_MORE.filter((t) => t.read).map((t) => t.name).sort(), ["excel_details", "excel_find", "find_workbooks"]); assert.deepEqual(EXCEL_MORE.filter((t) => t.del).map((t) => t.name), ["excel_clear", "excel_delete_sheet", "excel_delete_rows", "excel_delete_chart", "excel_delete_rules", "excel_delete_note"]);
+  for (const t of EXCEL_MORE) { assert.ok(t.description.length <= 180, t.name); assert.ok(t.title.length <= 36, t.name); for (const r of t.input.required || []) assert.ok(t.input.properties[r], t.name + "." + r); }
 });
 
 test("XL2 a new workbook, empty or with rows, for both kinds of account; never over one that is there", async () => {

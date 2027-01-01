@@ -20,17 +20,16 @@ import { sameServer } from "./coder-mcp.mjs";
 export const FIT_MAX = 3;
 const words = (s) => s.split(" ");
 
-// Other names a connector is known by (and the short form of one whose directory name is longer).
+// Other names a connector is known by (and the short form of one whose directory name is longer). Microsoft's all together: the three most used of its six (2027-01-01).
+const OFFICE = ["microsoft 365", "office 365", "m365"];
 const ALIASES = {
   "Jira and Confluence": ["jira", "confluence", "atlassian"], "ClickHouse Cloud": ["clickhouse"], "CockroachDB Cloud": ["cockroachdb"], "Typesense Cloud": ["typesense"], "Prisma Postgres": [],
   "Grafana Cloud": ["grafana"], "HeyGen HyperFrames": ["heygen"], "Lucid": ["lucidchart", "lucidspark"],
   "Cloudinary Assets": ["cloudinary"], "S&P Kensho": ["kensho"], "Fireflies.ai": ["fireflies"], "Otter.ai": ["otter notes", "otter transcripts"],
   "monday.com": ["monday board", "monday boards"], "Parallel Search": ["parallel ai"], "Cal.com": ["calcom"], "Hugging Face": ["huggingface"],
   "Meta Ads (Pipeboard)": ["meta ads", "facebook ads", "instagram ads"], "Google Ads (Pipeboard)": ["google ads", "adwords"], "Snapchat Ads (Pipeboard)": ["snapchat ads"], "TikTok Ads (Pipeboard)": ["tiktok ads"], "Adspirer": ["linkedin ads"],
-  "Microsoft 365": ["outlook email", "outlook emails", "outlook inbox", "outlook calendar", "outlook contacts", "microsoft outlook", "hotmail", "onedrive", "one drive", "onenote", "office 365", "m365", "microsoft excel", "microsoft word", "microsoft to do", "microsoft todo"],
+  "Outlook": ["outlook email", "outlook emails", "outlook inbox", "outlook contacts", "microsoft outlook", "hotmail", ...OFFICE], "Outlook Calendar": ["microsoft calendar"], "Excel": ["microsoft excel", ...OFFICE], "OneDrive": ["one drive", "microsoft word", "microsoft powerpoint", ...OFFICE], "Microsoft To Do": ["microsoft todo", "ms to do"],
 };
-// A name of one that is an ordinary word, beside its own name: with the words that make it the service, as in SOFT.
-const ALSO_SOFT = { "Microsoft 365": { Outlook: "email mail inbox calendar contact meeting event message" } };
 // Names that are ordinary words, with the words that make them the service.
 const SOFT = {
   Linear: "issue ticket backlog cycle project workspace team", Notion: "page database workspace doc note wiki table board", Sentry: "error issue release alert event crash failing", Stripe: "payment customer invoice subscription payout charge refund product dashboard balance",
@@ -38,13 +37,14 @@ const SOFT = {
   Framer: "site", Miro: "board diagram", Mercury: "transaction bank balance", Ramp: "card bill reimbursement expense", Plaid: "transaction", Paddle: "subscription transaction", Wise: "transfer balance recipient", Clerk: "user organization",
   Apollo: "contact lead prospect", Granola: "note meeting transcript", Fathom: "recording meeting note transcript", Amplitude: "chart event experiment", Expo: "build", Postman: "collection workspace", Greenhouse: "candidate job interview",
   Devin: "session", Attio: "record contact", "Common Room": "contact signal", "Monte Carlo": "alert lineage", "Better Stack": "log monitor incident uptime",
+  Outlook: "email mail inbox contact message folder", Excel: "online workbook",
   Consensus: "paper", Webflow: "site cms collection", Vanta: "control test vendor", Exa: "search", Tally: "form submission", Folk: "", Hex: "notebook", Buildkite: "build pipeline",
 };
 // Verbs and computer words: never by the name alone.
 const HARD = new Set(["Make", "Close", "Craft", "Resend", "Replicate", "Glide", "Jam", "Wave", "Port", "Socket", "Steel", "Mem", "Elastic", "Clay", "folk", "Outreach", "Dialer", "Bubble", "Chromatic", "Synapse", "Zine", "Guru", "Lucid", "Axiom", "You.com", "Parallel Search", "Financial Datasets", "Hive Intelligence"]);
 // Apps with no connector of their own in the directory, which Zapier reaches.
 const ZAPIER_APPS = { Gmail: ["gmail", "google mail"], "Google Calendar": ["google calendar", "gcal"], "Google Sheets": ["google sheets", "google sheet"], "Google Drive": ["google drive"], "Google Docs": ["google docs", "google doc"], "Google Contacts": ["google contacts"], Outlook: ["outlook email", "outlook emails", "outlook inbox", "outlook calendar", "microsoft outlook"], Slack: ["slack"], "Microsoft Teams": ["microsoft teams", "ms teams"], Discord: ["discord"], HubSpot: ["hubspot"], Salesforce: ["salesforce"], Dropbox: ["dropbox"], OneDrive: ["onedrive"], Asana: ["asana"], QuickBooks: ["quickbooks"] };
-const EMAIL = { app: "Gmail", like: /gmail|e-?mail|outlook|fastmail|microsoft 365/i }, CAL = { app: "Google Calendar", like: /calendar|outlook|microsoft 365/i };
+const EMAIL = { app: "Gmail", like: /gmail|e-?mail|outlook(?! calendar)|fastmail/i }, CAL = { app: "Google Calendar", like: /calendar|outlook/i };
 
 const SERVICE = new Set(words("connector connectors mcp integration integrations account workspace"));
 const FILLER = new Set([...SERVICE, ...words("tool tools app my the our a an to for in on of use open search find list get read please api connect with from and or")]);
@@ -88,8 +88,8 @@ const beside = (list, a, b, set) => { const p = list[a - 1], n = list[b + 1]; re
 const WAYS = new WeakMap();
 function waysOf(catalog) {
   if (WAYS.has(catalog)) return WAYS.get(catalog);
-  const list = catalog.flatMap((k) => [one(k), ...Object.entries(ALSO_SOFT[k.name] || {}).map(([n, own]) => ({ k, kind: "soft", own: new Set(words(own)), names: [n], more: [] }))]);
-  const w = { list, said: new Set(list.filter((e) => e.kind !== "hard").flatMap((e) => nameWords(e.names[0]))), zapier: catalog.find((k) => k.name === "Zapier") || null, more: new Set(list.flatMap((e) => e.more)) };
+  const list = catalog.map(one);
+  const w = { list, said: new Set(list.filter((e) => e.kind !== "hard").flatMap((e) => nameWords(e.names[0]))), zapier: catalog.find((k) => k.name === "Zapier") || null, more: new Set(list.flatMap((e) => [...e.names.map((n) => n.toLowerCase()), ...e.more])) };
   WAYS.set(catalog, w); return w;
 }
 const one = (k) => ({ k, kind: HARD.has(k.name) ? "hard" : Object.hasOwn(SOFT, k.name) ? "soft" : "plain", own: new Set(words(SOFT[k.name] || "").filter(Boolean)), names: [k.name.replace(/\s*\(.*\)$/, "")], more: ALIASES[k.name] || [] });
@@ -184,8 +184,10 @@ export function fitConnectors({ query = "", request = "", owned = [], have = [],
     if (called.some((n) => inQuery(q, n, "plain", new Set()))) app(name, like, 80);
     else if (said2.some((l) => called.some((n) => inRequest(l, n, "plain", new Set())))) app(name, like, 40);
   }
-  if (q.length && !(q.length === 1 && hits.size)) for (const n of needsQuery(q)) app(n.app, n.like, 70); // ("outlook" alone, with one of that name in the directory: that one)
-  for (const n of new Set(parts.flatMap(needsRequest))) app(n.app, n.like, 30);
+  // ("My Outlook calendar", with one of that name in the directory: that one, and no way round to another calendar. 2027-01-01.)
+  const named = (n) => [...hits.values()].some((h) => h.k.suite && n.like.test(h.k.name));
+  if (q.length && !(q.length === 1 && hits.size)) for (const n of needsQuery(q)) if (!named(n)) app(n.app, n.like, 70); // ("outlook" alone, with one of that name in the directory: that one)
+  for (const n of new Set(parts.flatMap(needsRequest))) if (!named(n)) app(n.app, n.like, 30);
   const out = [];
   for (const { k, score, apps } of hits.values()) {
     // (Two accounts of one app: the one that works counts, not the first in the list. 2026-12-30.)

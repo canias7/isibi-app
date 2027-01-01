@@ -378,7 +378,7 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
     return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : hit.includes(w) ? 5 : 0) + (stem(w).length > 2 && t.split(/[^a-z0-9]+/).some((x) => x.startsWith(stem(w))) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
   };
   const nameHit = (name) => hits(name).length > 0;
-  const aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? k.group + " " + k.about : ""; };
+  const textOf = (k) => k.group + " " + k.about + (k.find ? " " + k.find : ""), aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? textOf(k) : ""; };
   const ranked = (rows) => rows.map(([s, x]) => [s, x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   // (A name named wins: with "Linear" in the query, only connectors called Linear, not every one whose blurb says "issues".)
   const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name) || (k.company && nameHit(k.company)));
@@ -388,11 +388,13 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const have = new Set(owned.map((c) => c.name).filter(Boolean)), at = owned.filter((c) => c.url).map((c) => c.url);
   // (Nor one that shares only part of what another is named by: "ClickHouse Cloud" is not every company's Cloud.)
   const named = catalog.map((k) => hits(k.name + " " + (k.company || ""))), better = (h) => named.some((x) => x.length > h.length && h.every((w) => x.includes(w)));
-  const catHit = ranked(catalog.filter((k, i) => !(named[i].length && better(named[i])) && !have.has(k.name) && !at.some((u) => sameServer(u, k.url))).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
+  const catHit = ranked(catalog.filter((k, i) => !(named[i].length && better(named[i])) && !have.has(k.name) && !at.some((u) => sameServer(u, k.url))).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, textOf(k)) + (k.main ? 1 : 0) : 0, k]));
   // (One per company, its best match. Since 2026-12-16 the catalog has one entry per company anyway: "cloudflare docs" offers
   // Cloudflare. Pipeboard's four ad networks are four different connectors, so each counts on its own: cardKeyOf.)
   const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = cardKeyOf(k, catalog); if (seenCo.has(co)) return false; seenCo.add(co); return true; });
-  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
+  // (Five at most; where the best is one of several under one name, as Microsoft 365 is, all of those that fit. 2027-01-01.)
+  const suite = oneEach[0] && oneEach[0].suite, most = suite ? Math.max(5, oneEach.filter((k) => k.suite === suite).length) : 5;
+  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, most).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
 const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : ""; };
 

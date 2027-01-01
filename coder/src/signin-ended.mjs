@@ -19,6 +19,7 @@
 import { getJson, updateJson } from "./coder-store.mjs";
 import { connectorsNow, catalogEntryOf, signInHolds, accountsOf, accountForCall, sideOfChat } from "./coder-mcp.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
+import { OWN } from "./own-connectors.mjs";
 import { DUE_PREFIX, readSchedules, chatOf } from "./gloopy-schedules.mjs";
 import { CRON_DUE, TRIGGER_DUE, readCrons, readTriggers } from "./coder-schedules.mjs";
 import { readWatches } from "./gloopy-watches.mjs";
@@ -63,7 +64,8 @@ const EVERYDAY = new Set(["bubble", "circleback", "clay", "close", "craft", "dev
 const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether `text` names the connector. Its name as a whole; one that its person gave, or that is an everyday word, is taken more strictly. */
 export function named(c, text) {
-  const known = catalogEntryOf(c.url), t = String(text || "");
+  // (Outlook isn't named by "Outlook Calendar", which is another one under the same name. 2027-01-01.)
+  const known = catalogEntryOf(c.url), t = (known && known.suite ? OWN.filter((k) => k.suite === known.suite && k.name.length > known.name.length && k.name.includes(known.name)) : []).reduce((s, k) => s.replace(new RegExp(rx(k.name), "gi"), "…"), String(text || ""));
   const parts = (n) => String(n || "").replace(/\s*\([^)]*\)/g, "").split(/ and /).map((x) => x.trim()).filter((x) => [...x].length >= 3), its = [...parts(known && known.name), ...((known && known.also) || [])]; // (`also`: own-connectors.mjs)
   return [...new Set([...its, ...parts(c.name)])].some((n) => {
     const strict = !/\s/.test(n) && (!its.includes(n) || EVERYDAY.has(n.toLowerCase())), re = new RegExp("(^|[^\\p{L}\\p{N}_])" + rx(n) + "(?![\\p{L}\\p{N}_])", strict ? "gu" : "giu");

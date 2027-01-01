@@ -5,7 +5,8 @@
 // (ms365-book*.mjs), where only what has to change is changed. What others count on isn't deleted in either: for Excel at Microsoft the file is looked at first.
 import { Say } from "./own-words.mjs";
 import { part, quoted } from "./ms365-graph.mjs";
-import { fileBytes, placeFor, saveBytes } from "./ms365-files.mjs";
+import { fileAt, fileBytes, placeFor, saveBytes, placed, line, findShared } from "./ms365-files.mjs";
+import { zoneOf } from "./ms365-time.mjs";
 import { sheetOf, rangeOf, rangeName, colName, colNumber, cellsOf, openBook, COLS_MAX, ROWS_MAX } from "./ms365-office.mjs";
 import { bookAt, at, sheetsOf, bare, usedOf, rowsOf, changed, BOOK_MAX, KEPT, str, PATH, SHEET, ROWS } from "./ms365-excel.mjs";
 import { newBook, sheetName, addSheet, changeSheet, deleteSheet, copySheet } from "./ms365-book-sheets.mjs";
@@ -25,6 +26,17 @@ function lines(a) { if (!a.rows === !a.columns) throw new Say("Not done: give ei
 const big = (s) => s[0].toUpperCase() + s.slice(1);
 
 // ── WORKBOOKS AND SHEETS ──
+const BOOKS = /\.(?:xlsx|xlsm|xltx)$/i;
+/** Workbooks by their name or words, in a folder, others', or the last changed. (So Excel needs no OneDrive beside it. Microsoft's own list of lately used files gives nothing since November 2026.) */
+async function books(g, a) {
+  const n = a.count || 25, tz = zoneOf(a.time_zone, "UTC"), when = (x) => String(x.lastModifiedDateTime || ""); if (a.shared) { if (!a.query) throw new Say("Not done: say a word of its name too (\"query\")."); return findShared(g, a, BOOKS); }
+  if (a.folder) {
+    const f = await fileAt(g, a.folder); if (!f.folder && !f.root) throw new Say("“" + f.path + "” is a file, not a folder."); if (f.shared) throw new Say("Not done: for a shared folder ask for the link to the workbook itself."); const r = await g.list(f.at + "/children", { $top: 200, $select: "id,name,size,file,folder,lastModifiedDateTime" }, 500), up = f.path === "/" ? "" : f.path, word = String(a.query || "").toLowerCase(), l = r.items.filter((x) => x.name.toLowerCase().includes(word) && BOOKS.test(x.name)), dirs = r.items.filter((x) => x.folder);
+    return (l.length ? l.length + (l.length === 1 ? " workbook in “" : " workbooks in “") + f.path + "”. Times are in " + tz + ".\n" + l.slice(0, n).map((x) => line(x, up + "/" + x.name, tz)).join("\n") + (l.length > n ? "\n- and " + (l.length - n) + " more" : "") : "There are no workbooks in “" + f.path + "”" + (word ? " with that name" : "") + ".") + (dirs.length ? "\nFolders in it: " + dirs.slice(0, 50).map((x) => x.name).join(", ") + "." : "");
+  }
+  const r = await g.list("/me/drive/root/search(q=" + part(quoted(a.query || ".xlsx")) + ")", { $top: 200, $select: "id,name,size,file,folder,lastModifiedDateTime,parentReference,remoteItem" }, 200, { keep: (x) => BOOKS.test(x.name || ""), seen: 1000 }), l = [...r.items].sort((x, y) => when(y).localeCompare(when(x))).slice(0, n), out = []; for (const x of l) out.push(line(x, await placed(g, x), tz));
+  return out.length ? (a.query ? out.length + " found" : "The last changed") + (r.items.length > n || r.more ? " (there are more)" : "") + ". Times are in " + tz + ".\n" + out.join("\n") : a.query ? "No workbook was found for “" + a.query + "”." : "There are no workbooks in their OneDrive.";
+}
 async function create(g, a) {
   if (!/\.xlsx$/i.test(a.path)) throw new Say("Not done: a workbook’s name ends in .xlsx."); const rows = a.rows && a.rows.length ? rowsOf(a) : [], name = sheetName(a.sheet || "Sheet1"), { p } = await placeFor(g, a.path, false), b = await newBook({ name, rows });
   await saveBytes(g, p, null, b); return "Made the workbook " + q("/" + p.join("/")) + " with the sheet " + q(name) + (rows.length ? " and " + rows.length + (rows.length === 1 ? " row." : " rows.") : ", empty.");
@@ -176,6 +188,7 @@ async function details(g, a) { const { f } = await bookAt(g, a.path), x = await 
 // ── THE TOOLS ──
 const yes = (description) => ({ type: "boolean", description }), RANGE = str("The cells, like A1:D20."), ANY = ["string", "number"], ROWS_AT = str("Rows, like 5 or 5:7."), COLS_AT = str("Columns, like B or B:D."), COLOR = "like #1F4E79 or red", CHART = str("The chart's name, from excel_details."), SERIES = str("Whether each line or colour is a column or a row of the range. Left out: what fits.", { enum: ["columns", "rows"] }), tool = (name, title, run, description, properties, required, more = {}) => ({ name, title, ...more, run, description, input: { properties: { path: PATH, ...properties }, required: ["path", ...required] } }), DEL = { del: true }, READ = { read: true };
 export const EXCEL_MORE = [
+  { name: "find_workbooks", title: "Find workbooks", read: true, run: books, description: "Excel workbooks in the person's OneDrive: by words, in a folder, or the last changed when nothing is given. Gives their paths.", input: { properties: { query: str("Words in its name or in it."), folder: str("Only in this folder, like /Invoices."), shared: yes("true: other people's that were shared with the person. Needs words. For a personal account Microsoft gives only some; the link it was shared with always works."), count: { type: "integer", minimum: 1, maximum: 100, description: "How many at most (25 when left out)." }, time_zone: str("The person's time zone, like Europe/Lisbon.") } } },
   tool("excel_create", "Make a new workbook", create, "Makes an Excel workbook, empty or with first rows. Its folder has to be there.", { path: str("The new workbook, like /Invoices/2027.xlsx."), sheet: str("The name of its sheet. Left out: Sheet1."), rows: ROWS }, []),
   tool("excel_details", "See what a sheet has", details, "What a sheet has besides its cells: tables, filter, charts, colour rules, dropdowns and limits, notes, merged and frozen cells, protection.", { sheet: SHEET }, [], READ),
   tool("excel_find", "Find in a workbook", find, "Finds words or numbers in the cells and formulas of a workbook.", { find: str("What to look for."), sheet: str("Only this sheet. Left out: all."), match_case: yes("Capitals count."), whole_cell: yes("Only cells that are exactly this.") }, ["find"], READ),

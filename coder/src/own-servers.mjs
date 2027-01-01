@@ -8,15 +8,16 @@
 // A server: { title, version, instructions, tools, check(token, net), open(token, net) }. `check`: whether the sign-in works, asked before the tools are
 // listed. `open`: what its tools run with. A tool: { name, title, description, input, read?, del?, run(open, args) } → words, or { text, content }.
 // A tool's trouble is a Say, in plain words; a sign-in that was turned away a SignedOut, answered 401, so it is renewed once as for any connector.
-import { ownOf, MICROSOFT_URL } from "./own-connectors.mjs";
-import { microsoft365 } from "./ms365.mjs";
+import { ownOf } from "./own-connectors.mjs";
+import { MICROSOFT } from "./ms365.mjs";
 import { Say, SignedOut } from "./own-words.mjs";
 
-const SERVERS = new Map([[MICROSOFT_URL, microsoft365]]);
+// (By the last word of the connector's address.)
+const SERVERS = new Map(Object.entries(MICROSOFT));
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /** The server at this address as something to ask, or null when the address isn't one of ours: (init, { fetchFn }) → Response. */
-export function ownServer(url) { const k = ownOf(url), s = k && SERVERS.get(k.url); return s ? (init, net) => answer(s, init || {}, net || {}) : null; }
+export function ownServer(url) { const k = ownOf(url), s = k && SERVERS.get(k.url.split("/").pop()); return s ? (init, net) => answer(s, init || {}, net || {}) : null; }
 
 const json = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", ...headers } });
 const signIn = (status = 401) => json({ error: "sign in" }, status, { "www-authenticate": "Bearer error=\"invalid_token\"" });

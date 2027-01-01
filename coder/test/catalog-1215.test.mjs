@@ -82,7 +82,8 @@ test("CT2 logos: bundled with the page (no outside address), nearly every compan
     const p = PUB + "logos/" + f;
     total += statSync(p).size;
     assert.ok(statSync(p).size < 60_000, f);
-    if (f.endsWith(".svg")) { const t = readFileSync(p, "utf8"); assert.ok(/^<svg /.test(t) && !/<script|foreignObject|href=|\son\w+=|url\(/i.test(t), f); }
+    // (url(#…) is a colour of the picture itself, as Microsoft's have; any other address is refused. 2027-01-01.)
+    if (f.endsWith(".svg")) { const t = readFileSync(p, "utf8"); assert.ok(/^<svg /.test(t) && !/<script|foreignObject|href=|\son\w+=|url\((?!#[\w-]+\))/i.test(t), f); }
   }
   assert.ok(total < 1_500_000, "all logos " + total + " bytes");
   assert.match(read("public/logos/LICENSE.txt"), /Simple Icons/);

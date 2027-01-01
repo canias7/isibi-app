@@ -7,7 +7,7 @@ import { crc32 } from "./mate-skill-read.mjs";
 import { Say } from "./own-words.mjs";
 import { attr, colName, rangeOf, rangeName, openBook, sheetOf, relsOf } from "./ms365-office.mjs";
 
-const TO_COMPUTER = " Take the file to the computer (read_file with as “file”), change it there, and save it back with start_upload and \"replace\": true.";
+const TO_COMPUTER = " That has to be done on the computer: take the file there with OneDrive’s own tools, if OneDrive is connected, change it, and save it back in its place; or the person does it in Excel.";
 export const cant = (why) => new Say("Not done: " + why + "." + TO_COMPUTER);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // eslint-disable-next-line no-control-regex

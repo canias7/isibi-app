@@ -20,7 +20,7 @@ const clean = (s, n = 300) => String(s || "").replace(/\s+/g, " ").trim().slice(
 const LOST = "Microsoft’s answer was lost, so this may have been done. Look whether it was before trying again.";
 const WORDS = {
   MailboxNotEnabledForRESTAPI: "This Microsoft account has no Outlook mailbox that can be used here.", MailboxNotSupportedForRESTAPI: "This Microsoft account has no Outlook mailbox that can be used here.",
-  ErrorItemNotFound: "That isn’t there any more, or its id is wrong. Look for it again.", itemNotFound: "There is nothing at that place in OneDrive.", ErrorInvalidIdMalformed: "That id isn’t right. Use the id exactly as it was given.", ErrorInvalidId: "That id isn’t right. Use the id exactly as it was given.",
+  ErrorFolderExists: "A folder with that name is already there.", ErrorItemNotFound: "That isn’t there any more, or its id is wrong. Look for it again.", itemNotFound: "There is nothing at that place in OneDrive.", ErrorInvalidIdMalformed: "That id isn’t right. Use the id exactly as it was given.", ErrorInvalidId: "That id isn’t right. Use the id exactly as it was given.",
   nameAlreadyExists: "Something with that name is already there.", quotaLimitReached: "The OneDrive is full, so it was not saved.", resourceLocked: "Somebody has that file open, so it can’t be changed right now. Try again later.",
   ErrorQuotaExceeded: "The mailbox is full.", ErrorMessageSizeExceeded: "That mail is too big to send. Share the file with a link instead.", ErrorSendAsDenied: "This account isn’t allowed to send from that address.", ErrorInvalidRecipients: "One of the addresses can’t be used. Check them.",
   ErrorExceededMessageLimit: "Microsoft’s limit for sending mail from this account is reached. Try again tomorrow.", ErrorAccountSuspend: "Microsoft has paused sending from this account. Its owner has to sign in to Outlook and confirm who they are.", ErrorAccountSuspendShowTierUpgrade: "Microsoft has paused sending from this account. Its owner has to sign in to Outlook and confirm who they are.",
@@ -29,7 +29,7 @@ const WORDS = {
 function whyNot(status, j) {
   const e = (j && j.error) || {}, code = String(e.code || ""), said = clean(e.message), deep = String((e.innerError && e.innerError.code) || (e.innererror && e.innererror.code) || "");
   const known = WORDS[code] || WORDS[deep]; if (known) return known;
-  if (status === 403) return "Microsoft doesn’t let this account do that" + (said ? " (it said: " + said + ")" : "") + ". For a work account its company may have switched it off.";
+  if (status === 403) return "Microsoft doesn’t let this account do that" + (said ? " (it said: " + said + ")" : "") + ". If a permission wasn’t given when it was connected, connecting it again under Connectors asks for it. For a work account its company may have switched it off.";
   if (status === 404) return "That isn’t there. Look for it again" + (said ? " (Microsoft said: " + said + ")" : "") + ".";
   if (status === 409) return "Something is already there, or it was changed at the same moment. Look again" + (said ? " (Microsoft said: " + said + ")" : "") + ".";
   if (status === 412) return "It was changed by somebody else meanwhile, so nothing was replaced. Read it again first.";
