@@ -312,7 +312,7 @@ export function pushesFor(events, meta, now = Date.now()) {
     else if (e.type === "runask") out.push({ kind: "actions", title: who + " asks to run a command" + tail, body: Array.isArray(e.paths) && e.paths.length ? "It would change " + e.paths.slice(0, 3).map(String).join(", ") + "." : "It is over 10,000 characters." });
     // A STEP WAITING ON THE OWNER'S YES (the permission modes, 2026-11-09; Claude Code's push "when Claude needs your input"):
     // a command, a file, a web page, or the plan to approve.
-    else if (e.type === "permission") out.push({ kind: "actions", title: (e.tool === "plan" ? who + "'s plan is ready" : who + " needs your approval") + tail, body: permissionLine(e) });
+    else if (e.type === "permission") out.push({ kind: "actions", title: (e.tool === "plan" ? who + "'s plan is ready" : who + " needs your OK") + tail, body: permissionLine(e) });
     // A CONNECTOR'S QUESTION FOR THE OWNER (MCP elicitation; Claude Code's cloud says "Claude needs your input" and "Answer the
     // MCP server's question to continue"), and which connector asks.
     else if (e.type === "elicit") out.push({ kind: "actions", title: who + " needs your input" + tail, body: (e.connector ? String(e.connector).slice(0, 80) : "A connector") + (e.mode === "url" ? " asks you to open a page." : " asks you something.") + " Answer it to continue." });

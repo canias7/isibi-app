@@ -75,7 +75,7 @@ test("NT1 a chat not on screen: an approval, a question and the finish are told 
   await s.say(id, [{ type: "permanswer", pid: "q1", choice: "a" }, { type: "done", text: "Done." }], "done"); await s.until(3);
   const got = await s.quiet();
   assert.equal(got.length, 3, got.join("\n"));
-  assert.match(got[0], /^Coder needs your approval · .+ \| Run npm test$/);
+  assert.match(got[0], /^Coder needs your OK · .+ \| Run npm test$/);
   assert.match(got[1], /^Coder needs your answer · .+ \| Which one\? \(and 2 more\)$/);
   assert.match(got[2], /^Coder finished · Run local-n1 \| Open the chat to see what it did\.$/);
   assert.deepEqual(s.errors, []);

@@ -259,7 +259,7 @@ test("O8 a desktop app from before the places, and a browser: nothing of it", { 
   assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains("gf-one"), typeof window.gfOne, !!document.querySelector(".gf-places, .gf-soon")]), [false, "undefined", false]);
   assert.equal(await p.isVisible("#cdSideMore"), true); assert.equal((await box(p, "#gfSideWrap")).t, 0);
   assert.equal(await p.$("#cdVoiceMode"), null, "a running chat has no voice button today");
-  await p.click(".gf-item[data-chat='local-w']"); await p.waitForSelector("#cdVoiceMode"); await p.click("#cdVoiceMode"); assert.equal(await p.innerText(".cd-vmode-tip"), "Voice mode is coming soon");
+  await p.click(".gf-item[data-chat='local-w']"); await p.waitForSelector("#cdVoiceMode"); await p.click("#cdVoiceMode"); assert.equal(await p.innerText(".mks-toast"), "Voice mode is coming soon");
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); assert.equal(await p.$("#cdSetVmVoice"), null);
   assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Help"]);
   await ctx.close();

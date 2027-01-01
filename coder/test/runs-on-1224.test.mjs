@@ -110,7 +110,7 @@ test("RO1 the desktop app: Coder starts on Local, the menu says Runs on with a t
     await p.click('[data-ro-btn="coder"]');
     const m = await ro(p);
     assert.equal(m.head, "Runs on");
-    assert.deepEqual(m.rows, [["Local", "true", false, "On this computer", ""], ["Cloud", "false", false, "Works with the app closed", ""]]);
+    assert.deepEqual(m.rows, [["Cloud", "false", false, "Keeps working with your computer off", ""], ["Local", "true", false, "Works on this computer and its files", ""]]);
     assert.deepEqual(await inside(p), []);
     await shot(p, "desktop-coder-picker-" + tag);
     await p.keyboard.press("Escape"); assert.equal((await ro(p)).rows.length, 0);
@@ -226,7 +226,7 @@ test("RO5 cloud chats off: the website and the phone say so before anything is t
   await o.newChat();
   assert.equal((await ro(p)).on, "Local", "a choice kept from before does not lead to a place that is not there");
   await p.click('[data-ro-btn="coder"]');
-  assert.deepEqual((await ro(p)).rows[1], ["Cloud", "false", true, "Not on yet", ""]);
+  assert.deepEqual((await ro(p)).rows[0], ["Cloud", "false", true, "Not on yet", ""]);
   await shot(p, "desktop-off");
   await p.keyboard.press("Escape"); await p.fill("#cdNlIn", "Fix the cart"); await p.press("#cdNlIn", "Enter");
   await p.waitForFunction(() => window.__calls.some((c) => c[0] === "start"));

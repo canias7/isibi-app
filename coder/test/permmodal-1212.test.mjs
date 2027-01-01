@@ -203,7 +203,7 @@ test("PM5 a notification is sent when an ask comes and the window is not in fron
     await p.waitForSelector(".gf-askc.is-live", { timeout: 10000 });
     await p.waitForFunction(() => window.__notes.length > 0, null, { timeout: 10000 });
     const notes = await p.evaluate(() => window.__notes);
-    assert.match(notes[0].title, /^Coder needs your approval/);
+    assert.match(notes[0].title, /^Coder needs your OK/);
     assert.equal(notes[0].body, "Run npm test");
     assert.equal(notes[0].tag, "local-hk1");
     if (SHOT) writeFileSync(SHOT + "/5-notification-log.json", JSON.stringify(notes, null, 2));

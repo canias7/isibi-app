@@ -430,6 +430,8 @@ test("LE11 browser: Memory lists and opens the chat folder's memories from the c
     await p.waitForFunction(() => /2 memories/.test((document.querySelector(".cd-mem-menu") || {}).textContent || ""), null, { timeout: 10000 });
     const menu = await p.textContent(".cd-mem-menu");
     assert.match(menu, /On this computer[\s\S]*shop[\s\S]*2 memories[\s\S]*blog[\s\S]*No memories yet/);
+    // (Its heading is written as every small menu's, not in capitals. 2027-01-01.)
+    assert.equal(await p.$eval(".cd-mem-menu .cd-mem-group", (e) => getComputedStyle(e).textTransform + " " + getComputedStyle(e).fontSize), "none 12.5px");
     assert.doesNotMatch(menu, /Saved by repository|ana\/old-site/);
     await shot(p, "memory-menu");
     assert.deepEqual(await p.evaluate(() => window.__memSaved), []);

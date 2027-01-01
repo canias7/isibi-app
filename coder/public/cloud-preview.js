@@ -14,7 +14,7 @@
   const at = () => '/projects/' + encodeURIComponent(V.id) + '/preview';
   const SVG = (d) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const button = (p) => { if (!cloud(p) || !H) return ''; const on = V.open && V.id === p.id; return '<button type="button" class="cd-hbtn cd-term-btn cv-btn' + (on ? ' is-sel' : '') + '" id="cvBtn" data-cv="toggle" aria-label="Preview" data-tip="Preview" aria-pressed="' + on + '">' + H.icon + '</button>'; };
-  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="cv-item" data-cv="toggle">Preview</button>');
+  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="cv-item" data-cv="toggle">' + (window.gfIcon ? window.gfIcon('globe', 16) : '') + 'Preview</button>');
 
   function pane() {
     let el = $('cvPane'); if (el) return el;

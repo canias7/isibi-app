@@ -209,7 +209,7 @@
     if (f.errs.name || f.errs.when || f.errs.text) focusField(f, f.errs.name ? 'name' : f.errs.when ? 'when' : 'text');
     return null;
   }
-  const discard = (f) => (!dirty(f) || !X.sure ? Promise.resolve(true) : X.sure(f.start.name ? 'Discard your changes?' : 'Discard this skill?', 'What you typed here is not saved.', 'Discard'));
+  const discard = (f) => (!dirty(f) || !X.sure ? Promise.resolve(true) : X.sure('Leave without saving?', f.start.name ? 'Your changes will be lost.' : 'What you typed will be lost.', 'Leave', false, 'Keep editing'));
   /** A press on a form's own buttons; Cancel and Save go on in `f.done(saved | null)`, which the place it is in sets. */
   async function formAct(act, f) {
     if (!f || f.busy) return;

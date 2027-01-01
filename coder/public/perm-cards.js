@@ -53,7 +53,7 @@
   function all({ g, label, now, open, can }) {
     const at = ' data-g="' + esc(g) + '"', word = ALL.find((x) => x[0] === now)[1];
     return '<span class="mcx-sel"><button type="button" class="mcx-sb" data-cx="group"' + at + ' aria-haspopup="menu" aria-expanded="' + !!open + '" aria-label="' + esc(label) + ', all at once: ' + word + '"><span>' + word + '</span>' + line(DOWN, 14) + '</button>' +
-      (open ? '<div class="mcx-menu" role="menu" aria-label="' + esc(label) + '">' + ALL.filter((x) => x[0] || !now).map(([v, w]) => '<button type="button" role="menuitemradio" tabindex="-1" data-cx="pick"' + at + ' data-v="' + v + '" aria-checked="' + (v === now) + '"' + (v && can && !can.includes(v) ? ' disabled' : '') + '><span>' + w + '</span>' + (v === now ? line('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14) : '') + '</button>').join('') + '</div>' : '') + '</span>';
+      (open ? '<div class="mcx-menu gf-menu" role="menu" aria-label="' + esc(label) + '">' + ALL.filter((x) => x[0] || !now).map(([v, w]) => '<button type="button" role="menuitemradio" tabindex="-1" data-cx="pick"' + at + ' data-v="' + v + '" aria-checked="' + (v === now) + '"' + (v && can && !can.includes(v) ? ' disabled' : '') + '><span>' + w + '</span>' + (v === now ? line('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14) : '') + '</button>').join('') + '</div>' : '') + '</span>';
   }
   /** A menu just opened: on what is chosen now, and in sight. */
   function menuUp(m) { (m.querySelector('[aria-checked="true"]') || m.querySelector('button:not(:disabled)')).focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest' }); }

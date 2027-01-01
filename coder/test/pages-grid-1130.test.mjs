@@ -23,7 +23,8 @@ const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 test("PG1 the card styles live under #gfApp, with dark ones, and no product names in the cards", () => {
-  for (const c of ["cd-pgc-grid", "cd-pgc-prev", "cd-pgc-frame", "cd-pgc-more", "cd-pgc-menu", "cd-pgc-mi"]) assert.match(CSS, new RegExp("#gfApp \\." + c + "\\b"), c);
+  for (const c of ["cd-pgc-grid", "cd-pgc-prev", "cd-pgc-frame", "cd-pgc-more", "cd-pgc-menu"]) assert.match(CSS, new RegExp("#gfApp \\." + c + "\\b"), c);
+  assert.match(JS, /"cd-pgc-menu gf-menu"/); // (its rows are the small menus' own, mate-skills.css: 2027-01-01)
   assert.ok(!/^\.cd-pgc/m.test(CSS), "every card rule is scoped");
   assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8"), /\.cd-pgc-more/);
   const part = JS.slice(JS.indexOf("async function showPagesList"), JS.indexOf("async function showSchedule"));
@@ -92,8 +93,8 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130.png") });
     await page.click('[data-pg-more="pcanias00001"]');
     const items = await page.$$eval(".cd-pgc[data-pg='pcanias00001'] .cd-pgc-menu:not([hidden]) .cd-pgc-mi", (l) => l.map((b) => b.textContent));
-    assert.deepEqual(items, ["Share", "Copy link", "Open in new tab", "Pin", "Versions", "Pause replies", "Delete"]);
-    assert.equal(await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).color)(document.querySelector(s_), a_), ['[data-pg-del="pcanias00001"]', null]), "rgb(180, 35, 24)");
+    assert.deepEqual(items, ["Open in new tab", "Share", "Copy link", "Pin", "Versions", "Pause replies", "Delete"]);
+    assert.equal(await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).color)(document.querySelector(s_), a_), ['[data-pg-del="pcanias00001"]', null]), "rgb(200, 48, 44)");
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130-menu.png") });
     // Escape closes it.
     await page.keyboard.press("Escape");

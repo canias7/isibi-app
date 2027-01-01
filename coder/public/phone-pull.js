@@ -95,8 +95,8 @@
     say(ok ? 'Up to date' : ''); if (ok === false) line('Couldn’t reload. Check your connection and try again.');
   }
   let mine = null, lineT = 0;
-  /** The one line at the bottom (as the apps' own, phone-app.js); '' takes ours away. */
-  function line(text) { clearTimeout(lineT); if (mine) mine.remove(); mine = null; if (!text) return; const was = D.querySelector('.gf-ph-toast'); if (was) was.remove(); mine = D.createElement('div'); mine.className = 'gf-ph-toast'; mine.setAttribute('role', 'status'); D.body.append(mine); mine.textContent = text; lineT = setTimeout(line, 4500, ''); }
+  /** The one black note (mate-skills.js), as the apps' own (phone-app.js); '' takes ours away. */
+  function line(text) { clearTimeout(lineT); if (mine) mine.remove(); mine = null; if (!text) return; mine = W.MateSkills.ui.toast(text, true, { cls: 'gf-ph-toast' }); lineT = setTimeout(line, 5000, ''); }
   // (Another place opened while it reads: what was moved is back at once, and the answer still lands in its list.)
   const left = () => { if (busy && !busy.p.still()) { const p = busy.p; busy = null; say(''); clear(p); } if (T && T.on && !T.p.still()) { const p = T.p; off(); clear(p); } };
   ['gf:list', 'gf:page', 'gf:agent', 'gf:route', 'gf:ph'].forEach((k) => W.addEventListener(k, () => { left(); setTimeout(left, 0); }));

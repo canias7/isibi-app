@@ -23,14 +23,15 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.match(PAGE, /What do you want to work on\?/);
   assert.match(PAGE, /placeholder="Search environments"/);
   assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
-  assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
+  assert.match(PAGE, /id="cdNlNewEnv">' \+ PLUS_IC \+ '<span>New environment<\/span>/);
   assert.doesNotMatch(PAGE, /id="cdNlNoFolder"/);
   assert.match(PAGE, /id="cdNlOpenFolder" data-tip="' \+ esc\(on \? L\.pick : 'Open a folder on this computer'\) \+ '"/); // (one button in the middle, 2026-12-24)
   assert.equal(/cd-nl[^\n]*SSH/.test(PAGE), false, "no SSH entry");
   assert.equal(/cd-nl-foldmenu[^\n]*Recent/.test(PAGE), false, "no Recent in the folder menu");
   assert.match(PAGE, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
   assert.match(PAGE, /if \(!n\.folder\) \{ if \(!sf\) return no\(NO_FOLDER_TEXT\);/);
-  for (const s of [".cd-nl-menu", ".cd-nl-chip", ".cd-nl-item"]) { assert.ok(CSS.includes("#gfApp " + s), s); assert.ok(DARK.includes("#gfApp " + s), "dark " + s); }
+  for (const s of [".cd-nl-menu", ".cd-nl-chip", ".cd-nl-item"]) { assert.ok(CSS.includes("#gfApp " + s), s); }
+  assert.ok(DARK.includes("#gfApp .cd-nl-chip"), "dark chips"); // (the menus take their colours, light and dark, from the one rule every small menu has: mate-skills.css)
 });
 
 // ── IN CHROMIUM, the desktop bridge stubbed ──────────────────────────────────────────────────────────────────────────────

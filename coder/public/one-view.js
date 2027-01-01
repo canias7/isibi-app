@@ -149,7 +149,7 @@
     },
     stop: () => { Promise.resolve(one.voice('stop')).catch(() => {}); turned(false); },
   };
-  function tip(text) { const f = document.querySelector('#gfApp .cd-compose'); if (!f) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = text; f.appendChild(t); setTimeout(() => t.remove(), 3500); }
+  const tip = (text) => window.MateSkills.ui.toast(text, true);
   /** A dictation going on (here, or in split view's other pane) stops, its words kept in its box. */
   async function quietDictation() {
     const ws = [window]; for (const f of document.querySelectorAll('iframe')) { try { if (f.contentWindow.gfDictation) ws.push(f.contentWindow); } catch (e) { /* not ours */ } }

@@ -37,7 +37,7 @@
   new MutationObserver(() => { for (const x of T.tabs) if (x.xt) x.xt.options.theme = theme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   const button = (p) => { if (!cloud(p) || !H) return ''; const on = T.open && T.id === p.id; return '<button type="button" class="cd-hbtn cd-term-btn ct-btn' + (on ? ' is-sel' : '') + '" id="ctBtn" data-ct="toggle" aria-label="Terminal" data-tip="Terminal (Ctrl+`)" aria-pressed="' + on + '">' + H.icon + '</button>'; };
-  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="ct-item" data-ct="toggle">Terminal</button>');
+  const menuItem = (p) => (!cloud(p) || !H ? '' : '<button type="button" role="menuitem" class="ct-item" data-ct="toggle">' + (window.gfIcon ? window.gfIcon('term', 16) : '') + 'Terminal</button>');
   const cur = () => T.tabs.find((x) => x.id === T.cur) || null;
 
   let lib = null;
@@ -273,7 +273,7 @@
   }
   function menu(x, cx, cy) {
     document.querySelectorAll('.cd-tp-ctx').forEach((m) => m.remove());
-    const m = document.createElement('div'), key = (l) => (MAC ? '⌘' : 'Ctrl+Shift+') + l; m.className = 'cd-tp-ctx'; m.setAttribute('role', 'menu');
+    const m = document.createElement('div'), key = (l) => (MAC ? '⌘' : 'Ctrl+Shift+') + l; m.className = 'cd-tp-ctx gf-menu'; m.setAttribute('role', 'menu');
     m.innerHTML = [['copy', 'Copy', key('C'), !x.xt.hasSelection()], ['paste', 'Paste', key('V')], ['all', 'Select all', key('A')], ['find', 'Find', key('F')], ['clear', 'Clear', key('K')]].map(([a, l, k, off]) => '<button type="button" role="menuitem" data-a="' + a + '"' + (off ? ' disabled' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('');
     document.body.append(m); const r = m.getBoundingClientRect(); m.style.left = Math.min(cx, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(cy, innerHeight - r.height - 8) + 'px';
     const end = () => { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', out, true); }, away = (e) => { if (!m.contains(e.target)) end(); }, out = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(); x.xt.focus(); } };

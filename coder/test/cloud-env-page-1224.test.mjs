@@ -87,6 +87,8 @@ for (const [where, dark] of [["web", false], ["web", true], ["desktop", false], 
     await now("Shop tools"); // (a new one is the one picked)
     await menu(); assert.deepEqual(await words(p, NAMES), ["Default", "Shop tools"]);
     await shot(p, "menu-" + tag); assert.deepEqual(await fits(p, ph ? ".cs" : ".ce-menu"), []);
+    // (The tick of the one that is picked stands beside its pencil, never on it. 2027-01-01.)
+    if (!ph) assert.ok(await p.evaluate(() => { const r = document.querySelector('.ce-menu [aria-checked="true"]'), t = r.querySelector(".gf-ro-ck").getBoundingClientRect(), e = r.parentNode.querySelector(".ce-pen").getBoundingClientRect(); return t.width > 8 && t.right <= e.left; }));
     await p.click(ph ? '.cs [data-envedit^="shop-tools"]' : ".ce-row:nth-child(2) .ce-pen"); await p.waitForSelector("#ceName");
     assert.equal(await p.inputValue("#ceHosts"), "api.example.com\n*.example.org"); assert.match(await p.textContent(".ce-veil"), /Not used, because the computer sets it itself: PATH/); assert.match(await p.textContent("#ceWhen"), /about a minute[^]*next message[^]*only in new chats/);
     await p.click('[data-f="keyadd"]'); await p.fill("#ceKHost", "https://api.shop.dev/v1"); await p.click('[data-f="keysave"]'); assert.match(await p.textContent("#ceKErr"), /Paste the key/);

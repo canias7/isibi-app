@@ -90,8 +90,18 @@
   /** A question whose answer no longer matters goes, as if it was answered no. */
   const hush = () => [...open].forEach((L) => { if (L.box.getAttribute('role') === 'alertdialog') L.close(true); });
   let toastT = 0;
-  /** A word at the bottom, for two seconds; `no`: about something that was not done, a little longer. */
-  function toast(t, no) { D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast'; e.setAttribute('role', 'status'); D.body.append(e); e.innerHTML = (no ? '' : svg(I.ok, 17, 2.2)) + '<span>' + esc(t) + '</span>'; clearTimeout(toastT); toastT = setTimeout(() => e.remove(), no ? 5000 : 2000); }
+  /** THE ONE SHORT BLACK NOTE (2027-01-01): Coder's, the Mates' and the phone apps'. At the bottom, over the box you write in where there is one.
+   *  Something done has a tick and stays two seconds; a whole sentence, or something not done (`no`), five. `o`: act and fn, one thing to press; cls, whose it is. */
+  function toast(t, no, o = {}) {
+    D.querySelectorAll('.mks-toast').forEach((x) => x.remove()); const e = D.createElement('div'); e.className = 'mks-toast' + (o.cls ? ' ' + o.cls : ''); e.setAttribute('role', 'status'); overBox(e); D.body.append(e);
+    e.innerHTML = (no ? '' : svg(I.ok, 17, 2.2)) + '<span>' + esc(t) + '</span>'; if (o.act) { const b = D.createElement('button'); b.type = 'button'; b.textContent = o.act; b.onclick = () => { e.remove(); o.fn(); }; e.append(b); }
+    clearTimeout(toastT); toastT = setTimeout(() => e.remove(), no || o.act || String(t).length > 36 ? 5000 : 2000); return e;
+  }
+  /** Where a note stands: over the chat's own box when nothing lies on it, else at the bottom (mate-skills.css). */
+  function overBox(e) {
+    for (const f of D.querySelectorAll('.cd-compose, .mg-box')) { const r = f.getBoundingClientRect(), x = r.left + r.width / 2, at = r.width > 1 && r.height > 1 && D.elementFromPoint(x, r.top + r.height / 2); if (!at || !f.contains(at)) continue; const line = [...f.parentNode.querySelectorAll(':scope > :is(.cd-bgline, .cd-goalbar, .cd-loopline)')].map((l) => l.getBoundingClientRect()).filter((l) => l.height > 1); // (and over a line that stands on it, such as "2 running tasks")
+      Object.assign(e.style, { left: x + 'px', bottom: innerHeight - Math.min(r.top, ...line.map((l) => l.top)) + 10 + 'px', marginLeft: 0 }); return; }
+  }
 
   // WHAT IS CODER'S OWN IN THE SKILLS PART (2026-12-27; src/coder-skills-page.mjs): a skill is typed as /name, so that is how it is written, and its name is
   // made one that can be typed when it is saved. Go Farther's 21 stand beside the person's own, and can only be switched off.
@@ -235,7 +245,7 @@
       if (words.length && (m || V.skills.length)) return '<p class="mks-none" role="status">Nothing found for ' + esc(quoted(V.q[V.tab].trim())) + '.</p>';
       return m ? '<p class="mks-none" role="status">There is nothing in the Marketplace yet.</p>' : '<div class="mks-none"><p><b>No skills yet</b></p><p>A skill tells your Mates how you want something done.</p><button type="button" class="mks-b" data-mks="market">See the Marketplace</button></div>';
     }
-    const menuHTML = () => { const k = sortOf(V.tab); return '<div class="mks-menu" role="menu" aria-label="Sort by">' + SORTS[V.tab].map(([v, n]) => '<button type="button" role="menuitemradio" tabindex="-1" aria-checked="' + (v === k) + '" data-mks="sort" data-id="' + v + '">' + n + (v === k ? svg(I.ok, 16, 2.2) : '') + '</button>').join('') + '</div>'; };
+    const menuHTML = () => { const k = sortOf(V.tab); return '<div class="mks-menu gf-menu" role="menu" aria-label="Sort by">' + SORTS[V.tab].map(([v, n]) => '<button type="button" role="menuitemradio" tabindex="-1" aria-checked="' + (v === k) + '" data-mks="sort" data-id="' + v + '">' + n + (v === k ? svg(I.ok, 16, 2.2) : '') + '</button>').join('') + '</div>'; };
     function listHTML() {
       const m = V.tab === 'market', s = SORTS[V.tab].find((x) => x[0] === sortOf(V.tab)), what = m && !C ? 'Search the Marketplace' : 'Search', bare = C && m && !V.market.length; // (`bare`: nothing to put in an order)
       return '<div class="mks-head is-' + V.tab + (!m && V.skills && !V.skills.length ? ' is-none' : '') + '"><div class="mks-tabs" role="tablist" aria-label="Your skills or ' + (C ? MARKET : 'the Marketplace') + '">' + [['yours', 'Yours'], ['market', MARKET]].map(([k, n]) => '<button type="button" role="tab" data-mks="' + k + '" aria-selected="' + (V.tab === k) + '"' + (V.tab === k ? '' : ' tabindex="-1"') + '>' + n + '</button>').join('') + '</div>' +
@@ -493,5 +503,5 @@
     if (skill && first) first.then(() => { const w = String(skill).toLowerCase(), s = alive() && !V.at && !V.edit && !pop && (V.skills || []).find((x) => x.name.toLowerCase() === w); if (s) goOpen(s.id); });
     return page;
   }
-  window.MateSkills = { hub, bolded, ui: { layer, ask, toast, head, above, SHUT } };
+  window.MateSkills = { hub, bolded, ui: { layer, ask, toast, overBox, head, above, SHUT } };
 })();

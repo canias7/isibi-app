@@ -96,5 +96,5 @@ test("WC7 every button of the pages is round, whatever page it is on", () => {
 
 test("WC8 a yes is red only where something is gone for good", () => {
   const js = src("coder.js"), asks = [...js.matchAll(/askSure\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)"|`([^`]*)`)[\s\S]{0,700}?\)(?=\)|;| \?| &&|\s)/g)].map((m) => m[0]);
-  for (const [words, black] of [["Trust this folder?", true], ["Turn on Remote Control?", true], ["Discard", false]]) { const l = asks.filter((a) => a.includes(words)); assert.ok(l.length, "asked: " + words); for (const a of l) assert.equal(/, true\)$/.test(a), black, a.slice(0, 200)); }
+  for (const [words, black] of [["Trust this folder?", true], ["Turn on Remote Control?", true], ["Leave without saving?", false]]) { const l = asks.filter((a) => a.includes(words)); assert.ok(l.length, "asked: " + words); for (const a of l) assert.equal(/, true\)$/.test(a), black, a.slice(0, 200)); }
 });

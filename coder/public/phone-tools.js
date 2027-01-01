@@ -81,7 +81,7 @@
     // (The answer is what tells Mate it is done, so a lost one is sent again.)
     let told = false;
     for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { told = r.status === 200; break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
-    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. ' + who(a) + ' will go on.' : 'Done on this phone, but ' + who(a) + ' did not hear of it.');
+    if (fromCard) A.toast(body.error ? 'That did not work.' : told ? 'Done. ' + who(a) + ' will go on.' : 'Done on this phone, but ' + who(a) + ' did not hear of it.', '', null, !body.error && told);
     else if (!told && a.act === 'photo.ask' && !body.error) A.toast('That photo did not reach ' + who(a) + '.');
     if (body.error === 'denied') A.toast('This phone does not let Go Farther use that.', 'Open Settings', () => quiet(N.openSettings()));
     soon();
