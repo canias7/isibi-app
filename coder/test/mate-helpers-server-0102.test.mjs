@@ -171,3 +171,12 @@ test("MHS10 money: every answer and every search of each helper is counted on th
   const big = PLAN.finishOver, b = await go(big * 2.5, big); assert.ok(b.refused > 0); assert.ok(b.asked < a.asked, b.asked + " of " + a.asked); assert.equal(b.spent, b.asked * big);
   const told = b.out ? JSON.stringify(b.out.messages) + String(b.out.text || "") : String(b.err && b.err.message); assert.match(told, /plan/i, told.slice(-600));
 });
+
+test("MHS11 in a group: a Mate that gives its part to helpers answers the group once, with what they found", async (t) => {
+  const r = await mates(t, { main: (w, q) => (/Started 2 helpers/.test(String(q.messages.at(-1).content)) ? say("Half of it.") : /helpers? (?:is|are) done/.test(w) ? ([1, 2].every((n) => JSON.stringify(q.messages).includes("Found: part " + n)) ? say("Both parts are here.") : say("One so far.")) : say("", [call("helpers", { tasks: [{ name: "One", task: "part 1" }, { name: "Two", task: "part 2" }] }, "h1")])),
+    helper: async (task) => { const n = (/part (\d)/.exec(task) || [])[1]; await sleep(n === "1" ? 200 : 500); return say("Found: part " + n); } });
+  const ids = []; for (const [name, job] of [["Rosa", "Flights"], ["Money", "Spending"]]) ids.push((await r.json("gloopy/chats", { method: "POST", body: { name, job } })).project.id);
+  const at = "gloopy/groups/" + (await r.json("gloopy/groups", { method: "POST", body: { name: "Trip", members: ids } })).group.id; await r.json(at + "/message", { method: "POST", body: { text: "@Rosa find both parts" } });
+  const g = await until(async () => { const x = await r.json(at); return !x.group.now && !x.group.queue.length ? x : null; }); assert.ok(g, "it ended");
+  const all = JSON.stringify(g); assert.match(all, /Both parts are here\./); assert.doesNotMatch(all, /Half of it|One so far/, "no half answer in the group"); assert.equal((await r.bg("", ids[0])).background.filter((x) => !x.ended).length, 0);
+});
