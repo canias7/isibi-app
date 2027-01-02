@@ -157,7 +157,7 @@ test("MHS10 money: every answer and every search of each helper is counted on th
       asked++; const b = JSON.parse(o.body), all = JSON.stringify(b), own = /You are one of Mate's helpers/.test(all), done = (k) => all.includes('"' + k + '"') && /function_call_output/.test(all); if (own) helperAsks++; let out;
       if ((b.tools || []).some((t) => t.type === "web_search")) out = text("Result: fine."); else if (!own && /progress summary/.test(all)) out = text("Working"); else if (!own && (b.tools || []).length < 2) out = text('{"decision":"allow","kind":"none","why":""}');
       else if (own) out = done("function_call_output") ? text("Found it.") : use("web_search", { query: "hotels" }); else out = done("function_call_output") ? text("All done.") : use("helpers", { tasks: ["One", "Two", "Three"].map((name) => ({ name, task: "look up " + name })) });
-      return new Response(JSON.stringify({ model: "grok-4.7", status: "completed", output: [out], usage: { input_tokens: 100, output_tokens: 9, cost_in_usd_ticks: COST } }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ model: b.model, status: "completed", output: [out], usage: { input_tokens: 100, output_tokens: 9, cost_in_usd_ticks: COST } }), { status: 200, headers: { "content-type": "application/json" } });
     };
     const fetchFn = async (u, o) => { const r = await metered(env, "u1", { fetchFn: ai, who: "mate", turn: "t1" })(AI_URL, o); if (r.status === 402) refused++; return r; };
     const send = coderSend({}, { via: { url: "https://w.example/api/coder/model", headers: {} }, fetchFn, wait: async () => {} });
