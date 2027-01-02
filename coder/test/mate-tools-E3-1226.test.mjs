@@ -45,8 +45,10 @@ test("MW2 round a row: the command, the other tool, a helper and a run with nobo
     await r.press(x.card, "deny"); await r.set({ t_write: "allow" });
     // A helper: what is on Ask or Never is not done by it either.
     for (const [mode, re] of [["deny", NEVER], ["ask", /a helper can't ask/]]) {
-      await r.set({ t_fetch: mode, t_read: mode }); r.helper = [tool(["web_fetch", { url: "https://a.example/x", prompt: "what" }]), tool(["read", { path: "a.txt" }]), say("looked")];
-      x = await r.do(tool(["helpers", { tasks: [{ name: "Ana", task: "look" }] }])); assert.equal(x.card, null); assert.equal(r.helped.length, 2, mode); for (const t of r.helped) assert.match(t, re, mode);
+      await r.set({ t_fetch: mode, t_read: mode }); r.helped = []; r.helper = [tool(["web_fetch", { url: "https://a.example/x", prompt: "what" }]), tool(["read", { path: "a.txt" }]), say("looked")];
+      x = await r.do(tool(["helpers", { tasks: [{ name: "Ana", task: "look" }] }])); assert.equal(x.card, null);
+      // (In the background since 2027-01-02: until it is done and the Mate has heard so.)
+      for (let i = 0; i < 300 && !(r.helper.length === 0 && r.g.some((q) => JSON.stringify(q.messages.slice(-2)).includes("a helper is done") && q === r.g.at(-1))); i++) { await r.tick(); await new Promise((ok) => setTimeout(ok, 30)); } await r.settle(); assert.equal(r.meta(G).pending || null, null, "no card of a helper's"); assert.equal(r.helped.length, 2, mode); for (const t of r.helped) assert.match(t, re, mode);
     }
     await r.set({ t_fetch: "allow", t_read: "allow" });
     // A schedule, nobody there: Never is not done; Ask waits on a card.

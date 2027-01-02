@@ -587,7 +587,7 @@ test("CD396 a command's own hosts in Auto mode (Claude Code's allowed_domains): 
   // (Since batch 7 of "Go Claude Code way", 2026-11-22: the machine no longer turns the per-command lists on, as Claude Code's
   // cloud has none: cc-way-batch7.test.mjs. The opening itself is kept, switched off.)
   assert.match(server, /hostLists: hostListsFor\(nn\.mode\), /);
-  assert.match(server, /const pass = !tool && Array\.isArray\(hosts\) && hosts\.length && px \? randomBytes\(16\)\.toString\("hex"\) : "";\n\s+if \(pass\) px\.openFor\(pass, hosts\);/);
+  assert.match(server, /const opens = Array\.isArray\(hosts\) && hosts\.length > 0, pass = !tool && \(opens \|\| noKeys === true\) && px \? randomBytes\(16\)\.toString\("hex"\) : "";\n\s+if \(pass && opens\) px\.openFor\(pass, hosts\);/);
   assert.match(server, /\.\.\.\(pass \? px\.env\(pass\) : \{\}\), \[TASK_MARK\]: mark/);
   assert.match(server, /if \(pass && !\(r && r\.background && r\.pid\)\) px\.closeFor\(pass\);/);
   assert.match(server, /if \(typeof j\.closePass === "function"\) \{ try \{ j\.closePass\(\); \}/);

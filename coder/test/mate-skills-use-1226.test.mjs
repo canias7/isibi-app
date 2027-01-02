@@ -192,6 +192,7 @@ test("MU21 a helper of a Mate in the cloud reads the files of the skill it was t
   try {
     await fetch(base + "/turn", { method: "POST", body: JSON.stringify({ project, agent: "gloopy", text: "go", messages: [], permissions: { t_write: "allow" }, mateSkills: [k.row], model: { url: "https://gofarther.dev/api/coder/model", chat: "u1/" + project, turn: 1, until: String(Date.now() + 9e6), pass: "p".repeat(30) } }) });
     for (let n = 0; n < 900; n++) { if ((await (await fetch(base + "/state?project=" + project + "&since=0")).json()).result) break; await sleep(20); }
+    for (let n = 0; n < 500 && heard.length < 6; n++) await sleep(20); // (it works on in the background since 2027-01-02)
     assert.match(heard[3], /GUIDE-WORDS/); assert.match(heard[5], /can't be changed/); assert.doesNotMatch(heard[0], /(?:^|,)skill(?:,|$)/);
   } finally { srv.closeAllConnections(); srv.close(); c.done(); }
 });
