@@ -8440,7 +8440,7 @@
     // Through the owner's computer (2026-11-11): "desktop" while its new connections go through it.
     w.route = d.route === 'desktop' || d.route === 'cloud' ? d.route : '';
     // Its helpers' tabs: a helper's that closed returns the view to Gloopy's page.
-    w.lanes = Array.isArray(d.lanes) ? d.lanes.filter((x) => x && Number.isInteger(x.id) && x.id > 0).slice(0, 4).map((x) => ({ id: x.id, title: String(x.title || '').slice(0, 120) })) : [];
+    w.lanes = Array.isArray(d.lanes) ? d.lanes.filter((x) => x && Number.isInteger(x.id) && x.id > 0).sort((a, b) => a.id - b.id).slice(0, 9).map((x) => ({ id: x.id, title: String(x.title || '').slice(0, 120) })) : [];
     // GLOOPY'S TABS (2026-11-12): all of them while there is more than one (a site's new tab, or one you opened).
     if (!d.lane && !w.lane) w.tabs = Array.isArray(d.tabs) ? d.tabs.filter((x) => x && Number.isInteger(x.id) && x.id > 0).slice(0, 12).map((x) => ({ id: x.id, title: String(x.title || '').slice(0, 120), url: String(x.url || '').slice(0, 500), on: x.on === true })) : [];
     if (w.lane && !w.lanes.some((x) => x.id === w.lane)) { w.lane = 0; w.hash = ''; }
@@ -11279,7 +11279,7 @@
   const bgClock = (b) => sinceClock(b.at);
   // (A helper's card names its type, Explore, general-purpose or your own; a fork's says Fork; the Background window, 2026-12-15.
   // A connector's task reads "Connector task": owner, 2026-12-15.)
-  const bgAgentType = (t) => (t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
+  const bgAgentType = (t) => (typeof GLOOPY !== 'undefined' && GLOOPY ? 'Helper' : t === 'fork' ? 'Fork' : t && typeof t === 'string' ? t.slice(0, 60) : 'Helper');
   const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? bgAgentType(b.agentType) : b.helper === 'workflow' ? 'Team of helpers' : b.helper === 'mcp' ? 'Connector task' : b.monitor === true ? 'Watching' : 'Command'); // (everyday words, 2026-12-31)
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // (A HELPER STILL IN CODER'S TURN IS STOPPED BY THE ID IT RUNS UNDER, 2026-12-30: its row's own, `ev:…`, is the page's, and no machine took it.)
@@ -11503,7 +11503,7 @@
     { id: 'connectors', name: 'Connectors', noun: 'connector tasks', hint: 'Long tasks a connector is doing for this chat.' },
   ];
   // (A Mate's window is the same one; what it says of Helpers and Workflows there is how those are with a Mate. 2026-12-30.)
-  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers look things up for a Mate while it works. They show in the chat, under its steps.' }); BG_KINDS[1].hint = 'A team of helpers does a big job together (a workflow). Coder has them; a Mate doesn’t.'; }
+  if (typeof GLOOPY !== 'undefined' && GLOOPY) { Object.assign(BG_KINDS[0], { noun: 'helpers', hint: 'Helpers do parts of a bigger job for this Mate while you go on in the chat. Open one to read along, or stop it.' }); BG_KINDS[1].hint = 'A team of helpers does a big job together (a workflow). Coder has them; a Mate doesn’t.'; }
   // (Five kinds, only what really runs: owner, 2026-12-15, "Only one to six", then forks inside Helpers, as the reference
   // lists forks among its sub-agents. Scheduled and watched pages are parked: schedRows.)
   const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
@@ -11555,7 +11555,7 @@
   // A HELPER'S TRANSCRIPT AS A CHAT (2026-12-30, helper-chat.js): what the machine keeps of it (`o.chat`), else, from an older one or when it
   // can't be asked, what the chat itself has. A workflow's is the list below, as it was.
   const HC = typeof window !== 'undefined' && window.makeHelperChat ? window.makeHelperChat({ S, esc, root: () => S.root, draw: () => draw(), line: (k, items, cur) => (TL ? TL.line(k, items, cur) : ''), say: (t) => inBubbles(proseKept(t)),
-    withMe: (h) => withMe(h, meAvatarHTML()), mark: () => (GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(22) : '') : window.coderMarkHTML ? window.coderMarkHTML(26) : ''), clock: (at) => bgClock({ at }), took: hlTime, post: (p, body) => bgPost(p, body), idOf: (o) => hcAsk(o.id), tick: () => bgTrTick() }) : null;
+    withMe: (h) => withMe(h, meAvatarHTML()), mark: () => (GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(26, ((S.project && S.project.look && S.project.look.shape) || 'drip') + ' ' + window.gloopyTint(S.project && S.project.look)) : '') : window.coderMarkHTML ? window.coderMarkHTML(26) : ''), clock: (at) => bgClock({ at }), took: hlTime, post: (p, body) => bgPost(p, body), idOf: (o) => hcAsk(o.id), tick: () => bgTrTick() }) : null;
   const isWfTr = (tr) => String(tr || '').startsWith('wv:') || bgList().some((b) => b.id === tr && b.helper === 'workflow') || !!(S.bgTr && S.bgTr.id === tr && S.bgTr.helper === 'workflow');
   /** The chat's own line of the helper whose transcript is open. */
   const hcLine = (tr) => { const hs = helperLines(S.events); if (/^ev:/.test(tr)) return hs[tr.slice(3)] || null; const b = [...bgList(), ...bgEarlierList()].find((x) => x.id === tr), a = b && b.agentId; return (a && Object.values(hs).findLast((h) => h.agentId === a)) || null; };
