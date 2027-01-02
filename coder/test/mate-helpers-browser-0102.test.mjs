@@ -20,7 +20,10 @@ for (const screen of [false, true]) test("MHB1 " + (screen ? "on a screen, as a 
   await new Promise((ok) => site.listen(0, "127.0.0.1", ok)); const S = "http://127.0.0.1:" + site.address().port + "/";
   const base = await mkdtemp(join(tmpdir(), "mhb-")), dir = join(base, "browser"), hub = makeBrowserHub({ dir }), D = ":" + (200 + process.pid % 700), X = screen ? spawn("/usr/bin/Xvfb", [D, "-screen", "0", "1600x1000x24"], { stdio: "ignore" }) : null;
   if (X) { hub.setScreen({ ensure: async () => {}, env: { DISPLAY: D, GLOOPY_HEADED: "1" } }); await new Promise((ok) => setTimeout(ok, 1500)); }
-  t.after(async () => { spawnSync("pkill", ["-f", "gloopy-browser.mjs serve " + dir]); if (X) X.kill(); site.closeAllConnections(); site.close(); await rm(base, { recursive: true, force: true }).catch(() => {}); });
+  t.after(async () => { spawnSync("pkill", ["-f", "gloopy-browser.mjs serve " + dir]); if (X) X.kill(); site.closeAllConnections(); site.close();
+    // (The browser writes its profile until it has gone.)
+    for (let i = 0; i < 50 && spawnSync("pgrep", ["-f", dir]).status === 0; i++) await new Promise((ok) => setTimeout(ok, 100));
+    await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {}); });
   await hub.act({ action: "open", url: S + "mate" });
   const all = await Promise.all(Array.from({ length: 9 }, (_, i) => hub.act({ action: "open", url: S + "h" + (i + 1) }, i + 1)));
   // (On its screen the Mate's own page stays in front, as the person may be typing there.)
