@@ -1688,6 +1688,14 @@ export function stopHelper(project, key) {
   if (r.b.entry.record) r.b.entry.record.stopReq = true;
   return true;
 }
+/** A MATE'S stop_job on a helper an earlier answer left running (2027-01-02), by its id or its name; one that has ended is said. → { name, code, text }, or null for none. */
+export function stopHelperSaid(project, want) {
+  const all = [...HELPERS.values()].filter((r) => r.project === project && r.kind === "agent" && r.b && r.b.entry), is = (r) => r.key === want || r.id === want || r.b.entry.name === want, r = all.find((x) => !x.end && is(x)) || all.findLast(is);
+  if (!r) return null;
+  if (r.end) return { name: r.desc, code: 1, text: "Task " + r.id + " is not running (status: " + r.end.status + ")" };
+  r.b.entry.stopReq = true; if (r.b.entry.record) r.b.entry.record.stopReq = true;
+  return { name: r.desc, code: 0, text: JSON.stringify({ message: "Successfully stopped task: " + r.id + " (" + r.desc + ")", task_id: r.id, task_type: "local_agent" }) };
+}
 /** The chat's whole background list: its commands and monitors, then its helpers. */
 export const bgRowsOf = (project) => [...jobsOf(project), ...helpersOf(project)];
 /**
@@ -9461,7 +9469,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         stopped: () => t.stop,
         // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
         // (A Mate's too since 2027-01-02; a turn that nobody waits in the chat for waits for them itself, `helpersWait`, as what it answers is sent or passed on once.)
-        helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), helperSeen: (entry) => HELPER_BOOK.seen(project, entry), ...(gloopy ? { helpersOut: () => helpersRunning(project), helpersWait: typeof body.helpersWait === "boolean" ? body.helpersWait : body.background === true } : { agentDescCheck: true }),
+        helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), helperSeen: (entry) => HELPER_BOOK.seen(project, entry), ...(gloopy ? { helpersOut: () => helpersRunning(project), helperStop: (want) => stopHelperSaid(project, want), helpersWait: typeof body.helpersWait === "boolean" ? body.helpersWait : body.background === true } : { agentDescCheck: true }),
         // (Reminders to check on running helpers, every Settings' "Check on running helpers every" (PREFS.checkinMin); the clock
         // kept with the chat across its turns; the helpers earlier turns left running. coder-agents.mjs helperCheckin, 2026-12-07.)
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),

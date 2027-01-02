@@ -131,3 +131,17 @@ test("MHS8 a helper's command never gets one of the owner's saved keys: the gate
   assert.deepEqual(got, [], "nothing went"); assert.equal(await curl(px.env()), "from the worker", "the Mate's own goes as before");
   px.closeFor(pass); assert.equal(await curl(px.env(pass)), "from the worker"); // (the pass ends with its command)
 });
+
+test("MHS9 \"stop the trains one\", asked in a later message: the Mate stops a helper an earlier answer left running, by name or id, and its step says which; one that has ended is said", async (t) => {
+  const r = await mates(t, {
+    main: (w, q) => { const last = q.messages.at(-1), started = q.messages.map((m) => String(m.content)).find((c) => /^Started 3 helpers/.test(c)) || ""; if (last.role === "tool") return say(/^Started/.test(last.content) ? "On it." : "Told: " + last.content); if (/plan a trip/.test(w)) return three(q);
+      if (/stop the trains/.test(w)) return say("", [call("stop_job", { task_id: "Trains" }, "s1")]); if (/stop the food/.test(w)) return say("", [call("stop_job", { task_id: /“Food”: (a[0-9a-f]{16})/.exec(started)[1] }, "s2")]); if (/stop another/.test(w)) return say("", [call("stop_job", { task_id: "Nobody" }, "s3")]); return say("Ok."); },
+    helper: async (task, q) => { const n = /hotels/.test(task) ? "Hotels" : /trains/.test(task) ? "Trains" : "Food"; if (!q.messages.some((m) => m.role === "tool")) { await r.hold4(n); return say("", [call("bash", { command: "pwd" })]); } return say("Found: " + n); },
+  });
+  const said = async (text) => { await r.send(GLOOPY_ID, text); return answers(await r.until(GLOOPY_ID)).at(-1); }, steps = () => r.events(GLOOPY_ID).filter((e) => e.type === "bash" && e.tool === "stop_job").map((e) => e.verb + " " + e.command);
+  assert.equal(await said("plan a trip"), "On it."); await until(() => Object.keys(r.held).length === 3);
+  assert.match(await said("stop the trains one"), /^Told: .*Successfully stopped task: a[0-9a-f]{16} \(Trains\)/); assert.match(await said("stop the food one"), /Successfully stopped task: a[0-9a-f]{16} \(Food\)/); assert.doesNotMatch(await said("stop another"), /Successfully/);
+  assert.deepEqual(steps(), ["Stopped Trains", "Stopped Food", "Stopped something that isn’t running"]);
+  for (const n of ["Trains", "Food"]) await r.letGo(n); assert.ok(await until(async () => (await r.bg()).background.filter((x) => !x.ended).length === 1), JSON.stringify((await r.bg()).background)); await r.letGo("Hotels");
+  assert.ok(await r.woken(() => r.seen.some((q) => /Found: Hotels/.test(lastUser(q))))); assert.equal(r.seen.some((q) => /Found: (?:Trains|Food)/.test(JSON.stringify(q.messages))), false, "the stopped ones went no further");
+});

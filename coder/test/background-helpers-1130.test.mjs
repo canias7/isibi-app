@@ -178,7 +178,9 @@ test("BH5d the machine gives a helper's prompt and steps; the Worker passes them
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   // (And by agent id, with the helper's kind and its refused calls: live-bugs-1202c B4.)
   // (Of every id but a command's since 2026-12-30: the random ones of 2026-12-14 were left out.)
-  assert.match(routes, /const tr = [^\n]*\(o\.helper \? \{ helper: String\(o\.helper\)\.slice\(0, 20\) \} : \{\}\), prompt:/);
+  // (In a function of its own since 2027-01-02, as a Mate's helpers are read the same way.)
+  const part = routes.slice(routes.indexOf("function helperPartOf("), routes.indexOf("\n}\n", routes.indexOf("function helperPartOf("))); assert.match(part, /\(o\.helper \? \{ helper: String\(o\.helper\)\.slice\(0, 20\) \} : \{\}\), prompt:/);
+  assert.equal(routes.split("...helperPartOf(o, want)").length, 3);
   const agents = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
   assert.equal((agents.match(/entry\.prompt = String\(prompt \|\| ""\)\.slice\(0, 20_000\);/g) || []).length, 2);
 });

@@ -10426,12 +10426,14 @@ export async function runCoder(deps, { runSkill = null, skillsRoot = "", ownEffo
         // A BACKGROUND JOB OR A MONITOR, STOPPED (as `dev`, like any command).
         const j = jobs.get(asText(c.args.job));
         // (A Mate's step says what was stopped by its description, not by its number and command. 2026-12-28.)
-        const named = localGloopy || gloopyRun ? (j ? scrub(String(j.desc || "")) || "something running in the background" : "something that isn\u2019t running") : "";
+        // (And a helper by its name, one that an earlier answer left running too: `helperStop`, the machine's list. 2027-01-02.)
+        const hid = asText(c.args.job).trim(), ha = gloopyRun && !mateHelper && !j && hid ? [...agentBg.entries()].find(([k, b]) => k === hid || (b && b.entry && b.entry.name === hid)) : null, hb = gloopyRun && !mateHelper && !j && hid && !ha && typeof deps.helperStop === "function" ? deps.helperStop(hid) : null;
+        const named = localGloopy || gloopyRun ? (j ? scrub(String(j.desc || "")) || "something running in the background" : ha ? scrub(String(ha[1].entry.description || "")) || "a helper" : hb ? scrub(hb.name) : "something that isn\u2019t running") : "";
         emit({ type: "bash", id: c.id, tool: c.name, verb: "Stopped", command: named || asText(c.args.job) + (j ? " (" + scrub(j.command.split("\n")[0]).slice(0, 80) + ")" : "") });
         // (Claude Code 2.1.322's words for TaskStop: "No task found with ID: …", "Task … is not running (status: …)", and when it
         // stopped one, its JSON, {"message":"Successfully stopped task: … (…)", …}; Bash docs pass 9.)
         // (A background agent or workflow, by its id or an agent's name: Claude Code's TaskStop from v2.1.198. 2026-11-23.)
-        const sa = !j ? stopBgTask(agentBg, asText(c.args.job)) || stopAnyBgTask(bgAll, asText(c.args.job)) || stopWorkflowAgent(deps.wfLive, asText(c.args.job)) : null;
+        const sa = hb ? hb : !j ? stopBgTask(agentBg, asText(c.args.job)) || stopAnyBgTask(bgAll, asText(c.args.job)) || stopWorkflowAgent(deps.wfLive, asText(c.args.job)) : null;
         if (sa) { let shown = sa.text; try { const o = JSON.parse(sa.text); shown = o.message; toolFacts.set(c.id, o); } catch { /* not JSON */ } emit({ type: "result", id: c.id, code: sa.code, output: shown }); reply(sa.text); continue; }
         if (!j) { const m = noTaskFound(asText(c.args.job).slice(0, 40), bgAll, agentBg); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         const name = asText(c.args.job);
