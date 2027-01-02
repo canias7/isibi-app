@@ -76,7 +76,7 @@ test("K4: a helper's notice says when it only waits on its own background work, 
   assert.equal(G.lateMsgNote(1), "A message sent to it arrived too late for its result: it ended before reading it, so this result does not answer it. send_message to it again resumes it with the message.");
   assert.match(G.lateMsgNote(2), /^2 messages sent to it arrived too late for its result: it ended before reading them/);
   const s = src("../container/coder-agents.mjs");
-  assert.match(s, /const extra = \(ownLeft \? "\\n" \+ ownWorkNote\(ownLeft\) : ""\) \+ \(lateMsgs\.length \? "\\n" \+ lateMsgNote\(lateMsgs\.length\) : ""\);/);
+  assert.match(s, /const extra = \(ownLeft \? "\\n" \+ ownWorkNote\(ownLeft\) : ""\) \+ \(lateMsgs\.length \? "\\n" \+ lateMsgNote\(lateMsgs\.length, entry\.mate === true\) : ""\);/);
   assert.match(s, /\+ \(waiting \? "\\n" \+ WT_WAIT_NOTE : ""\)\n    \+ extra/);
 });
 
@@ -238,7 +238,7 @@ test("13c: a background helper that answered wakes when its last own background 
   assert.match(woke, /Background command "Build" completed \(exit code 0\)/);
   assert.match(JSON.stringify(r.messages), /The build finished: all good\./, "its final report reached the chat");
   // A workflow's agent never waits (its commands stop at its hand-back).
-  assert.match(src("../container/coder-agent.mjs"), /if \(!calls\.length && subagent && subagent\.background === true && subagent\.workflow !== true\) \{/);
+  assert.match(src("../container/coder-agent.mjs"), /if \(!calls\.length && \(\(subagent && subagent\.background === true && subagent\.workflow !== true\) \|\| \(mateHelper && mateHelper\.background === true\)\)\) \{/);
   assert.equal(A.OWN_JOB_WAIT_MS, 240_000);
 });
 
