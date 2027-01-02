@@ -538,10 +538,22 @@ export async function serve(dir) {
     if (L) for (let s = laneSpare(L); s.length >= LANE_PAGES_MAX; s = laneSpare(L)) shut(s[0], L);
     while (lanePages() > HELPER_PAGES_MAX - (L ? 0 : 1)) { const of = [...lanes.values()].filter((x) => laneSpare(x).length).sort((a, b) => b.pages.size - a.pages.size)[0]; if (!of) return; shut(laneSpare(of)[0], of); }
   };
+  // A HELPER'S NEW TAB STAYS BEHIND THE MATE'S ON ITS SCREEN (2027-01-02): a new tab comes to the front there, over the page the Mate is on or
+  // the person is typing in after taking over. Made behind it; a tab a site opens itself is put behind again.
+  const behind = headed && !evalOn, idOfTab = async (p) => { const c = await ctx.newCDPSession(p); try { return (await c.send("Target.getTargetInfo")).targetInfo.targetId; } finally { c.detach().catch(() => {}); } };
+  const lanePage = async () => {
+    if (!behind) return ctx.newPage();
+    try {
+      const c = await ctx.newCDPSession(page); let id = ""; try { id = (await c.send("Target.createTarget", { url: "about:blank", background: true })).targetId; } finally { c.detach().catch(() => {}); }
+      for (const end = Date.now() + 5000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 30))) for (const p of ctx.pages()) if (!p.isClosed() && p.url() === "about:blank" && !laneOf(p) && (await within(idOfTab(p).catch(() => ""), 2000, "")) === id) return p;
+    } catch { /* made in front, then */ }
+    const p = await ctx.newPage(); front(); return p;
+  };
+  const front = () => { if (behind && !page.isClosed()) page.bringToFront().catch(() => {}); };
   const laneOpen = (k) => {
     laneRoom();
     const L = Object.assign(laneState(), { id: k, page: null, pages: new Set() });
-    L.ready = ctx.newPage().then((p) => { watch(p); L.page = p; L.pages.add(p); });
+    L.ready = lanePage().then((p) => { watch(p); L.page = p; L.pages.add(p); });
     L.ready.catch(() => {});
     lanes.set(k, L);
     return L;
@@ -680,7 +692,7 @@ export async function serve(dir) {
       // (A helper's too: a window that closed itself left the helper on it, and every step after failed. 2026-12-26.)
       else if (L && L !== L0 && L.page === p) {
         const open = [...L.pages].filter((x) => !x.isClosed()), from = cameFrom.get(p), next = open.includes(from) ? from : open.pop();
-        if (next) L.page = next; else L.ready = ctx.newPage().then((np) => { watch(np); L.page = np; L.pages.add(np); }).catch(() => {});
+        if (next) L.page = next; else L.ready = lanePage().then((np) => { watch(np); L.page = np; L.pages.add(np); }).catch(() => {});
       }
     });
     // A PAGE ASKING FOR A FILE is always caught here (found 2026-11-10: one left to Chromium opens a box no one can see in
@@ -688,7 +700,7 @@ export async function serve(dir) {
     // upload step gives its file; any other is said in the step's answer.
     p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (L.mine) L.chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
     // A link that opens a new tab: that tab is its lane's page from then on (Gloopy's own, or a helper's).
-    p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) { L.pages.add(np); laneRoom(L); } } });
+    p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) { L.pages.add(np); laneRoom(L); front(); } } });
     // WHETHER THE PAGE CAME FROM A PLAIN ADDRESS (a GET), for the owner's Reload: a page a form sent (an order's "thank
     // you") is never reloaded by sending the form again (found in the live test, 2026-11-10: Playwright's reload sends it
     // again without asking, where a browser asks "Confirm Form Resubmission"). Restored from history, it isn't known.
@@ -699,7 +711,7 @@ export async function serve(dir) {
   // A PAGE THAT STOPS ANSWERING (2026-12-26): a script that never ends held up its step, and with it every step after, to other sites
   // too, for as long as the browser ran. Now a step ends in its time and says so, and opening an address leaves the stuck page.
   const answers = (p, ms = ALIVE_MS) => (p.isClosed() ? Promise.resolve(false) : within(p.evaluate("1").then(() => true, () => true), ms, false));
-  const renew = async (L) => { const old = L.page, np = await ctx.newPage(); watch(np); L.page = np; if (L.pages) L.pages.add(np); await within(old.close().catch(() => {}), 2000); };
+  const renew = async (L) => { const old = L.page, np = await (L === L0 ? ctx.newPage() : lanePage()); watch(np); L.page = np; if (L.pages) L.pages.add(np); await within(old.close().catch(() => {}), 2000); };
   const NO_END = Symbol("no end");
   const PAGELESS = ["stage", "state", "signOut", "collect", "closeLanes", "hand", "keyAnswer"], OWN_TABS = ["tab", "closetab", "newtab"];
   // THE OWNER'S STOP REACHES THE BROWSER TOO (2026-12-26): a page that was still loading had held up everything asked after it, so the chat
