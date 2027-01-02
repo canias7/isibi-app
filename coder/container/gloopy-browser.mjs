@@ -229,8 +229,11 @@ export const OWNER_INPUTS = Object.freeze(["click", "drag", "type", "key", "scro
 export const CHOOSER_MS = 2 * 60 * 1000;
 /** The live view's frames (2026-11-10): at most one every CAST_GAP_MS; stopped CAST_IDLE_MS after the last look; a look waits at most CAST_WAIT_MS for the next. */
 export const CAST_GAP_MS = 150, CAST_IDLE_MS = 15_000, CAST_WAIT_MS = 8000;
-/** Gloopy's helpers' own tabs (2026-11-10): at most LANES_MAX; one is closed LANE_IDLE_MS after its last step. */
-export const LANES_MAX = 4, LANE_IDLE_MS = 5 * 60 * 1000;
+/**
+ * Gloopy's helpers' own tabs (2026-11-10), by Coder's helpers' rule since 2027-01-02: at most LANES_MAX helpers in the browser at once, each with up to
+ * LANE_PAGES_MAX tabs (one, and those a site opens from it), HELPER_PAGES_MAX of all of them together; one is closed LANE_IDLE_MS after its last step.
+ */
+export const LANES_MAX = 9, LANE_PAGES_MAX = 3, HELPER_PAGES_MAX = 9, LANE_IDLE_MS = 5 * 60 * 1000;
 /** Gloopy's own tabs (2026-11-12): at most this many are listed in the live view, and opened by the owner. */
 export const TABS_MAX = 12;
 /** Tabs a site opens by itself: over this many in all (2026-12-29), the new one is closed again, before it takes the computer's memory. */
@@ -527,7 +530,16 @@ export async function serve(dir) {
   let usedLane = 0; // (the tab of Coder's its last step was in: the live view follows it)
   const pagesOf = (L) => (L === L0 ? mainTabs() : [...L.pages].filter((p) => !p.isClosed()));
   const pagesNow = async () => (await Promise.all([L0, ...[...lanes.values()].filter((L) => L.page).sort((a, b) => a.id - b.id)].map((L) => Promise.all(pagesOf(L).slice(0, TABS_MAX).map(async (p) => ({ lane: L.id, id: tabId(p), title: (await titleOf(p)).slice(0, 120), url: p.url().slice(0, 500), ...(p === L.page ? { on: true } : {}) })))))).flat();
+  // (A helper's tabs, LANE_PAGES_MAX and HELPER_PAGES_MAX: the oldest one it isn't on makes room. Never Coder's own tabs. 2027-01-02.)
+  const laneSpare = (L) => [...L.pages].filter((p) => !p.isClosed() && p !== L.page), lanePages = () => [...lanes.values()].reduce((n, L) => n + [...L.pages].filter((p) => !p.isClosed()).length, 0);
+  const laneRoom = (L = null) => {
+    if (evalOn) return;
+    const shut = (p, of) => { of.pages.delete(p); p.close().catch(() => {}); };
+    if (L) for (let s = laneSpare(L); s.length >= LANE_PAGES_MAX; s = laneSpare(L)) shut(s[0], L);
+    while (lanePages() > HELPER_PAGES_MAX - (L ? 0 : 1)) { const of = [...lanes.values()].filter((x) => laneSpare(x).length).sort((a, b) => b.pages.size - a.pages.size)[0]; if (!of) return; shut(laneSpare(of)[0], of); }
+  };
   const laneOpen = (k) => {
+    laneRoom();
     const L = Object.assign(laneState(), { id: k, page: null, pages: new Set() });
     L.ready = ctx.newPage().then((p) => { watch(p); L.page = p; L.pages.add(p); });
     L.ready.catch(() => {});
@@ -676,7 +688,7 @@ export async function serve(dir) {
     // upload step gives its file; any other is said in the step's answer.
     p.on("filechooser", (fc) => { const L = laneOf(p) || L0; if (ownerHand && L === L0) chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (L.mine) L.chooser = { fc, at: Date.now(), multiple: fc.isMultiple() }; else if (!L.uploading) L.fileAsked = true; });
     // A link that opens a new tab: that tab is its lane's page from then on (Gloopy's own, or a helper's).
-    p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) L.pages.add(np); } });
+    p.on("popup", (np) => { if (ctx.pages().length > SITE_TABS_MAX) { np.close().catch(() => {}); return; } cameFrom.set(np, p); if (!np.url() && Date.now() - (lastFile.get(p) || 0) < 1500) setTimeout(() => { if (!np.isClosed() && !np.url()) np.close().catch(() => {}); }, 200); watch(np); if (np.isClosed()) return; const L = laneOf(p); if (L) { L.page = np; if (L.pages) { L.pages.add(np); laneRoom(L); } } });
     // WHETHER THE PAGE CAME FROM A PLAIN ADDRESS (a GET), for the owner's Reload: a page a form sent (an order's "thank
     // you") is never reloaded by sending the form again (found in the live test, 2026-11-10: Playwright's reload sends it
     // again without asking, where a browser asks "Confirm Form Resubmission"). Restored from history, it isn't known.
@@ -1810,6 +1822,8 @@ export async function serve(dir) {
         // (The owner's own hand in a tab of Coder's that closed meanwhile: said, never a new tab.)
         const own = (() => { try { return JSON.parse(body).action === "input"; } catch { return false; } })();
         if (own && !(evalOn && lanes.has(xl))) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "that tab is closed" })); return; }
+        // (A helper that ended: its own tabs closed, and only its. At once, whatever its page is doing. 2027-01-02.)
+        if ((() => { try { return JSON.parse(body).action === "drop"; } catch { return false; } })()) { laneDrop(xl).then(() => { res.writeHead(200, { "content-type": "application/json" }); res.end("{\"ok\":true}"); }); return; }
         const L = lanes.get(xl) || laneOpen(xl);
         L.busy = L.busy.then(async () => {
           let out, ask = null;
@@ -2134,6 +2148,8 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     collect: async () => handed(await call({ action: "collect" })),
     // GLOOPY'S HELPERS' OWN TABS (2026-11-10): closed when the helpers are done.
     closeLanes: () => call({ action: "closeLanes" }),
+    /** One helper's own, when it ends (2027-01-02). */
+    closeLane: (lane) => (Number.isInteger(lane) && lane > 0 && lane <= LANES_MAX ? ask(sock, "/act", { action: "drop", lane }, 10_000).catch(() => null) : Promise.resolve(null)),
     // THE OWNER'S TIME ZONE (fix 7): kept for the next start; a browser running with another one is stopped (it starts
     // again at the next step, with its sign-ins). Never while the owner has control (Coder's service asks only then).
     setZone: async (z) => {
