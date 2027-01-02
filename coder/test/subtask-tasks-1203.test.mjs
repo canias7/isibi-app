@@ -60,7 +60,7 @@ test("ST4 /subtask and /tasks (and /bashes) in the / menu; /tasks opens the back
   // (As the composer's button shows them, "Grok 4.7 · Low", since live fix 1215.)
   assert.match(PAGE, /b\.model \? '<span class="cd-bgp-type">' \+ esc\(modelEffortLabel\(b\.model, b\.effort\)\)/);
   // (Since 2026-12-15 a helper's card names its type, a fork's says Fork: bgAgentType, bgwin-1215.)
-  assert.match(PAGE, /const bgAgentType = \(t\) => \(t === 'fork' \? 'Fork' : t && typeof t === 'string' \? t\.slice\(0, 60\) : 'Helper'\);/);
+  assert.match(PAGE, /const bgAgentType = \(t\) => \(typeof GLOOPY !== 'undefined' && GLOOPY \? 'Helper' : t === 'fork' \? 'Fork' : t && typeof t === 'string' \? t\.slice\(0, 60\) : 'Helper'\);/);
 });
 
 // The page's bgTree, taken from coder.js and run here.
