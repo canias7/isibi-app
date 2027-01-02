@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2027-01-02: a Mate's helpers work like Coder's (you asked)
+
+Before, a Mate had up to 4 helpers, they only looked things up, each stopped after 5 minutes, and the Mate waited for them.
+
+- **Up to 20 at once**, 10 minutes each, the same as Coder's.
+- **In the background:** the Mate answers at once and you go on chatting. When they are done it goes on by itself.
+- **You see them** in "3 running tasks" and its window. Open one to read along, write to it, or stop it.
+- **They can do more:** click, type and fill in forms in a browser tab of their own, run commands, and read one long page in full.
+- **Never a helper:** buying, booking, sending, deleting and signing in. It stops before that step and tells the Mate, which does it with its own card. This holds even when the Permissions page says Allow.
+- **No row on the Permissions page:** helpers are always on.
+- In a schedule, an alert or a group, the Mate waits for its helpers and answers once.
+- Each helper uses the plan, like the Mate's own work, and stops at the plan's limit.
+- **Also fixed:** in Coder's cloud chats, a background helper stopped working once you wrote again.
+- Tested with scripted answers on the real loop, a real browser and the real page; not yet tried with the real AI. It works on gofarther.dev after a deploy, once the cloud computers have the new code (`sudo gloopy-host update`).
+
 ## 2027-01-01: watch Coder's browser in a cloud chat, and take it over (you asked)
 
 Before, Coder's browser on the cloud computer could not be seen. When a site wanted a sign-in or a check that you are a person, Coder sent you to a window that wasn't there, and got stuck.
