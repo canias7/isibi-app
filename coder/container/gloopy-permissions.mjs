@@ -81,7 +81,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_vault", label: "Vault", hint: "Adds and changes the logins and details you saved", tools: ["vault"], does: "change your Vault" },
   { key: "t_keys", label: "API keys", hint: "Asks you for a key a job needs", tools: ["request_secret"], does: "ask you for an API key" },
   { key: "t_skill", label: "Skills", hint: "Follows the instructions of one of its skills", tools: ["skill"], does: "use one of your skills" },
-  { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
+  { key: "t_helpers", label: "Helpers", hint: "Gives the parts of a big job to helpers that work in the background", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
   { key: "t_mates", label: "Hand work to another Mate", hint: "Passes a job to the Mate it belongs to, in a group or on its own", tools: ["hand_over"], does: "hand work to another of your Mates" },
   { key: "t_offer", label: "Suggest routines", hint: "Offers to do again by itself what you ask for often", tools: ["suggest_routine"], does: "suggest a routine", gone: true },

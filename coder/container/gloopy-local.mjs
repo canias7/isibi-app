@@ -15,6 +15,7 @@
 // password the system's own helper hands over when a program asks for it by name.
 import { siteToolsNote, siteToolSaid, siteCallOf, callTrouble, toolNamed, toolAbout, SITE_TOOL_MS, TOOL_REF, NO_SITE_TOOL } from "./gloopy-sitetools.mjs";
 import { PHOTOS_JS } from "./gloopy-shop.mjs";
+import { HELPERS_LINE, HELPERS_LINE_HERE } from "./mate-helper.mjs";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
@@ -283,6 +284,7 @@ export function localGloopySystem(system, { folder = "", allowed = [], moved = [
   const drop = [/^- Requests your commands send to a site with one of the owner's saved keys[^\n]*\n/m, /^- When a job needs an API key or token[^\n]*\n/m, /^- To start work when something happens elsewhere[^\n]*\n/m, /^- A site that asks for a security key[^\n]*\n/m, /^ {2}Its card shows your browser live[^\n]*\n[^\n]*\n/m, /^- The owner can type \/schedules[^\n]*\n/m, /^- Your commands start in your work folder\.[^\n]*\n/m, /^- Files the owner attaches are put in files\/[^\n]*\n/m, /^- When a site needs the owner's account, use sign_in[^\n]*\n/m, /^- At a checkout the owner asked for, use pay[^\n]*\n/m, /^- When the owner wants proof of what you saw[^\n]*\n/m, /^- You only work when a message comes\.[^\n]*\n/m];
   let s = String(system || "").replace("with your own Linux computer in the cloud", "working on the owner's own " + os).replace(/Its card|on a private card and it goes straight into the page/g, (m) => (m === "Its card" ? m : "straight into the page themselves"));
   for (const re of drop) s = s.replace(re, "");
+  s = s.replace(HELPERS_LINE, () => HELPERS_LINE_HERE);
   s = s.replace("bash (run commands on your computer)", (shell === "powershell" ? "powershell" : "bash") + " (run commands on this computer)").replace("grep and glob (files on your computer)", "grep and glob (files on this computer)");
   return s + `
 
