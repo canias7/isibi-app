@@ -266,6 +266,8 @@ export async function readStream(r, onDelta, idleMs = 0) {
   return final;
 }
 
+/** What Coder's Worker answers a job's pass once the chat has gone on to its next message (coder-model-gate.mjs, coder-mcp.mjs). */
+export const MOVED_ON = /that chat has moved on/;
 /**
  * A `send` for `runCoder`: `{ model, messages, tools, tool_choice, onRetry } → { message, searches, usage }`.
  * Throws on a missing key, a failed call (after Claude Code's retries, above) or an answer with no message (the loop says so).
@@ -312,10 +314,12 @@ export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn 
       const deadline = !streamed ? 0 : unanswered ? CODER_CALL_MS - 1000 : firstByteMs || firstByteMsOf(env, body.length);
       const early = deadline ? new AbortController() : null;
       const alarm = early ? setTimeout(() => early.abort(), deadline) : null;
+      // (`via.headers` can be newer at each try: server.mjs livePass.)
+      const passed = via ? via.headers : null;
       try {
         r = await fetchFn(via ? via.url : CODER_ENDPOINT, {
           method: "POST", body,
-          headers: via ? { ...via.headers, "content-type": "application/json" } : { authorization: "Bearer " + key, "content-type": "application/json" },
+          headers: via ? { ...passed, "content-type": "application/json" } : { authorization: "Bearer " + key, "content-type": "application/json" },
           signal: AbortSignal.any([AbortSignal.timeout(CODER_CALL_MS), ...(req.signal ? [req.signal] : []), ...(early ? [early.signal] : [])]),
         });
         clearTimeout(alarm);
@@ -353,6 +357,8 @@ export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn 
         if (/reasoning|effort/i.test(t)) { withEffort = false; effortAsked = true; body = make(); continue; }
         throw Object.assign(new Error("AI call failed: 400 " + t.replace(/\s+/g, " ").slice(0, 160)), { status: 400 });
       }
+      // (A HELPER THAT WORKS ON WHILE THE CHAT GOES ON, 2027-01-02: the chat's next message ended the pass it was asking with. Asked again with the new one.)
+      if (r.status === 403 && via && typeof via.newer === "function") { const t = await r.text().catch(() => ""); if (MOVED_ON.test(t) && (await via.newer(passed, req.signal))) continue; throw Object.assign(new Error("AI call failed: 403" + (t ? " " + t.replace(/\s+/g, " ").slice(0, 160) : "")), { status: 403 }); }
       if (!r.ok) { const t = await r.text().catch(() => ""); throw Object.assign(new Error("AI call failed: " + r.status + (t ? " " + t.replace(/\s+/g, " ").slice(0, 160) : "")), { status: r.status }); }
       // AN ANSWER CUT OFF WHILE IT CAME (the owner's group 5 test, 2026-11-17: "The AI could not be reached: terminated"): the
       // connection dropped after Grok had begun to answer. Tried again like a connection that failed (Claude Code retries its

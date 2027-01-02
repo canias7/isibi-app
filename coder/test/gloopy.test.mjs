@@ -1645,12 +1645,14 @@ test("GL39 (2026-11-09) helpers: Mate splits a job; up to 4 helpers work at the 
   const lp = await runCoder({ send: loop.send, exec: async () => ({ code: 0, output: "a.txt" }) }, { text: "x", ...GLOOPY, helper: HELP });
   assert.match(lp.messages.find((m) => m.tool_call_id === "l1").content, /^HELPER “Busy” \(stopped at its step limit\):\n/);
   assert.match(HELPERS_TOOL.function.description, /1 to 4 helpers work at the same time/);
-  assert.match(GLOOPY_SYSTEM, /give the parts to helpers: they work at the same time and report back/);
+  // (These are the helpers of a Mate on the person's own computer since 2027-01-02; one in the cloud has Coder's: mate-helpers-0102.)
+  const { localGloopySystem } = await import("../container/gloopy-local.mjs");
+  assert.match(localGloopySystem(GLOOPY_SYSTEM, { folder: "/m" }), /give the parts to helpers: they work at the same time and report back/);
 });
 
-test("GL40 (2026-11-09) on Mate's machine, its helpers get their own instructions, today's date and a folder for their files", async () => {
+test("GL40 (2026-11-09) on Mate's machine, its helpers get their own instructions, today's date and a folder of their own (Coder's engine since 2027-01-02)", async () => {
   const { createApp } = await import("../container/server.mjs");
-  const { HELPER_SYSTEM } = await import("../container/gloopy-agent.mjs");
+  const { MATE_HELPER_SYSTEM: HELPER_SYSTEM } = await import("../container/mate-helper.mjs");
   const roots = { root: await mkdtemp(join(tmpdir(), "gl-hpw-")), gitRoot: await mkdtemp(join(tmpdir(), "gl-hpg-")), memRoot: await mkdtemp(join(tmpdir(), "gl-hpm-")), bgRoot: await mkdtemp(join(tmpdir(), "gl-hpb-")) };
   const seen = [];
   let n = 0;
@@ -1662,10 +1664,10 @@ test("GL40 (2026-11-09) on Mate's machine, its helpers get their own instruction
     let st;
     for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=gloopy-main&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.equal(st.result.status, "done");
-    const h = seen.find((r) => String(r.messages[0].content).startsWith(HELPER_SYSTEM));
-    assert.match(h.messages[0].content, /\n\nTODAY is \d{4}-\d{2}-\d{2} \(UTC\)\. Files you write go in \/.+\/helpers\/ \(write makes the folder; give the file tools full paths\)\.$/);
+    const of = () => seen.find((r) => String(r.messages[0].content).startsWith(HELPER_SYSTEM)); for (let i = 0; i < 200 && !of(); i++) await new Promise((ok) => setTimeout(ok, 25)); const h = of(); // (in the background: it may ask after the turn's answer)
+    assert.match(h.messages[0].content, /\n\nTODAY is \d{4}-\d{2}-\d{2} \(UTC\)\. Your own folder is \/.+\/helpers\/one-[0-9a-f]+\w*\.$/);
     assert.equal(h.messages.find((m) => m.role === "user").content, "Look something up");
-    assert.equal(st.result.messages.find((m) => m.tool_call_id === "h1").content, "HELPER “One” (finished):\nFound it.");
+    assert.match(st.result.messages.find((m) => m.tool_call_id === "h1").content, /^Started 1 helper in the background \(name: id\):\n- “One”: a[0-9a-f]{16}\n/);
   } finally { srv.close(); }
 });
 
@@ -5329,7 +5331,7 @@ test("GL107 (2026-11-10) for real (where Chromium is installed), the owner: \"al
 
 test("GL108 (2026-11-10) for real (where Chromium is installed), the owner: \"all of it\": several browsers at once: each helper browses in a tab of its own (side by side, the owner's sign-ins shared), a link's new tab stays its tab's, Mate's own page is untouched; the owner can watch a helper's tab; the tabs close when the helpers are done; a helper's tab can't upload", async (t) => {
   const { makeBrowserHub, hasBrowser, LANES_MAX } = await import("../container/gloopy-browser.mjs");
-  assert.equal(LANES_MAX, 4);
+  assert.equal(LANES_MAX, 9); // (by Coder's helpers' rule since 2027-01-02; 4 before)
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   // (How many slow pages the site was serving at once, at most: a clock said it before, and a busy machine failed it. 2026-12-22.)
   let slowNow = 0, slowMost = 0;

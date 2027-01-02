@@ -73,8 +73,9 @@ import { phoneTools, phoneLine, askPhone } from "./gloopy-phonetools.mjs";
 import { linesOffered, LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions, screenOffered, eventsOffered, NEVER_BG } from "./gloopy-permissions.mjs";
 import { FIND_TOOL } from "./gloopy-buying.mjs";
-import { GLOOPY_SYSTEM, SCREEN_RULES, WATCH_RULES, eventsFor, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, HERE_HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
-import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
+import { GLOOPY_SYSTEM, SCREEN_RULES, WATCH_RULES, eventsFor, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HERE_HELPER_BROWSER_TOOL, MATE_HELPER_TOOLS, MATE_HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
+import { makeBrowserHub, RESTORE_FILE, thumbOf, LANES_MAX } from "./gloopy-browser.mjs";
+import { MATE_HELPER_SYSTEM, NO_TAB } from "./mate-helper.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs, TABS_MAX as CHROME_TABS_MAX } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
@@ -6732,6 +6733,27 @@ export function modelTarget(x) {
 }
 
 /**
+ * A CHAT'S PASS, ALWAYS ITS NEWEST (2027-01-02). Each message's job has a pass of its own, which ends with the chat's next message. A background helper works
+ * on through that, so its AI calls and connected apps were refused from then on ("that chat has moved on"). Now whatever still works for the chat asks with the
+ * pass of its newest job: counted and checked as any call of it. `newer(was)`: waits for one newer than `was`, as the next job is on its way here.
+ */
+const PASSES = new Map();
+export function livePass(project, first, { waitMs = 60_000, everyMs = 250 } = {}) {
+  if (!first) return null;
+  PASSES.delete(project); PASSES.set(project, first); if (PASSES.size > 300) PASSES.delete(PASSES.keys().next().value);
+  const now = () => { const n = PASSES.get(project); return n && n.headers["x-coder-chat"] === first.headers["x-coder-chat"] ? n : first; };
+  return { url: first.url, get headers() { return now().headers; }, newer: async (was, signal = null) => { for (let t = 0; t < waitMs; t += everyMs) { if (now().headers !== was) return true; if (signal && signal.aborted) return false; await new Promise((ok) => setTimeout(ok, everyMs)); } return now().headers !== was; } };
+}
+/**
+ * THE BROWSER'S TABS OF MATES' HELPERS (2027-01-02; gloopy-browser.mjs lanes): one browser for all of this computer's Mates, so the tabs are given out here, one to
+ * each helper that browses, LANES_MAX at once. `open`: the helper's number, or 0 when none is free.
+ */
+export function makeHelperTabs(max = LANES_MAX) {
+  const by = new Map(), free = () => { const used = new Set(by.values()); for (let k = 1; k <= max; k++) if (!used.has(k)) return k; return 0; };
+  return { of: (id) => by.get(id) || 0, room: (id) => by.has(id) || free() > 0, open: (id) => { if (by.has(id)) return by.get(id); const k = free(); if (k) by.set(id, k); return k; }, end: (id) => { const k = by.get(id) || 0; by.delete(id); return k; }, size: () => by.size };
+}
+const HELPER_TABS = makeHelperTabs();
+/**
  * WHAT THE SECURITY REVIEW FOUND, FOR CODER'S NEXT MESSAGE (Settings, "Security review after each turn", 2026-12-19): the
  * findings shown to the owner as a note are told to Coder once, with the chat's next message, so "yes, fix it" has something
  * to go on (Claude Code gives them to Claude at once; Coder only when the owner answers). Kept while this app runs.
@@ -8577,6 +8599,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (A Mate's come as `leftOn`: its `background` says only that nobody is there. 2026-12-26.)
       const ranOn = gloopy ? body.leftOn : body.background;
       const lost = (Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ![...JOBS.values()].some((j) => j.project === project && j.id === b.id)).slice(0, 100).map((b) => ({ id: String(b.id), desc: String(b.desc || b.command || "").slice(0, 200) }));
+      // (A Mate's helpers that were at work when its computer stopped: it would wait for what they never say. 2027-01-02.)
+      if (gloopy) lost.push(...(Array.isArray(ranOn) ? ranOn : []).filter((b) => b && /^h\d{1,6}$/.test(String(b.id || "")) && b.helper === "agent" && AGENT_ID.test(String(b.agentId || "")) && !HELPER_BOOK.get(project, b.agentId)).slice(0, 40).map((b) => ({ id: String(b.agentId), desc: "helper: " + String(b.desc || "").slice(0, 200) })));
       if (LOCAL) lost.push(...goneSince(project, runningFile).filter((b) => !lost.some((x) => x.id === b.id)));
       // (Those still running that look stuck on a typed question: watchStall.)
       return { notices, lost, stalls: stallNews(project) };
@@ -8858,7 +8882,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       for (const f of body.pluginFiles) if (f && f.enabled !== false && pluginPathOk(f.root) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
     }
     // The real service's AI calls go through the Worker with this job's pass (no key on the machine).
-    const via = modelVia && !send ? modelTarget(body.model) : null;
+    const via = modelVia && !send ? livePass(project, modelTarget(body.model)) : null;
     // THE OWNER'S CONNECTORS (MCP, 2026-11-10): their tools' names and descriptions; each call goes to the Worker with this
     // job's pass (the sign-ins never come here).
     // (A LOCAL CHAT'S, 2026-12-02: the person's own MCP servers, started on their computer, and the account's connectors,
@@ -9135,7 +9159,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, skillBox = null, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", seenAs = "", seenFork = false, toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
+        exec: async ({ command, timeoutS, skillBox = null, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", seenAs = "", seenFork = false, toolCwd = "", addRoot = "", cut = null, wtDir = "", noKeys = false }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           // (Or one outside the project the owner let it enter by path. Its file tools too: otherRoots. 2026-12-22.)
           if (typeof addRoot === "string" && addRoot) { const rp = (await wtRootOf(addRoot)) || (WIN ? "" : addRoot.startsWith("/") ? addRoot : ""); if (rp && !workRoots.some((d) => rp === d || rp.startsWith(d + sep))) { workRoots.push(rp); otherRoots.push(rp); rootsToLm(); } }
@@ -9229,8 +9253,10 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
           if (hookOwn) t.fgMarks.add(hookOwn);
           // A COMMAND'S OWN HOSTS (Bash docs pass 6; Claude Code's allowed_domains, approved: "An approved list opens those hosts
           // for that one command alone, for as long as it runs"): a pass of its own in its proxy address, which the gate knows.
-          const pass = !tool && Array.isArray(hosts) && hosts.length && px ? randomBytes(16).toString("hex") : "";
-          if (pass) px.openFor(pass, hosts);
+          // (A Mate's helper's too, `noKeys`: the gate never adds one of the owner's saved keys to what it sends. 2027-01-02.)
+          const opens = Array.isArray(hosts) && hosts.length > 0, pass = !tool && (opens || noKeys === true) && px ? randomBytes(16).toString("hex") : "";
+          if (pass && opens) px.openFor(pass, hosts);
+          if (pass && noKeys === true) px.noKeysFor(pass);
           const errLog = monitor && !tool && home ? join(home, ".coder-monitors", mark + ".err") : "";
           // (A PowerShell command runs inside its pwsh wrapper; it is listed as written.)
           const asked = typeof shown === "string" && shown ? shown : command;
@@ -9434,7 +9460,8 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         here: () => t.cwd,
         stopped: () => t.stop,
         // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
-        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), helperSeen: (entry) => HELPER_BOOK.seen(project, entry), agentDescCheck: true }),
+        // (A Mate's too since 2027-01-02; a turn that nobody waits in the chat for waits for them itself, `helpersWait`, as what it answers is sent or passed on once.)
+        helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), helperSeen: (entry) => HELPER_BOOK.seen(project, entry), ...(gloopy ? { helpersOut: () => helpersRunning(project), helpersWait: typeof body.helpersWait === "boolean" ? body.helpersWait : body.background === true } : { agentDescCheck: true }),
         // (Reminders to check on running helpers, every Settings' "Check on running helpers every" (PREFS.checkinMin); the clock
         // kept with the chat across its turns; the helpers earlier turns left running. coder-agents.mjs helperCheckin, 2026-12-07.)
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
@@ -9719,7 +9746,9 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
         ...(gloopy && hasBrowser ? { browser: { words: async () => { await handing; return String(((await browserHub().cc("words")) || {}).words || ""); }, photos: async () => ((await browserHub().cc("photos")) || {}).photos || "", act: async (a, _was, o) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a, 0, o); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, fillCode: async (x) => { notWhileOwner(); await handing; return browserHub().fillCode(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, loginChanged: (id) => (id ? vaultAsk({ changed: id }).catch(() => null) : null), stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
           // GLOOPY'S HELPERS' OWN TABS (2026-11-10): each helper's steps in a tab of its own; closed when they are done.
           lane: (k) => ({ act: (a, _was, o) => { browserBy = project; return browserHub().act(a, k, o); }, describe: (ref) => browserHub().describe(ref, k), photos: async () => ((await browserHub().cc("photos", {}, k)) || {}).photos || "" }),
-          closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
+          closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null),
+          // (ONE HELPER'S, for as long as it works, its turn's end included: given at its first step there, closed when it ends. 2027-01-02.)
+          forHelper: (id) => { const k = () => { const had = HELPER_TABS.of(id), n = HELPER_TABS.open(id); if (!n) throw new Error(NO_TAB); browserBy = project; return had ? Promise.resolve(n) : browserHub().closeLane(n).then(() => n); }; return { room: () => HELPER_TABS.room(id), act: async (a, _was, o) => browserHub().act(a, await k(), o), describe: async (ref) => browserHub().describe(ref, await k()), photos: async () => ((await browserHub().cc("photos", {}, await k())) || {}).photos || "", end: async () => { const n = HELPER_TABS.of(id); if (n) await browserHub().closeLane(n); HELPER_TABS.end(id); } }; } } } : {}),
         // (On the person's own computer: the app's Browser pane, with the Vault's part done by the app itself, whose values never come here.)
         ...(gHere && previewHub ? { browser: previewHub, vault: { edit: (x) => previewHub.vault({ edit: x }), contact: (x) => previewHub.vault({ contact: x }), card: (x) => previewHub.vault({ cardEdit: x }) } } : {}),
         ...(gHere && gloopyAllow ? { gloopyAllow } : {}),
@@ -9743,7 +9772,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
       // (WHAT IT REMEMBERS, by its own row on the Permissions page: on Never, or on Ask without the person's OK, nothing it wrote in its
       // notes is kept, however it wrote it; the next job has them as they were. 2026-12-25.)
       const notesKept = () => { if (!gloopy) return true; const m = cleanPermissions(t.permsNow || permissions).t_memory; return m === "allow" || (m === "ask" && [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].includes("tool:t_memory")); };
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", memoryFiles: [memFile, self ? ownFile : ""], ownEffort: { start: typeof body.effortLevel === "string" ? body.effortLevel : "" }, browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), ownContacts: contactsOf({ contacts: body.lookFor }), signedBefore: Array.isArray(body.signedAs) ? body.signedAs.slice(0, 100) : [], called: self && typeof self.name === "string" ? self.name.slice(0, 60) : "", webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, cardAnswer: gloopy && body.cardAnswer && typeof body.cardAnswer === "object" ? body.cardAnswer : null, cardCall: gloopy && body.cardCall && typeof body.cardCall === "object" ? body.cardCall : null, noQuestions: body.noQuestions === true, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", memoryFiles: [memFile, self ? ownFile : ""], ownEffort: { start: typeof body.effortLevel === "string" ? body.effortLevel : "" }, browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), ownContacts: contactsOf({ contacts: body.lookFor }), signedBefore: Array.isArray(body.signedAs) ? body.signedAs.slice(0, 100) : [], called: self && typeof self.name === "string" ? self.name.slice(0, 60) : "", webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, cardAnswer: gloopy && body.cardAnswer && typeof body.cardAnswer === "object" ? body.cardAnswer : null, cardCall: gloopy && body.cardCall && typeof body.cardCall === "object" ? body.cardCall : null, noQuestions: body.noQuestions === true, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20) : [], files: fileList, helper: { engine: true, system: MATE_HELPER_SYSTEM, tools: MATE_HELPER_TOOLS, browserTool: MATE_HELPER_BROWSER_TOOL, folder: join(home0, "helpers"), context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose never list stays
       // and whose Permissions page decides the rest. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {

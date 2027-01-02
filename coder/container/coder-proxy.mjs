@@ -73,6 +73,8 @@ function publicLookup(hostname, opts, cb) {
 // allowlist entry allows host <host>" (2.1.325 reads it so), where Coder's said "this repo's network list": the list is the
 // chat's environment's, not a repository's.)
 export const BLOCKED = (host) => "request blocked: no rule or allowlist entry allows host " + host;
+/** A Mate's helper's command at a site the owner saved a key for (2027-01-02): saved keys are the Mate's own. */
+export const KEY_NOT_HELPERS = (host) => "not sent: " + host + " needs the owner's saved key, and a helper never uses those: leave this step to Mate, and say in your answer exactly what is needed from there";
 /** A host a command's own list doesn't name (Claude Code's words: "not in this command's allowed_domains — re-run the command with this host listed if it needs it"). */
 export const UNLISTED = (host) => "Blocked: " + host + " is not in this command's allowed_domains \u2014 re-run the command with this host listed if it needs it.";
 /** The command a request comes from, by the pass in its proxy address (Proxy-Authorization: Basic cmd:<token>), or "". */
@@ -376,6 +378,8 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
   // EACH COMMAND'S OWN HOSTS (Claude Code's allowed_domains: "An approved list opens those hosts for that one command alone,
   // for as long as it runs"): its pass → its list, opened when it starts, closed when it ends.
   const lists = new Map();
+  // COMMANDS THAT NEVER GET A SAVED KEY (a Mate's helper's, 2027-01-02): their passes. A request one of these would have a key added to is refused here.
+  const keyless = new Set();
   /** What a request's command may also reach: its list, or null. */
   const listOf = (headers) => { const p = passOf(headers); return p && lists.has(p) ? lists.get(p) : null; };
   const blocked = (host, why) => { blocks.push({ host: String(host).replace(/[^a-z0-9.:-]/gi, "").slice(0, 253), why, at: Date.now() }); if (blocks.length > 50) blocks.shift(); };
@@ -392,6 +396,7 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
   // THE TLS SIDE: requests for a secret's site, with its key added the way its type says.
   const inner = http.createServer(async (req, res) => {
     const host = req.socket.coderHost;
+    if (req.socket.coderKeyless === true && (githubHere(host) || ruleFor(host))) { const b = KEY_NOT_HELPERS(host); res.writeHead(403, { "content-type": "text/plain", "content-length": Buffer.byteLength(b) }); return res.end(b); }
     // ONLY A PATH, NEVER A FULL ADDRESS (the audit, 2026-11-06): inside this
     // site's tunnel, "GET http://other.example/ HTTP/1.1" was sent on to this
     // site with its key, and many front ends (nginx, Go's servers; RFC 9112,
@@ -488,7 +493,7 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
       sock.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head && head.length) sock.unshift(head);
       const t = new tls.TLSSocket(sock, { isServer: true, secureContext: ctx, ALPNProtocols: ["http/1.1"] });
-      t.coderHost = host;
+      t.coderHost = host; t.coderKeyless = keyless.has(passOf(req.headers));
       t.on("error", () => {});
       inner.emit("connection", t);
       return;
@@ -555,7 +560,9 @@ export async function startProxy({ dir = "/srv/coder-proxy", systemCa = "/etc/ss
     setNetwork(n) { network = normNetwork(n); },
     /** A command's own hosts, for as long as it runs (its pass: 32 hex characters). */
     openFor(pass, hosts) { if (/^[0-9a-f]{32}$/.test(String(pass)) && Array.isArray(hosts)) lists.set(String(pass), hosts.slice(0, 100).map(String)); },
-    closeFor(pass) { lists.delete(String(pass)); },
+    closeFor(pass) { lists.delete(String(pass)); keyless.delete(String(pass)); },
+    /** A command that never gets a saved key, for as long as it runs. */
+    noKeysFor(pass) { if (/^[0-9a-f]{32}$/.test(String(pass))) keyless.add(String(pass)); },
     /** How many commands have a list open (for the tests). */
     openLists: () => lists.size,
     /** What the AI's commands get, so their HTTPS goes through here and trusts it (`pass`: a command's own, in its proxy address). */
