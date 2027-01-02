@@ -279,6 +279,28 @@ The Plugins page's third place: plugins other people made. The page is `public/f
 - **Opening it from elsewhere:** `hub(chat, 'github', o)` in `coder-plugins.js`, `o` being `{ confirm, onDone }`, `{ add: link }`, `{ tab, q }` or `{ note }`.
 - Tests: `test/from-github-server-1227.test.mjs`, `test/from-github-page-1227.test.mjs` (pretend GitHub: `test/from-github-fakes.mjs`).
 
+## A Mate's helpers (2027-01-02)
+
+A Mate in the cloud gives parts of a bigger job to helpers, and they run as Coder's do, on Coder's own engine (`coder-agents.mjs`; the Mate's part is
+`container/mate-helper.mjs` and `mateHelpers` in `container/coder-agent.mjs`). The tool is still `helpers`, now with one background helper for each task:
+
+- **How many, how long:** as Coder's: up to 20 at once in a chat, 10 minutes and 40 rounds each. A task with `page: true` reads one long page in full (Coder's `web-fetch` agent, 48,000 characters) and can do nothing else.
+- **In the background:** the Mate answers while they work. Each has its row under "N running tasks" and in the Background window, where it is opened, written to and stopped. When one is done the
+  Mate goes on by itself (`helpersAdd`, `wakeIdle`, `takeHelperNews` in `server.mjs`, as for Coder). `stop_job` stops one by its name or id, also one an earlier answer left running (`stopHelperSaid`). One lost with its
+  computer is said at the next message. They keep the computer awake while they work, and no longer.
+- **Runs that nobody waits for in the chat** (a schedule, an alert, a group, a job from another Mate): that turn waits for its helpers and then answers, so what it sends is never half of it (`helpersWait`).
+- **What each has:** commands and files in a folder of its own (`helpers/<name>-<id>` in the Mate's folder; a full path still works), web search and reading, the connectors' tools on Allow, and a tab of its own in the
+  Mate's browser where it can click, type, fill in forms and pick from lists. Up to 3 tabs each and 9 for all helpers together (`LANES_MAX`, `LANE_PAGES_MAX`, `HELPER_PAGES_MAX` in `gloopy-browser.mjs`), closed when it ends. With none free it goes on with
+  searching and reading. Measured with a heavy page in each: about 0.35 GB a tab, 3.5 GB with nine open.
+- **THE EXCEPTION:** buying or paying, booking, sending or posting, deleting or cancelling, and signing in (signing up, codes, passwords and account changes too) stay with the Mate itself, whatever the Permissions page says. A helper's step of that kind
+  isn't taken, in the browser (`signStep`, and what the second AI's check calls it: `NEVER_HELPER`), in a connector (`toolNever`, and its check) or by a command (`helperCommand`, and its check). The helper says in its report which step on which page is needed, and the
+  Mate does it with its own card, after a look at whether it is still to do. A helper never shows a card: a step on Ask is left to the Mate the same way. Saved keys are never added to a helper's commands (`KEY_NOT_HELPERS`, `coder-proxy.mjs`), and the Vault, secrets, private forms, uploads and a site's own tools are not a helper's.
+- **Money:** each answer and each search of a helper goes through the same pass and the same counter as the Mate's own. The tool tells the Mate that each one uses the plan.
+- **The pass of a helper that outlives its message** is the newest one of its chat (`livePass`; before, a background helper's calls were refused once the person wrote again, in Coder's cloud chats too).
+- **Always on, with no row** on the Permissions page. A Mate on the person's own computer keeps the helpers of before (`hereTools`, `HELPERS_LINE_HERE`): up to 4, which only look things up while it waits. A chat from before draws its `helpers` steps as it did.
+
+Tests: `test/mate-helpers-0102.test.mjs` (the loop and the exception), `mate-helpers-server-0102`, `mate-helpers-browser-0102`, `mate-helpers-page-0102`.
+
 ## Mates' skills, the agent's part (2026-12-26)
 
 A Mate has skills of its own, apart from Coder's: it gets none of Coder's saved skills and none of a plugin's, and Coder gets none of its. The
@@ -4101,7 +4123,8 @@ asked about it again until the owner's own next message. **Blocked** tools are n
 offered. Gloopy's helpers (owner, 2026-11-13: "fix 3") get only the tools set to
 Always allow, not one its server asks about every time nor one the owner just said
 no to, as a helper can't ask on a card (`helperConn` in the agent; Claude Code's
-background subagents deny what isn't allowed beforehand). Tests:
+background subagents deny what isn't allowed beforehand); since 2027-01-02 never one that sends, pays, books or
+deletes ("A Mate's helpers" above). Tests:
 `test/gloopy-connectors.test.mjs` (GC8 for the helpers).
 
 **Queue for later, Send now, and files of any kind** ("Go Claude Code way",

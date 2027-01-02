@@ -423,7 +423,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - To let a tool run without asking, set it to Allow on its connector's page: press Plugins, then Connectors, then Manage. The card can't do that.
 
-- Mate's helpers get only the tools on Allow, as they can't ask you. Mate uses the others itself, with a card.
+- Mate's helpers get only the tools on Allow, as they can't ask you, and never send, post, pay, book or delete with them. Mate does those itself, and uses the tools on Ask with a card.
 
 - An app may ask you something itself in the middle of a step, even after you allowed it: whether to really delete something, or which project it is for. Its card names the app and says until when it waits. Press Allow (Submit when there is something to fill in) or Decline; if it asks you to open a page, do what it says there, then press I’m done. With no answer in time nothing is confirmed, and Mate says so. After a Decline, Mate goes on without it.
 
@@ -1295,6 +1295,20 @@ What you can do with one Mate or several.
 
 - Point at a message, or hold it on a phone: Reply puts it above your next message, and an emoji goes under it. Mate can react to yours too, and sees your reactions with your next message.
 
+### A Mate’s helpers
+
+- For a big job, such as comparing ten hotels or filling in the same form on five sites, a Mate can give the parts to helpers that work at the same time. You don’t have to ask for it, but you can: “use a helper for each city”.
+
+- They work in the background, so you can keep writing to your Mate. A blue link above the message box, for example 3 running tasks, opens the Background window: open one to read what it does and to write to it, or stop it. When they are done, your Mate goes on by itself.
+
+- A helper can search, read pages, work with files, run commands, and click, type and fill in forms in a browser tab of its own. In your plugins it uses only the tools on Allow.
+
+- What a helper never does, whatever your Permissions say: buy or pay, book, send or post, delete or cancel, and sign in. It stops before that step and tells your Mate, which does it itself and asks you as it always does. A helper never asks you anything.
+
+- Up to 20 can work at once, for up to 10 minutes each. Each one uses your plan, as your Mate’s own work does.
+
+- In a scheduled run, an alert or a group, your Mate waits for its helpers before it answers.
+
 ### Suggested routines
 
 - When you ask for the same thing again, Mate may show a card: Do this every Monday at 9 AM? Press Add to put it on Schedule, or Dismiss. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.
@@ -1397,7 +1411,7 @@ The icons in the bar at the top left of the desktop app switch between its two p
 
 - Create pictures and Create videos each have a row on the Permissions page. Pictures start on Allow, videos on Ask.
 
-- What it leaves running: while something a Mate started runs in the background, a blue link above the message box says so, for example 1 running task. It opens the Background window, as in Coder, and goes when nothing runs. Run in background (Ctrl+B) works for a Mate’s command too.
+- What it leaves running: while something a Mate started (a command or a helper) runs in the background, a blue link above the message box says so, for example 1 running task. It opens the Background window, as in Coder, and goes when nothing runs. Run in background (Ctrl+B) works for a Mate’s command too.
 
 ### Shopping and booking with Mate
 

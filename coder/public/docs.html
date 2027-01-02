@@ -503,7 +503,7 @@
         <ul>
           <li>A tool on <b>Allow</b> runs right away. One on <b>Ask</b> asks on Mate's card, with what it would send: <b>Allow</b>, for that one time, or <b>Decline</b>. After Decline, Mate skips that step, goes on, and doesn't ask about it again until your next message. <b>Add a note instead</b> declines it too, and tells Mate in your own words what to do instead.</li>
           <li>To let a tool run without asking, set it to <b>Allow</b> on its connector's page: press <b>Plugins</b>, then <b>Connectors</b>, then <b>Manage</b>. The card can't do that.</li>
-          <li>Mate's helpers get only the tools on Allow, as they can't ask you. Mate uses the others itself, with a card.</li>
+          <li>Mate's helpers get only the tools on Allow, as they can't ask you, and never send, post, pay, book or delete with them. Mate does those itself, and uses the tools on Ask with a card.</li>
           <li>An app may ask you something itself in the middle of a step, even after you allowed it: whether to really delete something, or which project it is for. Its card names the app and says until when it waits. Press <b>Allow</b> (<b>Submit</b> when there is something to fill in) or <b>Decline</b>; if it asks you to open a page, do what it says there, then press <b>I’m done</b>. With no answer in time nothing is confirmed, and Mate says so. After a <b>Decline</b>, Mate goes on without it.</li>
           <li>An app's form that asks for a password, a code, a key or card details isn't shown in Mate's chat: Mate tells you to do that step in the app itself.</li>
         </ul>
@@ -1238,6 +1238,16 @@
           <li>Point at a message, or hold it on a phone: <b>Reply</b> puts it above your next message, and an emoji goes under it. Mate can react to yours too, and sees your reactions with your next message.</li>
         </ul>
 
+        <h3 id="mate-helpers">A Mate’s helpers</h3>
+        <ul>
+          <li>For a big job, such as comparing ten hotels or filling in the same form on five sites, a Mate can give the parts to helpers that work at the same time. You don’t have to ask for it, but you can: “use a helper for each city”.</li>
+          <li>They work in the background, so you can keep writing to your Mate. A blue link above the message box, for example <b>3 running tasks</b>, opens the <a href="#bg-window">Background window</a>: open one to read what it does and to write to it, or stop it. When they are done, your Mate goes on by itself.</li>
+          <li>A helper can search, read pages, work with files, run commands, and click, type and fill in forms in a browser tab of its own. In your plugins it uses only the tools on <b>Allow</b>.</li>
+          <li><b>What a helper never does</b>, whatever your Permissions say: buy or pay, book, send or post, delete or cancel, and sign in. It stops before that step and tells your Mate, which does it itself and asks you as it always does. A helper never asks you anything.</li>
+          <li>Up to 20 can work at once, for up to 10 minutes each. Each one uses your plan, as your Mate’s own work does.</li>
+          <li>In a scheduled run, an alert or a group, your Mate waits for its helpers before it answers.</li>
+        </ul>
+
         <h3 id="mate-routines">Suggested routines</h3>
         <ul>
           <li>When you ask for the same thing again, Mate may show a card: <b>Do this every Monday at 9 AM?</b> Press <b>Add</b> to put it on Schedule, or <b>Dismiss</b>. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.</li>
@@ -1317,7 +1327,7 @@
           <li><b>In a chat</b> you can also ask a Mate to start on new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry or PagerDuty. Connect the app in Plugins first. GitHub starts it at once.</li>
           <li><b>Check every</b> is how often it looks. <b>More options</b> has when it stops, and whether it goes on after the first time. An alert stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.</li>
           <li><b>Create pictures</b> and <b>Create videos</b> each have a row on the Permissions page. Pictures start on Allow, videos on Ask.</li>
-          <li><b>What it leaves running:</b> while something a Mate started runs in the background, a blue link above the message box says so, for example <b>1 running task</b>. It opens the <a href="#bg-window">Background window</a>, as in Coder, and goes when nothing runs. <b>Run in background</b> (Ctrl+B) works for a Mate’s command too.</li>
+          <li><b>What it leaves running:</b> while something a Mate started (a command or a <a href="#mate-helpers">helper</a>) runs in the background, a blue link above the message box says so, for example <b>1 running task</b>. It opens the <a href="#bg-window">Background window</a>, as in Coder, and goes when nothing runs. <b>Run in background</b> (Ctrl+B) works for a Mate’s command too.</li>
         </ul>
 
         <h3 id="mate-shop">Shopping and booking with Mate</h3>
