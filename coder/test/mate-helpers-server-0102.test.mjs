@@ -145,3 +145,29 @@ test("MHS9 \"stop the trains one\", asked in a later message: the Mate stops a h
   for (const n of ["Trains", "Food"]) await r.letGo(n); assert.ok(await until(async () => (await r.bg()).background.filter((x) => !x.ended).length === 1), JSON.stringify((await r.bg()).background)); await r.letGo("Hotels");
   assert.ok(await r.woken(() => r.seen.some((q) => /Found: Hotels/.test(lastUser(q))))); assert.equal(r.seen.some((q) => /Found: (?:Trains|Food)/.test(JSON.stringify(q.messages))), false, "the stopped ones went no further");
 });
+
+test("MHS10 money: every answer and every search of each helper is counted on the person's plan, by the same counter as the Mate's; a plan at its limit stops them, and the Mate is told why", async () => {
+  const { metered } = await import("../src/plan-meter.mjs"), { planEnv, member, AI_URL } = await import("./plan-fakes.mjs"), { account } = await import("../src/plan-ledger.mjs"), { monthOf, PLAN } = await import("../src/plan-config.mjs");
+  const { runCoder } = await import("../container/coder-agent.mjs"), { GLOOPY_SYSTEM, GLOOPY_TOOLS, MATE_HELPER_TOOLS } = await import("../container/gloopy-agent.mjs"), { MATE_HELPER_SYSTEM } = await import("../container/mate-helper.mjs");
+  const text = (t) => ({ type: "message", role: "assistant", content: [{ type: "output_text", text: t }] }), use = (name, args) => ({ type: "function_call", call_id: "f" + Math.random().toString(36).slice(2, 9), name, arguments: JSON.stringify(args) });
+  async function go(left, COST = 5e8) {
+    const env = planEnv(); await member(env); if (left !== null) { await account(env, "u1", "open", { id: "all", est: 1 }); await account(env, "u1", "close", { id: "all", ticks: monthOf("pro") - left }); }
+    const before = env.PLAN_ACCOUNT.of("u1").month.used; let asked = 0, helperAsks = 0, refused = 0;
+    const ai = async (u, o) => {
+      asked++; const b = JSON.parse(o.body), all = JSON.stringify(b), own = /You are one of Mate's helpers/.test(all), done = (k) => all.includes('"' + k + '"') && /function_call_output/.test(all); if (own) helperAsks++; let out;
+      if ((b.tools || []).some((t) => t.type === "web_search")) out = text("Result: fine."); else if (!own && /progress summary/.test(all)) out = text("Working"); else if (!own && (b.tools || []).length < 2) out = text('{"decision":"allow","kind":"none","why":""}');
+      else if (own) out = done("function_call_output") ? text("Found it.") : use("web_search", { query: "hotels" }); else out = done("function_call_output") ? text("All done.") : use("helpers", { tasks: ["One", "Two", "Three"].map((name) => ({ name, task: "look up " + name })) });
+      return new Response(JSON.stringify({ model: "grok-4.7", status: "completed", output: [out], usage: { input_tokens: 100, output_tokens: 9, cost_in_usd_ticks: COST } }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const fetchFn = async (u, o) => { const r = await metered(env, "u1", { fetchFn: ai, who: "mate", turn: "t1" })(AI_URL, o); if (r.status === 402) refused++; return r; };
+    const send = coderSend({}, { via: { url: "https://w.example/api/coder/model", headers: {} }, fetchFn, wait: async () => {} });
+    let out = null, err = null;
+    try { out = await runCoder({ send, exec: async () => ({ code: 0, output: "" }), root: "/w", home: "/home/dev", here: () => "/w", where: (p) => p, emit: () => {} }, { text: "compare", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, model: "", effort: "", helper: { engine: true, system: MATE_HELPER_SYSTEM, tools: MATE_HELPER_TOOLS, folder: "/w/helpers", context: "" } }); } catch (e) { err = e; }
+    return { out, err, asked, helperAsks, refused, spent: env.PLAN_ACCOUNT.of("u1").month.used - before };
+  }
+  const a = await go(null); assert.equal(a.err, null, String(a.err && a.err.stack)); assert.equal(a.out.status, "done"); assert.equal(a.refused, 0);
+  assert.ok(a.helperAsks >= 6, "each asked twice: " + a.helperAsks); assert.equal(a.spent, a.asked * 5e8, "every one of the " + a.asked + " is on the plan"); assert.ok(a.asked >= a.helperAsks + 3 + 2, "their searches too: " + a.asked);
+  // Nearly used up: the Mate starts them, and the limit is reached while they work (past the little that work under way may still use, as for any work).
+  const big = PLAN.finishOver, b = await go(big * 2.5, big); assert.ok(b.refused > 0); assert.ok(b.asked < a.asked, b.asked + " of " + a.asked); assert.equal(b.spent, b.asked * big);
+  const told = b.out ? JSON.stringify(b.out.messages) + String(b.out.text || "") : String(b.err && b.err.message); assert.match(told, /plan/i, told.slice(-600));
+});
