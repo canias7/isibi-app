@@ -46,7 +46,7 @@ export async function story() {
   for (let i = 0; i < 200 && !Object.keys(PARTS).every((k) => PARTS[k][step[k]] === "gate"); i++) await new Promise((ok) => setTimeout(ok, 10));
   const rows = handed.map((h, i) => ({ id: "h" + (i + 1), desc: h.b.entry.description, command: "", at: T + 3000 + i * 400, deadline: 0, helper: "agent", agentId: h.id, agentType: h.b.entry.type }));
   const chatOf = (id) => helperChat(book.get("p", id), { live: book.live(book.get("p", id)), open: book.open(book.get("p", id)) });
-  const outs = () => Object.fromEntries(rows.flatMap((r) => [r.id, r.agentId].map((k) => [k, () => ({ helper: "agent", prompt: "", steps: [], chat: chatOf(r.agentId) })])));
+  const outs = () => Object.fromEntries(rows.flatMap((r) => [r.id, r.agentId].map((k) => [k, () => { const c = chatOf(r.agentId); return { helper: "agent", prompt: "", steps: [], chat: { ...c, ...(c.state === "running" ? { startedAt: r.at } : {}) } }; }])));
   return { during: [...events], rows, outs, messages: first.messages, async finish() {
     open(); await Promise.all(handed.map((h) => h.b.promise)); const notes = handed.map((h) => h.note()), seen = events.length;
     const { helperLateSteps } = await import("../../container/server.mjs");
